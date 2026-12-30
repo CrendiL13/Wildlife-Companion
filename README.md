@@ -1,4 +1,4 @@
-# Wildlife Companion 0.8.39
+# Wildlife Companion 0.8.40
 
 Test build for single-player GTA VI 1.0.2.1 with VODKA/VISE 1.2.1 and Phone-kit 0.3.0.
 
@@ -32,3 +32,5 @@ Purchases use cash first, then BuckMe for the difference. If the bank is unavail
 Settings → Pet name tags hides or shows names above pets. Map markers and the G wheel stay visible.
 
 Story missions and cutscenes send companions home. Carried bags are dropped nearby. Recall manually with G + 1 afterwards.
+
+Nearby land pets in Follow mode respond to health loss attributed to a shooting or melee NPC. Stay disables automatic defense.

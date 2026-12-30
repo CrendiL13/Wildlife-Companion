@@ -1,4 +1,4 @@
--- Wildlife Companion 0.8.39 | original game logic; phone-kit dependency
+-- Wildlife Companion 0.8.40 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -331,7 +331,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 0.8.39 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 0.8.40 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -1758,11 +1758,11 @@ return function(C,M,V)
   local name="ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY"
   if has(name) then return get(name,"h,h,b,b->b",target,a.h,false,false) end
  end
- function A.attack(p,target)
+ local function startAttack(p,target,guard)
   local a=A.active[p.id]
   if a and a.ride then return false,"pet_in_car" end
   if not a then return false,"attack_home" end
-  if not target or A.aimTarget()~=target then return false,"aim_lost" end
+  if not target or (not guard and A.aimTarget()~=target) then return false,"aim_lost" end
   if a.temporary then return false,"attack_scripted" end
   if not A.canAttack(target) then return false,"aim_invalid" end
   if not a or a.ride or a.owner~=player() or a.temporary or a.verifying or a.cleanup or a.pauseAt or not same(a.h,p.model) or not A.canAttack(target) then return false,"unavailable" end
@@ -1784,6 +1784,41 @@ return function(C,M,V)
   return true
  end
 
+ function A.attack(p,target)
+  return startAttack(p,target,false)
+ end
+ -- Sample health every frame, but only query the damage source on a new loss.
+ -- Do not clear the game's shared damage history or write player health.
+ local guardHero,guardHP
+ function A.guardOwner(findPet)
+  if A.storyBusy or not next(A.active) or not N.available() then guardHero=nil;guardHP=nil;return end
+  local me=player()
+  local hp=me and get("ENTITY::GET_ENTITY_HEALTH","h->i32",me)
+  local loss=me and me==guardHero and type(hp)=="number" and hp>0 and guardHP and hp<guardHP
+  guardHero=me;guardHP=type(hp)=="number" and hp or nil
+  if not loss or get("ENTITY::IS_ENTITY_DEAD","h->b",me)~=false then return end
+  local h=get("ENTITY::GET_LAST_ENTITY_TO_DAMAGE_ENTITY","h->h",me)
+  if not exists(h) then h=get("ENTITY::_GET_ENTITY_MOST_RECENT_DAMAGER","h->h",me) end
+  if not A.canAttack(h) or get("PED::IS_PED_IN_COMBAT","h,h->b",h,me)~=true then return end
+  if get("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY","h,h,b,b->b",me,h,false,false)~=true then return end
+  local shot=get("PED::IS_PED_SHOOTING","h->b",h)==true
+  local strike=not shot and dist(h,me)<=3 and get("PED::IS_PED_IN_MELEE_COMBAT","h->b",h)==true
+    and get("PED::GET_MELEE_TARGET_FOR_PED","h->h",h)==me
+  if not shot and not strike then return end
+  for id,a in pairs(A.active) do
+   local p=findPet(id)
+   if p and a.mode=="follow" and a.owner==me and not a.ride and not a.storyReturn and not a.recalling
+     and not a.temporary and not a.cleanup and not a.verifying and not a.pauseAt and not A.fetching(id)
+     and not A.blocked(p.species) and not A.waterOnly(p) and same(a.h,p.model) and dist(a.h,me)<=25
+     and get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==false and A.visible(a.h) then
+    local ok=startAttack(p,h,true)
+    if ok then
+     a.fight.guard=true
+     trace("guard","pet="..id.." reason="..(shot and "shot" or "strike"))
+    end
+   end
+  end
+ end
  -- Scarlett 1.0.2.1 TASK_GRAPPLE argument layout documented in
  -- https://github.com/alborlin/gta6-companion-pets/blob/main/docs/K9.md
  local function grappleTick(a,p,fight,gap)
@@ -1850,7 +1885,7 @@ return function(C,M,V)
  end
  local function updateAttack(a,p,me)
   local fight=a.fight
-  if not fight or A.elapsed>=a.endCombat or not A.canAttack(a.enemy,true) then
+  if not fight or (fight.guard and get("ENTITY::IS_ENTITY_DEAD","h->b",me)~=false) or A.elapsed>=a.endCombat or not A.canAttack(a.enemy,true) then
    trace("attack","pet="..p.id.." finished hitObserved="..tostring(fight and fight.hit==true))
    call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false)
    a.enemy=nil
@@ -2811,7 +2846,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.39: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.40: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -2819,7 +2854,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="0.8.39"
+  v.backend="0.8.40"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -2860,6 +2895,8 @@ return function(C,M,A,V)
   local function profileFor(id) return M.pet(s,id) end
   V.on_tick(function(dt)
    A.checkStory()
+   local guardOK,guardErr=pcall(A.guardOwner,profileFor)
+   if not guardOK and not A.guardError then A.guardError=true;V.log("Wildlife guard: "..tostring(guardErr)) end
    if not A.storyBusy and A.elapsed>=healthAt and V.native.available() then
     healthAt=A.elapsed+.5
     local stats=M.progress(s,A.heroKey())
@@ -3021,11 +3058,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 0.8.39: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 0.8.40: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 0.8.39 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 0.8.40 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
