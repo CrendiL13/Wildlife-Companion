@@ -619,8 +619,18 @@ return function(C,M,V)
   fit(hint,cx,cy+r*1.174,r*.087,r*1.84,white)
   wheel.drawn=true
  end
- function A.whistle()
-  local path="wildlife_whistle.wav"
+ local whistles={
+  follow="wildlife_whistle.wav",
+  summon="wildlife_summon.wav",
+  stay="wildlife_stay.wav",
+  attack="wildlife_attack.wav",
+  dismiss="wildlife_dismiss.wav",
+  fetch_bag="wildlife_fetch_bag.wav",
+  drop_bag="wildlife_drop_bag.wav",
+ }
+ function A.whistle(op)
+  local path=whistles[op]
+  if not path then return end
   local me=player()
   if not me or A.storyBusy then return end
   if V.audio and V.audio.play_at then
@@ -2968,7 +2978,7 @@ return function(C,M,A,V)
     elseif op=="attack" then ran,done,msg=pcall(A.attack,pet,enemy)
     else ran,done,msg=pcall(action,op,{id=pet.id}) end
     note=ran and (msg or (done and "done" or "unavailable")) or "error"
-    if ran and done then pcall(A.whistle) end
+    if ran and done then pcall(A.whistle,op) end
     A.trace("wheel","op="..op.." id="..pet.id.." result="..note)
     local messages={no_ground={"Надень сумку и сбрось рядом. Нужна свободная сумка.","Wear and drop a free bag nearby."},busy_fetch={"Передача уже идёт.","Transfer busy."},no_carrier={"Нужен спокойный питомец рядом.","Bring your pet closer, out of combat."},bag_error={"Проверь сумку рядом с питомцем.","Check the bag by your pet."},water_only={"Нужен исходный водный питомец рядом.","Original aquatic pet required."},recall_retry={"Проверяем питомца. Повтори через 2 с.","Checking pet. Retry in 2 s."}}
     messages.pet_in_car={"Останови машину и выйди вместе с питомцем.","Stop the car and exit together."}
@@ -3061,7 +3071,7 @@ return function(C,M,A,V)
   end
   local ok,done,msg=pcall(action,c.op,c.args)
   if ok and done and (c.op=="summon" or c.op=="dismiss" or c.op=="follow" or c.op=="stay") then
-   pcall(A.whistle)
+   pcall(A.whistle,c.op)
   end
   if not ok then V.log("Wildlife action failed: "..tostring(done)); note="error"
   elseif c.op~="state" then note=msg or (done and "done" or "unavailable") end

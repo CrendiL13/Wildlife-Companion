@@ -8,8 +8,14 @@ $ErrorActionPreference = 'Stop'
 $app = 'scripts/phone_kit/apps/wildlife/'
 $backend = 'scripts/wildlife_companion.luau'
 $disc = 'scripts/wildlife_disc.png'
-$whistle = 'scripts/wildlife_whistle.wav'
-$payload = @($backend,$disc,$whistle) + @('app.json','index.html','app.js','style.css','icon.png' | ForEach-Object { $app + $_ })
+$shared = @($backend, $disc, 'scripts/wildlife_whistle.wav',
+    'scripts/wildlife_summon.wav',
+    'scripts/wildlife_stay.wav',
+    'scripts/wildlife_attack.wav',
+    'scripts/wildlife_dismiss.wav',
+    'scripts/wildlife_fetch_bag.wav',
+    'scripts/wildlife_drop_bag.wav')
+$payload = $shared + @('app.json','index.html','app.js','style.css','icon.png' | ForEach-Object { $app + $_ })
 $keystone = 'mods/wildlife.companion/'
 $receipt = 'wildlife-backups/installed.json'
 $mutex = $null
@@ -116,14 +122,14 @@ try {
         $record = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
         if ($record.id -ne 'wildlife.companion' -or $record.version -notmatch '^\d+\.\d+\.\d+$' -or $record.layout -notin 'direct','keystone') { throw 'Invalid install record.' }
         $installed = [version]$record.version
-        $owned = if ($record.layout -eq 'direct') { $payload } else { @($backend, $disc, $whistle, ($keystone + 'mod.json')) + @($payload | Where-Object { $_ -ne $backend -and $_ -ne $disc -and $_ -ne $whistle } | ForEach-Object { $keystone + $_ }) }
+        $owned = if ($record.layout -eq 'direct') { $payload } else { $shared + @($keystone + 'mod.json') + @($payload | Where-Object { $_ -notin $shared } | ForEach-Object { $keystone + $_ }) }
     } else {
         $legacy = Assert-LocalPath $backend
         if (Test-Path -LiteralPath $legacy -PathType Leaf) {
             $header = Get-Content -LiteralPath $legacy -TotalCount 1
             if ($header -match '^-- Wildlife Companion (\d+\.\d+\.\d+) \| .*phone-kit dependency') {
                 $installed = [version]$Matches[1]
-                $owned = @($backend,$disc,$whistle)
+                $owned = $shared
                 $legacyPackage = Assert-LocalPath ($keystone + 'mod.json')
                 if (Test-Path -LiteralPath $legacyPackage -PathType Leaf) {
                     $meta = Get-Content -LiteralPath $legacyPackage -Raw | ConvertFrom-Json
@@ -134,7 +140,7 @@ try {
                     if (Test-Path -LiteralPath $manifest -PathType Leaf) {
                         $tile = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
                         if ($tile.label -eq 'Wildlife' -and $tile.entry -eq 'index.html' -and $tile.icon -eq 'icon.png') {
-                            $owned += @($payload | Where-Object { $_ -ne $backend -and $_ -ne $disc -and $_ -ne $whistle } | ForEach-Object { $prefix + $_ })
+                            $owned += @($payload | Where-Object { $_ -notin $shared } | ForEach-Object { $prefix + $_ })
                         }
                     }
                 }
@@ -159,7 +165,7 @@ try {
         } else { $selected = Read-Package $PSScriptRoot }
         if ($installed -and ($selected.Version -lt $installed -or ($Action -eq 'Update' -and $selected.Version -eq $installed))) { throw 'The selected package is not newer than the installed version.' }
         foreach ($name in $payload) {
-            $destination = if ($layout -eq 'keystone' -and $name -ne $backend -and $name -ne $disc -and $name -ne $whistle) { $keystone + $name } else { $name }
+            $destination = if ($layout -eq 'keystone' -and $name -notin $shared) { $keystone + $name } else { $name }
             $writes[$destination] = $selected.Files[$name]
         }
         if ($layout -eq 'keystone') { $writes[$keystone + 'mod.json'] = $selected.Files['mod.json'] }
