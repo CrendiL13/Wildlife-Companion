@@ -1,4 +1,4 @@
--- Wildlife Companion 0.8.28 | original game logic; phone-kit dependency
+-- Wildlife Companion 0.8.29 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -320,7 +320,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 0.8.28 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 0.8.29 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -1868,6 +1868,10 @@ return function(C,M,V)
  end
  -- Only ordinary passenger cars and pets small enough for a passenger seat.
  local rideSpecies={dog=true,cat=true,rabbit=true,fox=true,raccoon=true,skunk=true,opossum=true,pig=true}
+ local function vehicleOf(ped)
+  -- VISE 1.2.1 registers this native as PED::GET_VEHICLE_PED_IS_USING.
+  return get("0xE5D157829F6B52FE","h,b->h",ped,false)
+ end
  local function stopped(car)
   local speed=get("ENTITY::GET_ENTITY_SPEED","h->f32",car)
   return type(speed)=="number" and speed>=0 and speed<=1
@@ -1885,13 +1889,15 @@ return function(C,M,V)
    if seatPed~=a.h then
     if A.elapsed<ride.checkAt then return true end
     a.ride=nil
+    if not ride.confirmed then trace("ride","id="..p.id.." seat="..ride.seat.." not confirmed") end
     a.last=A.elapsed-7
     a.retryRide=A.elapsed+3
     return false
    end
+   if not ride.confirmed then trace("ride","id="..p.id.." seat="..ride.seat.." confirmed") end
    ride.confirmed=true
    if A.elapsed>=ride.checkAt and stopped(ride.car) then
-    local heroCar=get("PED::GET_VEHICLE_PED_IS_IN","h,b->h",me,false)
+    local heroCar=vehicleOf(me)
     if a.mode~="follow" or a.owner~=me or (heroCar~=nil and heroCar~=ride.car) then
      ride.checkAt=A.elapsed+2
      call("0xC090DDB8AFB2AB20","h,i32,i32->",a.h,0,0)
@@ -1902,11 +1908,11 @@ return function(C,M,V)
   if a.mode~="follow" or a.owner~=me or a.pauseAt or cargo[p.id] or A.fetching(p.id) then return false end
   if A.elapsed<(a.retryRide or 0) then return false end
   a.retryRide=A.elapsed+1
-  local car=get("PED::GET_VEHICLE_PED_IS_IN","h,b->h",me,false)
+  local car=vehicleOf(me)
   if not exists(car) or not stopped(car) or dist(a.h,car)>8 then return false end
   local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",car)
   if not model or get("0x53852E42645E00E9","u64->b",model)~=true then return false end
-  local current=get("PED::GET_VEHICLE_PED_IS_IN","h,b->h",a.h,false)
+  local current=vehicleOf(a.h)
   if current==nil or N.handle_valid(current) or get("ENTITY::GET_IS_ANIMAL","h->b",a.h)~=true
     or get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)~=false then return false end
   local seats=get("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS","h->i32",car)
@@ -1919,6 +1925,7 @@ return function(C,M,V)
    end
    if reserved or get("0x355B131B1FAD3E4E","h,i32->b",car,seat)~=true then continue end
    if not call("0x61E3F9C208A4F29D","h,h,i32->",a.h,car,seat) then return false end
+   trace("ride","id="..p.id.." seat="..seat.." requested")
    a.ride={car=car,seat=seat,checkAt=A.elapsed+1}
    return true
   end
@@ -2417,7 +2424,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.28: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.29: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -2425,7 +2432,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="0.8.28"
+  v.backend="0.8.29"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -2624,11 +2631,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 0.8.28: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 0.8.29: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 0.8.28 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 0.8.29 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()

@@ -1,4 +1,4 @@
-# Wildlife Companion 0.8.28
+# Wildlife Companion 0.8.29
 
 Test build for single-player GTA VI 1.0.2.1 with VODKA/VISE 1.2.1 and Phone-kit 0.3.0.
 
@@ -19,3 +19,5 @@ For a rollback, close the Runner, run `UNINSTALL.bat`, and install the earlier Z
 - **Character skills:** Level-ups cost 100, 150, 200, and 250 XP. Existing levels and relative progress carry forward.
 
 If the bag command fails, keep the bag visible on the ground and send the relevant `bag` lines from `vise.log` with the pet model and the distance to the bag.
+
+If a companion does not board, check the `ride` lines in `vise.log`. `requested` means the game was asked to place the pet in a free passenger seat. `confirmed` means the seat check found the pet there.
