@@ -181,6 +181,7 @@ function pet(p){
  button(t("Записать в vise.log","Log pet status"),()=>act("report",{id:p.id}),{icon:"↗",sub:t("Модель, поведение, метка и сумка","Model, AI, marker and bag")})
 }
 let profile=null;
+let selectedTreat=null;
 function tame(){
  let c=data.candidate;
  let html=heading(t("Встреча в природе","Wild encounter"),t("Подойди к животному и начни поиск с телефона.","Approach an animal and scan from your phone."));
@@ -194,15 +195,24 @@ function tame(){
    html+='<p>'+t("Модель совпадает. Это может быть другое животное. Выбери профиль для повторного приручения.","Same model, possibly a different animal. Choose a profile for re-taming.")+'</p>';
    for(const p of [{id:null,name:t("Новый профиль","New profile")},...matches])html+=button(p.name,()=>{profile=p.id;render()},{icon:p.id===profile?"✓":"○",disabled:data.feeding});
   }
+  const unavailable=data.feeding||data.calming||data.retry>0||data.journal;
+  html+='<p>'+t("Выбери лакомство и подтверди попытку. Ctrl+T расходует только Pet Snacks.","Choose a treat and confirm the attempt. Ctrl+T only uses Pet Snacks.")+'</p>';
   for(const item of ["ordinary","premium","elite"]){
    const native=item==="ordinary";
    const chance=c.treats?.[item];
    const qty=native?data.snacks:counts(item);
-   html+=button(native?"Pet Snacks":label(item),()=>act("tame",{item:native?"native":item,profile}),{
+   html+=button(native?"Pet Snacks":label(item),()=>{selectedTreat=item;render();},{
+    icon:selectedTreat===item?"✓":"○",
     sub:chance==null?t("Это животное требует лакомство выше классом.","This animal needs a higher-tier treat."):t("1 порция за попытку · В наличии: ","1 serving per attempt · In stock: ")+(qty??"—"),
-    disabled:chance==null||!qty||data.feeding||data.calming||data.retry>0||data.journal,
+    disabled:chance==null||!qty||unavailable,
     right:chance==null?"—":data.debugRoll?"100%":Math.round(chance*100)+"%"
    });
+   if(selectedTreat===item&&chance!=null){
+    const name=native?"Pet Snacks":label(item);
+    html+=button(t("Дать ","Give ")+name,()=>act("tame",{item:native?"native":item,profile}),{
+     cls:"primary",disabled:unavailable||!qty
+    });
+   }
   }
  }
  if(data.feeding)html+=button(t("Отменить кормление","Cancel feeding"),()=>act("cancel_feed"));
@@ -272,7 +282,7 @@ function transfer(p){
 }
 function care(p){return heading(t("Здоровье и уход","Health & care"),p.name)+meter(t("Здоровье, %","Health, %"),p.condition,100)+'<p>'+t("Каждые 25 баллов привязанности дают +1% здоровья за 3 минуты вне боя.","Every 25 bond points restore 1% health per 3 minutes out of combat.")+'</p>'+button(t("Набор ухода","Care kit"),()=>act("care",{id:p.id}),{icon:"+",right:"×"+counts("care"),disabled:!counts("care")||p.condition===100&&p.bond===100})+button(t("Приём ветеринара","Vet visit"),()=>act("vet",{id:p.id}),{icon:"+",right:money(p.vetCost),disabled:p.condition===100||data.cash==null||data.cash<p.vetCost||data.journal})+status()}
 function rename(p){return heading(t("Новое имя","New name"))+'<input id="petname" class="field" maxlength="24" value="'+esc(p.name)+'" aria-label="Name">'+button(t("Сохранить","Save"),()=>act("rename",{id:p.id,name:document.querySelector("#petname").value.trim()}),{cls:"primary",right:"✓"})+status()}
-function settings(){return heading(t("Настройки","Settings"))+'<input id="testcode" class="field" autocomplete="off" maxlength="8" placeholder="'+t("Код","Code")+'">'+button(t("English","Русский"),()=>act("language",{lang:lang==="ru"?"en":"ru"}),{icon:"◎"})+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 0.8.21 • Прототип. Видимость и AI требуют проверки в игре.","Version 0.8.21 • Prototype. Visibility and AI need in-game verification.")+'</p>'+status()}
+function settings(){return heading(t("Настройки","Settings"))+'<input id="testcode" class="field" autocomplete="off" maxlength="8" placeholder="'+t("Код","Code")+'">'+button(t("English","Русский"),()=>act("language",{lang:lang==="ru"?"en":"ru"}),{icon:"◎"})+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 0.8.22 • Прототип. Видимость и AI требуют проверки в игре.","Version 0.8.22 • Prototype. Visibility and AI need in-game verification.")+'</p>'+status()}
 function predators(){return heading(t("Экспериментальный режим","Experimental mode"),t("Даже с проверкой группы и видимости игра может оставить хищника агрессивным. Используй только тестовое сохранение.","Even with group and visibility checks, the game may leave predators hostile. Use a test save."))+button(data.predatorTest?t("Выключить тест","Disable test"):t("Я понимаю. Включить тест","I understand. Enable test"),()=>act("predators",{enabled:!data.predatorTest}),{icon:"!",right:data.predatorTest?"ON":"OFF"})+status()}
 let lastMarkup="";
 function render(focus=false){
@@ -298,7 +308,7 @@ else if(old!=null){
  document.documentElement.lang=lang;
 }
 async function act(op,args={}){
- if(busy)return; if(["scan","select_animal"].includes(op))profile=null; busy=true;err="";document.querySelector("#live").textContent="◌";
+ if(busy)return; if(["scan","select_animal"].includes(op)){profile=null;selectedTreat=null;} if(op==="tame")selectedTreat=null; busy=true;err="";document.querySelector("#live").textContent="◌";
  try{
   if(!window.phone||typeof phone.call!=="function")throw Error(t("Нужен phone-kit","phone-kit required"));
   const res=await phone.call("wildlife.action",op,{...args,nonce:session+":"+(++serial),revision:data?.revision??0});
@@ -317,10 +327,10 @@ async function act(op,args={}){
   if(res?.petCount!=null&&res.petCount!==res.pets?.length)throw Error("Wildlife: incomplete profiles");
   if(!res||!Array.isArray(res.pets)||!res.species)throw Error(t("Неверный ответ мода","Invalid backend response"));
   res.supplies=res.supplies||{}; for(const p of res.pets)p.bag.items=p.bag.items||{};
-  data=res; lang=data.lang; if(!data.candidate)profile=null; 
+  data=res; lang=data.lang; if(!data.candidate){profile=null;selectedTreat=null;} 
  }catch(e){
   err=String(e?.message||e);
-  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 0.8.21 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 0.8.21 timed out. Check vise.log and scripts/wildlife_companion.luau.");
+  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 0.8.22 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 0.8.22 timed out. Check vise.log and scripts/wildlife_companion.luau.");
  }
  finally{busy=false;document.querySelector("#live").textContent="●";render(op==="state"&&current().page==="home")}
 }

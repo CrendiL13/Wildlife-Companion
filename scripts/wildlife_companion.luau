@@ -1,4 +1,4 @@
--- Wildlife Companion 0.8.21 | original game logic; phone-kit dependency
+-- Wildlife Companion 0.8.22 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -288,7 +288,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 0.8.21 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 0.8.22 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -1137,10 +1137,20 @@ return function(C,M,V)
    end
    return
   end
+  local requirement=M.minimumTreat(entry.species,entry.model)
+  if requirement~="ordinary" then
+   A.hideInteraction()
+   if hotkey then
+    A.candidate={h=h,model=entry.model,species=entry.species,untilTime=A.elapsed+25}
+    A.nearby={}
+    return false,requirement=="elite" and "need_vip" or "need_premium"
+   end
+   return
+  end
   if target~=h then A.hideInteraction(); target=h; hintAt=0 end
   if aiming and A.elapsed>=hintAt and V.gameui and V.gameui.notice then
    hintAt=A.elapsed+5
-   pcall(V.gameui.notice,"toast","Wildlife",lang=="en" and "Ctrl+T: attempt to tame" or "Ctrl+T — попытка приручения",nil,2)
+   pcall(V.gameui.notice,"toast","Wildlife",lang=="en" and "Ctrl+T: tame with Pet Snacks" or "Ctrl+T — приручить за Pet Snacks",nil,2)
   end
   local nativePressed=false
   if promptOK and type(Prompt.on)=="function" then
@@ -2357,8 +2367,8 @@ return function(C,M,A,V)
    feed_wait={"Покорми выбранное животное за 25 секунд.","Feed the selected animal within 25 seconds."},
    feed_cancel={"Расход одной порции на выбранное животное не подтверждён.","One snack spent on the selected animal could not be confirmed."},
    no_supply={"Для приручения нужен Pet Snacks.","Taming requires Pet Snacks."},
-   need_premium={"Нужно премиальное или VIP-лакомство из магазина Wildlife.","This animal needs a Premium or VIP treat from Wildlife."},
-   need_vip={"Нужно VIP-лакомство из магазина Wildlife.","This animal needs a VIP treat from Wildlife."},
+   need_premium={"Для этого животного выбери премиальное или VIP-лакомство в Wildlife → Приручить.","For this animal, choose Premium or VIP under Wildlife → Tame."},
+   need_vip={"Это животное приручается только VIP-лакомством. Открой Wildlife → Приручить.","This animal requires a VIP treat. Open Wildlife → Tame."},
    tame_failed={"Лакомство потрачено. Приручение не удалось.","Snack spent. Taming failed."},
    ambiguous={"Рядом несколько животных. Выбери одно в iFruit.","Several animals nearby. Select one in iFruit."},
    no_animal={"Подойди к животному ближе.","Move closer to an animal."},
@@ -2388,7 +2398,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.21: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.22: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -2396,7 +2406,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="0.8.21"
+  v.backend="0.8.22"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -2603,11 +2613,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 0.8.21: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 0.8.22: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 0.8.21 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 0.8.22 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
