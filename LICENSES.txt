@@ -1,0 +1,20 @@
+Wildlife Companion
+License status declared in mod.json: Private.
+
+Required dependencies, distributed separately
+VISE (MIT)
+https://github.com/letilav0/VISE/blob/main/LICENSE
+Phone-kit (MIT or Apache License 2.0)
+https://github.com/dazacode/phone-kit/blob/main/LICENSE-MIT
+https://github.com/dazacode/phone-kit/blob/main/LICENSE-APACHE
+
+Documentation credit
+The combat code references the TASK_GRAPPLE parameter layout documented by
+alborlin/gta6-companion-pets (MIT).
+https://github.com/alborlin/gta6-companion-pets/blob/main/docs/K9.md
+https://github.com/alborlin/gta6-companion-pets/blob/main/LICENSE
+
+Native Input is optional and distributed separately.
+https://libertycity.ru/files/250561-native-input-upravlenie-klaviaturojj-i.html
+
+The catalog displays emoji from system fonts. The ZIP includes no font files.
