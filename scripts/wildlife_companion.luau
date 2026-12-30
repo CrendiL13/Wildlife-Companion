@@ -1,0 +1,2733 @@
+-- Wildlife Companion 0.8.20 | original game logic; phone-kit dependency
+local C = (function()
+return {
+   maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
+  -- Keep dangerous species disabled until the friendly AI is verified in this runner.
+  allowPredators=false, spawnTimeout=12, minimumReady=12,
+  species={
+    frog={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"cra_frog_bullamerican_m_00","cra_frog_bullcssmmghh_m_00","cra_frog_leopardsouthern_m_00","cra_frog_pig_m_00","cra_frog_treegreenamerican_m_00"}},
+    toad={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"cra_toad_cane_m_00","cra_toad_southern_m_00"}},
+    crab={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"crc_crab_landblue_m_00","crc_crab_landcuban_m_00","crc_crab_secrearo_m_00","crc_crab_stoneflorida_m_00"}},
+    crawfish={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"crc_crawfish_louisiana_m_00"}},
+    lobster={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"crc_lobster_spinycaribbean_m_00"}},
+    tarantula={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"cri_chase_tarantula_redknee_m_00"}},
+    fly={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"cri_fly_blow_m_00"}},
+    armadillo={chance=.50,lo=600,hi=1200,bag=1,predator=false,models={"crm_armadillo_ninebanded_m_00"}},
+    bat={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"crm_bat_brownbig_m_00"}},
+    bear={chance=.12,lo=3000,hi=6000,bag=2,predator=true,models={"crm_bear_blackamerican_m_00","crm_bear_legendary_m_00","crm_bear_polar_f_00","crm_bear_polar_m_00"}},
+    bobcat={chance=.12,lo=3000,hi=6000,bag=0,predator=true,models={"crm_bobcat_florida_m_00","crm_bobcat_rareblack_m_00"}},
+    cattle={chance=.50,lo=600,hi=1200,bag=3,predator=false,models={"crm_cattle_holstein_f_00","crm_cattle_holstein_m_00","crm_cattle_runaway_f_00","crm_cattle_ufoabduction_f_00"}},
+    chimpanzee={chance=.12,lo=3000,hi=6000,bag=0,predator=true,models={"crm_chimpanzee_m_00","crm_chimpanzee_western_m_00","crm_chimpanzee_western_m_01","crm_chimpanzee_western_m_02"}},
+    dolphin={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"crm_dolphin_bottlenosecommon_m_00","crm_dolphin_shortbeakedcommon_m_00"}},
+    goat={chance=.50,lo=600,hi=1200,bag=2,predator=false,models={"crm_goat_alpine_f_00","crm_goat_alpine_m_00","crm_goat_dtchdt_m_00"}},
+    horse={chance=.50,lo=600,hi=1200,bag=3,predator=false,models={"crm_horse_generic_m_00","crm_horse_m_00","crm_horse_quarter_m_00"}},
+    macaque={chance=.50,lo=600,hi=1200,bag=1,predator=false,models={"crm_macaque_rhesus_m_00"}},
+    manatee={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"crm_manatee_florida_m_00","crm_manatee_formaldehyde_m_00"}},
+    monkey={chance=.50,lo=600,hi=1200,bag=1,predator=false,models={"crm_monkey_capuchinwhiteheaded_m_00"}},
+    mouse={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"crm_mouse_house_m_00"}},
+    muskrat={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"crm_muskrat_roundtailed_m_00"}},
+    nutria={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"crm_nutria_m_00"}},
+    opossum={chance=.50,lo=600,hi=1200,bag=1,predator=false,models={"crm_opossum_virginia_f_00","crm_opossum_virginia_m_00"}},
+    otter={chance=.50,lo=600,hi=1200,bag=1,predator=false,models={"crm_otter_riveramericannorth_m_00"}},
+    chicken={chance=.50,lo=600,hi=1200,bag=0,models={"crb_chicken_cubalaya_f_00","crb_chicken_cubalaya_m_00","crb_chicken_leghorn_f_00","crb_chicken_leghorn_m_00"}},
+    pig={chance=.50,lo=600,hi=1200,bag=2,predator=false,models={"crm_pig_yorkshireamerican_m_00"}},
+    rat={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"crm_rat_brown_m_00"}},
+    sheep={chance=.50,lo=600,hi=1200,bag=2,predator=false,models={"crm_sheep_coastgulf_f_00","crm_sheep_coastgulf_m_00"}},
+    skunk={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"crm_skunk_spottedeastern_m_00"}},
+    squirrel={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"crm_squirrel_grayeastern_m_00"}},
+    tiger={chance=.12,lo=3000,hi=6000,bag=2,predator=true,models={"crm_tiger_bengal_m_00"}},
+    whale={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"crm_whale_humpback_m_00","crm_whale_humpback_m_01","crm_whale_humpback_m_02","crm_whale_orca_m_00","crm_whale_orca_m_01","crm_whale_sperm_m_00"}},
+    caiman={chance=.12,lo=3000,hi=6000,bag=0,predator=true,models={"crr_caiman_spectacled_m_00"}},
+    crocodile={chance=.12,lo=3000,hi=6000,bag=0,predator=true,models={"crr_crocodile_american_m_00","crr_crocodile_american_m_01","crr_crocodile_american_m_02","crr_crocodile_legendary_m_00","crr_crocodile_mutated_m_00"}},
+    iguana={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"crr_iguana_green_m_00","crr_iguana_green_m_01","crr_iguana_green_m_02","crr_iguana_rareblue_m_00","crr_iguana_rarered_m_00"}},
+    monitor={chance=.12,lo=3000,hi=6000,bag=0,predator=true,models={"crr_monitor_nile_m_00"}},
+    snake={chance=.12,lo=3000,hi=6000,bag=0,predator=true,models={"crr_snake_coraleastern_m_00","crr_snake_corn_m_00","crr_snake_cottonmouthflorida_m_00","crr_snake_kingflorida_m_00","crr_snake_pythonburmese_m_00","crr_snake_pythonburmese_m_01","crr_snake_pythoninfluencer_m_00","crr_snake_rattlediamondbackeastern_m_00"}},
+    tortoise={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"crr_tortoise_bedazzled_m_00","crr_tortoise_gopher_m_00"}},
+    turtle={chance=.50,lo=600,hi=1200,bag=0,predator=false,models={"crr_turtle_boxflorida_m_00","crr_turtle_seagreen_m_00","crr_turtle_snappingflorida_m_00","crr_turtle_softshellflorida_m_00"}},
+    cat={chance=.85,lo=250,hi=450,bag=1,models={"crm_cat_domestic_m_00","crm_cat_feral_m_00","crm_cat_shorthairamerican_m_00"}},
+    dog={chance=.75,lo=250,hi=500,bag=2,models={"crm_dog_retrieverlabradorstray_m_00","crm_dog_boxerstray_m_00","crm_dog_carolinastray_m_00","crm_dog_collieborderstray_m_00","crm_dog_retrieverlabrador_m_00","crm_dog_shepherdgerman_m_00","crm_dog_boxer_m_00","crm_dog_rottweilerstray_m_00","crm_dog_chihuahuastray_m_00","crm_dog_boxer_f_00","crm_dog_bulldogfrench_f_00","crm_dog_bulldogfrench_m_00","crm_dog_bulldogfrenchstray_m_00","crm_dog_carolina_m_00","crm_dog_carolinastray_f_00","crm_dog_catahoulacur_f_00","crm_dog_catahoulacur_m_00","crm_dog_catahoulacurstray_m_00","crm_dog_chihuahua_f_00","crm_dog_chihuahua_m_00","crm_dog_collieborder_f_00","crm_dog_collieborder_m_00","crm_dog_dachshund_m_00","crm_dog_foxhoundamerican_f_00","crm_dog_foxhoundamerican_m_00","crm_dog_foxhoundamericanstray_m_00","crm_dog_malinoisbelgian_f_00","crm_dog_malinoisbelgian_m_00","crm_dog_maltese_f_00","crm_dog_maltese_m_00","crm_dog_pinscherdoberman_f_00","crm_dog_pinscherdoberman_m_00","crm_dog_poodlestandard_f_00","crm_dog_poodlestandard_m_00","crm_dog_retrieverlabradorstray_f_00","crm_dog_rottweiler_f_00","crm_dog_rottweiler_m_00","crm_dog_shepherdaustralian_m_00","crm_dog_shepherdgerman_f_00","crm_dog_shepherdgermanstray_m_00","crm_dog_terrierbullpitamerican_f_00","crm_dog_terrierbullpitamerican_m_00","crm_dog_terrierbullpitamericanstray_m_00","crm_dog_terrieryorkshire_f_00","crm_dog_terrieryorkshire_m_00","crm_dog_terrieryorkshirestray_m_00"}},
+    rabbit={chance=.65,lo=300,hi=600,bag=0,models={"crm_rabbit_cottontaileastern_m_00","crm_rabbit_marsh_m_00"}},
+    raccoon={chance=.45,lo=750,hi=1500,bag=1,models={"crm_raccoon_northern_m_00","crm_raccoon_northern_f_00"}},
+    fox={chance=.35,lo=1000,hi=2000,bag=1,models={"crm_fox_legendary_m_00","crm_fox_rareblack_m_00","crm_fox_raregolden_m_00","crm_fox_gray_m_00","crm_fox_redamerican_m_00"}},
+    deer={chance=.30,lo=1500,hi=3000,bag=3,models={"crm_deer_agh_f_00","crm_deer_agh_m_00","crm_deer_aghlegendary_m_00","crm_deer_legendary_m_00","crm_deer_rarepileated_m_00","crm_deer_whitetailed_m_00","crm_deer_whitetailed_f_00"}},
+    boar={chance=.25,lo=2500,hi=5000,bag=2,predator=true,models={"crm_boar_legendary_m_00","crm_boar_rarespotted_m_00","crm_boar_wild_m_00","crm_boar_wild_m_01"}},
+    coyote={chance=.20,lo=3500,hi=7000,bag=2,predator=true,models={"crm_coyote_legendary_m_00","crm_coyote_m_00"}},
+    cougar={chance=.05,lo=7500,hi=15000,bag=2,predator=true,models={"crm_panther_black_m_00","crm_panther_legendary_m_00","crm_panther_rareblacksouthern_m_00","crm_panther_florida_m_00","crm_panther_florida_f_00"}},
+    alligator={chance=.03,lo=10000,hi=25000,bag=0,predator=true,models={"crr_alligator_legendary_m_00","crr_alligator_twohead_m_00","crr_alligator_american_m_00","crr_alligator_american_m_01","crr_alligator_american_m_02"}}
+  },
+  treats={ordinary={price=2,mul=1},premium={price=18,mul=1.30},elite={price=55,mul=1.65}},
+  specialized={price=95,mul=2.2},
+  bags={{price=120,capacity=4},{price=350,capacity=10},{price=900,capacity=20}},
+  collarPrice=85, vetBase=150, carePrice=12,
+  skills={"damage","speed","vitality"},
+  temperaments={"calm","curious","loyal","shy"},
+}
+
+end)()
+local makeCore = (function()
+return function(C,modelHash)
+ local M={carrierPrices={400,1200}}
+ -- Stable eligibility even when the pet is home and its model is unloaded.
+ local carriers={
+  bear=true,bobcat=true,cattle=true,chimpanzee=true,goat=true,horse=true,
+  pig=true,sheep=true,tiger=true,caiman=true,crocodile=true,monitor=true,
+  fox=true,deer=true,boar=true,coyote=true,cougar=true,alligator=true
+ }
+ local largeCarriers={alligator=true,crocodile=true,bear=true,cattle=true,horse=true,deer=true,tiger=true,cougar=true}
+ function M.bagLimit(p)
+  if not M.carrierEligible(p) then return 0 end
+  return largeCarriers[p.species] and 2 or 1
+ end
+ function M.carrierLevel(p)
+  if not p.carrier then return 0 end
+  return math.min(p.carrierDouble and 2 or 1,M.bagLimit(p))
+ end
+ local smallBreeds={"chihuahua","bulldogfrench","dachshund","maltese","terrieryorkshire"}
+ function M.carrierEligible(p)
+  if p.species=="dog" then
+   for _,breed in ipairs(smallBreeds) do
+    if string.find(p.model,breed,1,true) then return false end
+   end
+   return true
+  end
+  if p.species=="snake" then return string.find(p.model,"_python",1,true)~=nil end
+  return carriers[p.species]==true
+ end
+ local function integer(x,min,max) return type(x)=="number" and x==math.floor(x) and x>=min and x<=max end
+ function M.copy(t) if type(t)~="table" then return t end; local n={}; for k,v in pairs(t) do n[k]=M.copy(v) end; return n end
+ function M.new() return {version=2,nextId=1,pets={},supplies={},spent=0,lang="ru",revision=0,predatorTest=true} end
+ function M.item(k)
+  if C.treats[k] then return C.treats[k].price end
+  if k=="care" then return C.carePrice end
+  if type(k)=="string" and string.sub(k,1,5)=="spec:" and C.species[string.sub(k,6)] then return C.specialized.price end
+ end
+ function M.model(s,model)
+  if not C.species[s] then return false end
+  for _,v in ipairs(C.species[s].models) do if v==model then return true end end
+  return false
+ end
+ function M.used(b) local n=0; for _,v in pairs(b.items) do n=n+v end; return n end
+ function M.capacity(b) if b.size==0 then return 0 end; return C.bags[b.size].capacity end
+ local function validItems(inv)
+  if type(inv)~="table" then return false end
+  for k,v in pairs(inv) do if not M.item(k) or not integer(v,1,9999) then return false end end
+  return true
+ end
+ local legacySkills={"trust","obedience","stamina","social","special"}
+ function M.importTraining(p)
+  local l=p.levels
+  if type(l)~="table" or l.damage~=nil or l.speed~=nil or l.vitality~=nil then return end
+  for _,k in ipairs(legacySkills) do
+   if not integer(l[k],0,C.maxLevel) then return end
+  end
+  l.damage=math.max(l.obedience,l.special)
+  l.speed=l.stamina
+  l.vitality=math.max(l.trust,l.social)
+ end
+ function M.valid(s)
+  if type(s)~="table" or s.version~=2 or not integer(s.nextId,1,1000000000) or not integer(s.revision,0,1000000000) or not integer(s.spent,0,1000000000000) or (s.lang~="ru" and s.lang~="en") or not validItems(s.supplies) or type(s.pets)~="table" or #s.pets>C.maxPets then return false end
+  if s.socialEnabled~=nil and type(s.socialEnabled)~="boolean" then return false end
+  if (s.predatorChoice~=nil and type(s.predatorChoice)~="boolean") or type(s.predatorTest)~="boolean" then return false end
+  if s.handlers~=nil then
+   if type(s.handlers)~="table" then return false end
+   for key,h in pairs(s.handlers) do
+    if type(key)~="string" or type(h)~="table" or not integer(h.taming,0,400) or not integer(h.affinity,0,400) or (h.pack~=nil and not integer(h.pack,0,400)) then return false end
+   end
+  end
+  local seen={}
+  for _,p in ipairs(s.pets) do
+   if type(p)~="table" or not integer(p.bondExtra or 0,0,99) or not integer(p.homeWear or 0,0,999) then return false end
+   if type(p)~="table" or (p.carrierDouble~=nil and (type(p.carrierDouble)~="boolean" or (p.carrierDouble and p.carrier~=true))) or (p.carrier~=nil and type(p.carrier)~="boolean") or (p.showCollar~=nil and type(p.showCollar)~="boolean") or not integer(p.id,1,s.nextId-1) or seen[p.id] or type(p.name)~="string" or #p.name<1 or #p.name>60 or string.find(p.name,"[%c]") or not string.find(p.name,"%S") or not M.model(p.species,p.model) or not integer(p.bond,0,100) or not integer(p.condition,0,100) or type(p.levels)~="table" or type(p.bag)~="table" or not integer(p.bag.size,0,C.species[p.species].bag) or not validItems(p.bag.items) or M.used(p.bag)>M.capacity(p.bag) or type(p.collar)~="boolean" then return false end
+   if p.modelHash~=nil and p.modelHash~=modelHash(p.model) then return false end
+   for _,k in ipairs(legacySkills) do if not integer(p.levels[k],0,C.maxLevel) then return false end end
+   for _,k in ipairs(C.skills) do if not integer(p.levels[k],0,C.maxLevel) then return false end end
+   local t=false; for _,v in ipairs(C.temperaments) do if v==p.temperament then t=true end end; if not t then return false end
+   seen[p.id]=true
+  end
+  local entries=0
+  for k in pairs(s.pets) do
+   if not integer(k,1,#s.pets) or type(s.pets[k])~="table" or not seen[s.pets[k].id] then return false end
+   entries+=1
+  end
+  if entries~=#s.pets then return false end
+  if s.journal~=nil and (type(s.journal)~="table" or not integer(s.journal.cost,1,999999999) or not integer(s.journal.before,0,999999999) or type(s.journal.op)~="string") then return false end
+  return true
+ end
+ function M.pet(s,id) for _,p in ipairs(s.pets) do if p.id==id then return p end end end
+ function M.add(s,species,model)
+  assert(M.model(species,model) and #s.pets<C.maxPets,"invalid pet")
+  local id=s.nextId; s.nextId=id+1
+  local p={id=id,name=species.." "..id,species=species,model=model,modelHash=modelHash(model),bond=10,condition=100,levels={},bag={size=0,items={}},collar=false,temperament=C.temperaments[(id-1)%#C.temperaments+1]}
+  for _,k in ipairs(legacySkills) do p.levels[k]=0 end
+  for _,k in ipairs(C.skills) do p.levels[k]=0 end
+  s.pets[#s.pets+1]=p; return p
+ end
+ local trainingPrices={damage=150,speed=120,vitality=140}
+ function M.cost(p,skill)
+  local level=p.levels[skill]; if level==nil or level>=C.maxLevel then return nil end
+  local base=trainingPrices[skill]
+  if base then return base+75*level end
+ end
+ function M.progress(s,key)
+  local h=key and s.handlers and s.handlers[key] or {taming=0,affinity=0}
+  local t=math.floor(h.taming/100)
+  local a=math.floor(h.affinity/100)
+  local pack=math.floor((h.pack or 0)/100)
+  return {rank=1+t+a+pack,pack=pack+1,packXP=h.pack or 0,limit=C.maxActive+pack,taming=1+t,affinity=1+a,tameXP=h.taming,friendXP=h.affinity,
+   bonus=3*t,gain=25*a,loss=10*a,available=key~=nil}
+ end
+ function M.earn(s,key,skill,xp)
+  if not key then return end
+  s.handlers=s.handlers or {}
+  local h=s.handlers[key] or {taming=0,affinity=0}
+  h[skill]=math.min(400,(h[skill] or 0)+xp)
+  s.handlers[key]=h
+ end
+ function M.bondGain(s,p,key,points,xp)
+  local total=(p.bondExtra or 0)+points*(100+M.progress(s,key).gain)
+  p.bond=math.min(100,p.bond+math.floor(total/100))
+  p.bondExtra=p.bond==100 and 0 or total%100
+  if xp then M.earn(s,key,"affinity",xp) end
+ end
+ function M.homeDecay(p,loss)
+  local wear=(p.homeWear or 0)+100-loss
+  p.bond=math.max(0,p.bond-math.floor(wear/1000))
+  p.homeWear=wear%1000
+ end
+ function M.chance(species,item,bonus)
+  local c=C.species[species]; if not c then return nil end
+  local t=C.treats[item]
+  if not t and item=="spec:"..species then t=C.specialized end
+  if not t then return nil end
+  return math.min(.95,c.chance*t.mul+(bonus or 0)/100)
+ end
+ local function change(inv,k,delta)
+  local v=(inv[k] or 0)+delta; if v<0 or v>9999 then return false end
+  inv[k]=v>0 and v or nil; return true
+ end
+ function M.take(inv,k) return change(inv,k,-1) end
+ function M.buy(s,k,count)
+  local price=M.item(k); if not price or not integer(count,1,20) or not change(s.supplies,k,count) then return nil end
+  return price*count
+ end
+  function M.transfer(s,p,k,direction)
+   if not M.item(k) then return false end
+   local src,dst=s.supplies,p.bag.items
+   if direction=="in" then
+    if not M.carrierEligible(p) or M.used(p.bag)>=M.capacity(p.bag) then return false end
+   elseif direction=="out" or direction=="legacy_out" then src,dst=dst,src
+   else return false end
+   if (src[k] or 0)<1 or (dst[k] or 0)>=9999 then return false end
+   change(src,k,-1); change(dst,k,1); return true
+ end
+ function M.speed(p)
+  local cap=M.capacity(p.bag); local load=cap>0 and M.used(p.bag)/cap or 0
+  return math.max(.45,(1+.10*(p.levels.speed or p.levels.stamina))*(1-.32*load)*(0.65+.35*p.condition/100))
+ end
+ function M.apply(s,op,a,key)
+  if op=="social_toggle" then
+   if type(a.enabled)~="boolean" then return nil,"invalid" end
+   s.socialEnabled=a.enabled;return 0
+  end
+  if op=="language" then if a.lang~="ru" and a.lang~="en" then return nil,"invalid" end; s.lang=a.lang; return 0 end
+  if op=="predators" then if type(a.enabled)~="boolean" then return nil,"invalid" end; s.predatorTest=a.enabled; s.predatorChoice=true; return 0 end
+  if op=="buy" then return M.buy(s,a.item,a.count) or nil,"invalid" end
+  if op=="upgrade" then
+   local from=a.item=="premium" and "ordinary" or a.item=="elite" and "premium" or type(a.item)=="string" and string.sub(a.item,1,5)=="spec:" and M.item(a.item) and "elite" or nil
+   if not from then return nil,"invalid" end
+   if (s.supplies[from] or 0)<1 or (s.supplies[a.item] or 0)>=9999 then return nil,"no_supply" end
+   change(s.supplies,from,-1); change(s.supplies,a.item,1)
+   return M.item(a.item)-M.item(from)
+  end
+  local p=M.pet(s,a.id); if not p then return nil,"no_pet" end
+  if op=="toggle_collar" and p.collar then p.showCollar=p.showCollar==false; return 0 end
+  if op=="rename" then
+   if type(a.name)~="string" or #a.name<1 or #a.name>60 or string.find(a.name,"[%c]") or not string.find(a.name,"%S") then return nil,"invalid" end
+   p.name=a.name; return 0
+  elseif op=="train" then
+   local cost=M.cost(p,a.skill); if not cost then return nil,"max_level" end
+   p.levels[a.skill]=p.levels[a.skill]+1; M.bondGain(s,p,key,2,10); return cost
+  elseif op=="carrier" then
+   local nextLevel=M.carrierLevel(p)+1
+   if a.level~=nextLevel or nextLevel>M.bagLimit(p) then return nil,"unavailable" end
+   p.carrier=true
+   if nextLevel==2 then p.carrierDouble=true end
+   return M.carrierPrices[nextLevel]
+  elseif op=="bag" then
+   if not M.carrierEligible(p) then return nil,"unavailable" end
+   local size=p.bag.size+1; if size>C.species[p.species].bag then return nil,"unavailable" end
+   p.bag.size=size; return C.bags[size].price
+   elseif op=="transfer" then
+    if M.transfer(s,p,a.item,a.direction) then return 0 end; return nil,"capacity"
+  elseif op=="collar" then if p.collar then return nil,"unavailable" end; p.collar=true; return C.collarPrice
+  elseif op=="vet" then
+   if p.condition==100 then return nil,"unavailable" end
+   local cost=C.vetBase+math.floor(C.species[p.species].lo*.15); p.condition=100; return cost
+  elseif op=="care" then
+   if p.condition==100 and p.bond==100 then return nil,"unavailable" end
+   if not M.take(s.supplies,"care") then return nil,"no_supply" end
+   p.condition=math.min(100,p.condition+15); M.bondGain(s,p,key,5,10); return 0
+  end
+  return nil,"invalid"
+ end
+ return M
+end
+
+end)()
+local makeGame = (function()
+return function(C,M,V)
+ local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
+ local N=V.native
+ local function trace(event,detail)
+  V.log(string.format("Wildlife 0.8.20 t=%.2f %s %s",A.elapsed,event,detail or ""))
+ end
+ A.trace=trace
+ local restoring={}
+
+ local function call(name,sig,...)
+  if not N.available() then return false end
+  local ok,a,b,c=pcall(N.call,name,sig,...)
+  if not ok then V.log("Wildlife native "..name..": "..tostring(a)); return false end
+  return true,a,b,c
+ end
+ local function get(n,s,...) local ok,v=call(n,s,...); if ok then return v end end
+ local function exists(h)
+  if type(h)~="string" or not N.handle_valid(h) then return false end
+  return get("ENTITY::DOES_ENTITY_EXIST","h->b",h)
+ end
+ local function player() local h=get("PLAYER::PLAYER_PED_ID","->h"); if exists(h) then return h end end
+ function A.heroKey()
+  if not N.available() then return nil end
+  local hero=player()
+  if not hero then return nil end
+  local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",hero)
+  if model and model~=0 then return "hero_"..string.upper(tostring(model)) end
+ end
+ local function coords(h) local ok,x,y,z=call("ENTITY::GET_ENTITY_COORDS","h,b->v3",h,true); if ok and type(x)=="number" and type(y)=="number" and type(z)=="number" then return x,y,z end end
+ local function hashkey(v)
+  if type(v)=="string" then return string.upper(v) end
+  return v
+ end
+ local function same(h,model) return exists(h) and hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",h))==hashkey(V.mm3_64(model)) end
+ local missingHome,guarded={},{}
+ local function knownDifferent(h,model)
+  local actual=get("ENTITY::GET_ENTITY_MODEL","h->u64",h)
+  return actual~=nil and hashkey(actual)~=hashkey(V.mm3_64(model))
+ end
+ local function dist(a,b)
+  local x,y,z=coords(a); local u,v,w=coords(b); if not x or not u then return math.huge end
+  return math.sqrt((x-u)^2+(y-v)^2+(z-w)^2)
+ end
+ local function has(n) local ok,v=pcall(N.resolve,n); return ok and v~=nil and v~=false and v~=0 end
+ local function all(list) for _,n in ipairs(list) do if not has(n) then return false end end; return true end
+ local reqs={"ENTITY::DOES_ENTITY_HAVE_DRAWABLE","ENTITY::IS_ENTITY_VISIBLE","PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS","PED::_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS","PED::GET_PED_RELATIONSHIP_GROUP_HASH","PED::SET_PED_RELATIONSHIP_GROUP_HASH","TASK::CLEAR_PED_TASKS_IMMEDIATELY","PED::IS_PED_IN_COMBAT","TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY"}
+ local models={}
+ for kind,d in pairs(C.species) do for _,model in ipairs(d.models) do models[hashkey(V.mm3_64(model))]={species=kind,model=model} end end
+ function A.money(delta)
+  if not N.available() or not has("VISE::_ADD_CASH") then return nil end
+  local n=get("VISE::_ADD_CASH","u32,i64->i64",0x96F2DE61,delta)
+  if type(n)=="number" and n>=0 then return n end
+ end
+ function A.blocked(species) return C.species[species].predator and not (C.allowPredators or A.predatorTest) end
+ function A.count() local n=0; for _ in pairs(A.pending) do n=n+1 end; for _ in pairs(A.active) do n=n+1 end; return n end
+  function A.visible(h) return get("ENTITY::IS_ENTITY_VISIBLE","h->b",h)==true and get("ENTITY::DOES_ENTITY_HAVE_DRAWABLE","h->b",h)==true end
+  local function probeDirection(sender,receiver)
+   local result=get("TASK::_IS_HANDOVER_POSSIBLE","h,h->b",sender,receiver)
+   if result==true then return "allowed" end
+   if result==false then return "denied" end
+   return "unknown"
+  end
+  local function probeInventory(ped)
+   local id=get("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED","h->i32",ped)
+   if type(id)~="number" then return "unknown" end
+   if id==-1 then return "absent" end
+   return tostring(id)
+  end
+  local function probeSlots(ped)
+   local slots={}
+   for _,slot in ipairs({"human_left_hand","human_right_hand","human_duffle_back"}) do
+    local h=get("ENTITY::_GET_ENTITY_ATTACHED_AT_SLOT","h,u32->h",ped,V.joaat(slot))
+    if type(h)~="string" then slots[slot]="unknown"
+    elseif exists(h)==true then slots[slot]=tostring(get("ENTITY::GET_ENTITY_MODEL","h->u64",h) or "occupied")
+    else slots[slot]="no-attachment" end
+   end
+   return slots
+  end
+  function A.probeHandover(pet)
+   local a=A.active[pet.id]
+   if not a or a.pauseAt or a.cleanup or a.verifying or not same(a.h,pet.model) then return nil,"not_active" end
+   local me=player()
+   if not me or dist(me,a.h)>3 then return nil,"handover_near" end
+   if not all({"TASK::_IS_HANDOVER_POSSIBLE","INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED"}) then
+    return nil,"handover_api"
+   end
+   local partner
+   if has("PLAYER::_GET_PARTNER_PED") then partner=get("PLAYER::_GET_PARTNER_PED","->h") end
+   local result={id=pet.id, toDog=probeDirection(me,a.h), toPlayer=probeDirection(a.h,me),
+    dogInventory=probeInventory(a.h), storyPartner="unknown"}
+   if partner~=me and exists(partner)==true and dist(me,partner)<=3 then
+    result.storyPartner=probeDirection(me,partner)
+   end
+   local prefix="[WildlifeHandover059] "
+   V.log(prefix..string.format("pet=%d player_to_dog=%s dog_to_player=%s player_to_story_partner=%s dogInventory=%s playerInventory=%s",pet.id,result.toDog,result.toPlayer,result.storyPartner,result.dogInventory,probeInventory(me)))
+   for _,entry in ipairs({{label="player",ped=me},{label="dog",ped=a.h}}) do
+    local slots=probeSlots(entry.ped)
+    V.log(prefix..string.format("%s left=%s right=%s back=%s",entry.label,slots.human_left_hand,slots.human_right_hand,slots.human_duffle_back))
+   end
+   return result
+  end
+  local marks, sprite, style = {}, nil, nil
+  local nextMap = 0
+  local ui = V.gameui
+  local map = ui and ui.map
+  local function optional(fn,...)
+   if type(fn)~="function" then return nil end
+   local ok,value=pcall(fn,...); if ok then return value end
+  end
+  local function clearMark(id)
+   local mark=marks[id]; if not mark then return end
+   local present=get("MAP::DOES_BLIP_EXIST","i32->b",mark.blip)
+   if present==nil then return end
+   if present then
+    local cell=buffer.create(8); buffer.writei32(cell,0,mark.blip)
+    if not call("MAP::REMOVE_BLIP","buf->",cell) or get("MAP::DOES_BLIP_EXIST","i32->b",mark.blip)~=false then return end
+   end
+   if mark.label then optional(ui.text_clear,mark.label) end
+   marks[id]=nil;trace("map","removed id="..id)
+  end
+  local function mapWait(why)
+   if not A.mapRetry then trace("map","not ready "..why) end
+   A.mapRetry=A.elapsed+1
+   return false
+  end
+  local function mapReady()
+   if style then return true end
+   if (A.mapRetry or 0)>A.elapsed then return false end
+   if not map or not map.style_add or not map.sprite_add or not map.style_remove or not map.sprite_remove or not all({"MAP::BLIP_ADD_FOR_COORDS","MAP::SET_BLIP_COORDS","MAP::DOES_BLIP_EXIST","MAP::REMOVE_BLIP"}) then return mapWait("api") end
+   if not sprite then
+    local hash=optional(map.sprite_add,"wildlife_pet_dot",{rgba=string.char(66,153,255,255),width=1,height=1,shape="circle",rim=0,fit="cover"})
+    if type(hash)~="number" or hash==0 then return mapWait("sprite") end
+    sprite=hash
+   end
+   -- VISE documents safehouse-derived styles for the radar and pause map.
+   local hash=optional(map.style_add,"wildlife_pet_map_marker",{parent=0xFA79D23F,sprite=sprite,size=.5})
+   if type(hash)~="number" or hash==0 then return mapWait("style") end
+   A.mapRetry=nil;style=hash;return true
+  end
+  local drawOk, Draw=pcall(require,"ui_kit_draw")
+  local projectOk, Projection=pcall(require,"ui_kit_game")
+  local drawNames=drawOk and projectOk and type(Draw)=="table" and type(Projection)=="table"
+   and type(Draw.need_text)=="function" and type(Draw.backend)=="function" and type(Draw.begin_frame)=="function"
+   and type(Draw.end_frame)=="function" and type(Draw.text)=="function" and type(Projection.screen)=="function"
+   and type(Projection.world_to_screen)=="function" and type(Draw.set_screen)=="function"
+   and type(Draw.width)=="function" and type(Draw.height)=="function"
+  local nameDistance=math.clamp(C.nameDistance,0,150)
+  local boundsByModel={}
+  local function nameAnchor(a)
+   -- Animal rigs need not expose the same head bone as human peds.
+   local bone=get("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME","h,u32->i32",a.h,V.joaat("SKEL_Head"))
+   if type(bone)=="number" and bone>=0 then
+    local ok,x,y,z=call("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",a.h,bone)
+    if ok and type(x)=="number" and type(y)=="number" and type(z)=="number" then return x,y,z+.25 end
+   end
+   local height=boundsByModel[a.model]
+   if not height then
+    local low,high=buffer.create(16),buffer.create(16)
+    if not call("MISC::GET_MODEL_DIMENSIONS","u64,buf,buf->",V.mm3_64(a.model),low,high) then return end
+    height=buffer.readf32(high,8)
+    if not (height>0 and height<5) then return end
+    boundsByModel[a.model]=height
+   end
+   local x,y,z=coords(a.h)
+   if x then return x,y,z+height+.25 end
+  end
+  local function displayed(id,a,p)
+   return p and p.model==a.model and not a.cleanup and not a.verifying and (A.status[id]=="active" or A.status[id]=="stay") and same(a.h,a.model)
+  end
+ local wheel={index=1,choice=0,open=false}
+ A.wheel=wheel
+ local wheelOps={"summon","follow","stay","attack","dismiss","cancel","fetch_bag","drop_bag"}
+ local wheelRu={"Призвать","За мной","Ждать","Атаковать","Домой","Отмена","Взять","Вернуть"}
+ local wheelEn={"Summon","Follow","Stay","Attack","Home","Cancel","Fetch","Return"}
+ local function drawWheel()
+  if not wheel.open or not wheel.pet then return end
+  local cx,cy=Draw.width()/2,Draw.height()/2
+  local r=math.min(cx,cy)*.56
+  local labels=wheel.lang=="en" and wheelEn or wheelRu
+  local white={245,250,255,1}
+  local function textAt(t,x,y,size,c)
+   if Draw.need_text(t) then Draw.text(t,x,y-size*.5,{size=size,align="center",color=c or white}) end
+  end
+  local function disk(x,y,radius,color)
+   Draw.round_rect(x-radius,y-radius,2*radius,2*radius,radius,color)
+  end
+  disk(cx,cy,r*1.05,{7,18,29,.88})
+  for i=1,8 do
+   local angle=(i-1)*math.pi/4-math.pi/2
+   local enabled=wheel.allowed[i]
+   local selected=i==wheel.choice
+   local x,y=cx+math.cos(angle)*r*.71,cy+math.sin(angle)*r*.71
+   local ink=selected and enabled and {5,28,35,1} or (enabled and white or {145,154,167,1})
+   disk(x,y,r*.257,selected and {63,214,182,1} or {42,61,79,.96})
+   textAt(tostring(i),x,y-r*.085,r*.085,ink)
+   textAt(labels[i],x,y+r*.046,r*.079,ink)
+  end
+  local name=wheel.pet.name
+  local width=Draw.measure(name,r*.125)
+  textAt(name,cx,cy-r*.045,r*.125*math.min(1,r*.75/math.max(1,width)))
+  textAt(wheel.index.." / "..wheel.count,cx,cy+r*.105,r*.085,{92,230,197,1})
+  textAt(wheel.pad and "LB / RB   •   RS" or (wheel.lang=="en" and "PgUp / PgDn   •   1–8   •   Release G" or "PgUp / PgDn   •   1–8   •   Отпусти G"),cx,cy+r*1.16,r*.09)
+  wheel.drawn=true
+ end
+ function A.wheelTick(pets,lang,blocked)
+  local key=V.input
+  if not key or not drawNames or not N.available() or blocked or #pets==0 or (ui and ui.phone and optional(ui.phone.is_open)==true) then
+   wheel.open=false; return
+  end
+  local pad=optional(key.pad_is_down,"DPAD_DOWN")==true
+  if wheel.sentAttack then
+   if not key.is_down(0x47) then wheel.sentAttack=false end
+   return
+  end
+  if not (key.is_down(0x47) or pad) then
+   if wheel.open then
+    wheel.open=false
+    local i=wheel.choice
+    if (wheel.drawn or i==4 or i==7 or i==8) and i>=1 and i<=8 and i~=6 and wheel.allowed[i] then return wheelOps[i],wheel.pet,wheel.target end
+   end
+   return
+  end
+  if not wheel.open then
+   wheel.open=true; wheel.drawn=false; wheel.choice=0; wheel.target=nil
+  end
+  wheel.lang=lang; wheel.count=#pets; wheel.pad=pad
+  local step=0
+  if key.just_pressed(0x21) or (pad and optional(key.pad_just_pressed,"LB")) then step=-1 end
+  if key.just_pressed(0x22) or (pad and optional(key.pad_just_pressed,"RB")) then step=1 end
+  wheel.index=(wheel.index-1+step)%#pets+1
+  wheel.pet=pets[wheel.index]
+  local id=wheel.pet.id
+  local active=A.status[id]=="active" or A.status[id]=="stay"
+  local aimed=A.aimTarget()
+  if key.is_down(0x47) and (key.just_pressed(0x34) or key.just_pressed(0x64) or key.is_down(0x34)) then
+   wheel.open=false
+   wheel.sentAttack=true
+   return "attack",wheel.pet,aimed
+  end
+  local previous=wheel.choice
+  wheel.allowed={not A.pending[id] and not A.active[id] and not A.blocked(wheel.pet.species),active,active,active and A.active[id]~=nil and not A.active[id].temporary and A.canAttack(aimed), (active or (A.active[id] and A.active[id].pauseAt~=nil and not A.active[id].cleanup) or A.pending[id]~=nil) and A.bagState(id)~="carried" and A.bagState(id)~="release_pending",true}
+  wheel.allowed[7]=active and A.hasBagSpace(wheel.pet) and not A.fetching(id)
+  wheel.allowed[8]=A.bagState(id)=="carried" or A.bagState(id)=="release_pending"
+  if step~=0 then wheel.choice=0 end
+  if key.just_pressed(0x25) then wheel.choice=wheel.choice<=1 and 8 or wheel.choice-1 end
+  if key.just_pressed(0x27) then wheel.choice=wheel.choice%8+1 end
+  for i=1,8 do if key.just_pressed(0x30+i) then wheel.choice=i end end
+  if pad then
+   local x,y=optional(key.pad_axis,"RX") or 0,optional(key.pad_axis,"RY") or 0
+   if x*x+y*y>.32 then wheel.choice=math.floor(math.atan2(x,y)*4/math.pi+.5)%8+1 end
+  end
+  if wheel.choice~=4 then
+   wheel.target=nil
+  elseif previous~=4 or step~=0 then
+   wheel.target=aimed
+  elseif aimed~=wheel.target then
+   wheel.target=nil
+  end
+  if wheel.choice==4 and not wheel.target then wheel.allowed[4]=false end
+  if key.is_down(0x1B) or (pad and optional(key.pad_is_down,"B")) then wheel.choice=6 end
+ end
+
+  function A.updateMap(getPet)
+   local mapTick=A.elapsed>=nextMap
+   if mapTick then
+    nextMap=A.elapsed+.25
+    for id,mark in pairs(marks) do
+     local a=A.active[id]
+     if not a or a.h~=mark.entity or a.cleanup or (a.pauseAt and A.elapsed-a.pauseAt>=2) or not getPet(id) then
+      clearMark(id)
+     else
+      local existsNow=get("MAP::DOES_BLIP_EXIST","i32->b",mark.blip)
+      if existsNow==false then
+       mark.missingSince=mark.missingSince or A.elapsed
+       if A.elapsed-mark.missingSince>=1 then clearMark(id) end
+      elseif existsNow==true then mark.missingSince=nil end
+     end
+    end
+    local markedEntities={}
+    for _,mark in pairs(marks) do markedEntities[mark.entity]=true end
+    for id,a in pairs(A.active) do
+     local p=getPet(id)
+     if displayed(id,a,p) then
+      local x,y,z=coords(a.h)
+      if x and mapReady() then
+       local mark=marks[id]
+       if not mark and not markedEntities[a.h] then
+        local blip=get("MAP::BLIP_ADD_FOR_COORDS","u32,v3->i32",style,x,y,z)
+        if type(blip)=="number" and blip~=0 then mark={blip=blip,entity=a.h}; marks[id]=mark; markedEntities[a.h]=true; trace("map","added id="..id) end
+       end
+       if mark and mark.entity==a.h then
+        local moved=call("MAP::SET_BLIP_COORDS","i32,v3->",mark.blip,x,y,z)
+        if moved~=true then
+         mark.failures=(mark.failures or 0)+1
+         if mark.failures>=4 then trace("map","move_failed id="..id);clearMark(id);continue end
+        else mark.failures=0 end
+        if mark.name~=p.name and has("MAP::_BLIP_SET_TEXT_BY_HASH") and ui.text_set and ui.text_clear then
+         local label=mark.label or V.joaat("wildlife_companion_pet_"..id)
+         if optional(ui.text_set,label,p.name)==true then
+          mark.label=label
+          if call("MAP::_BLIP_SET_TEXT_BY_HASH","i32,u32->",mark.blip,label) then mark.name=p.name end
+         end
+        end
+       end
+      end
+     end
+    end
+   end
+  end
+  function A.presentation(dt,getPet)
+   if not drawNames or (not wheel.open and (nameDistance==0 or not next(A.active))) then return end
+   if ui and ui.phone and optional(ui.phone.is_open)==true then return end
+   local me=player(); if not me then return end
+   local width,height=Projection.screen(); if not width or not height then return end
+   Draw.set_screen(width,height)
+   Draw.begin_frame(dt)
+   if Draw.backend()=="game" then
+    for id,a in pairs(A.active) do
+     local p=getPet(id)
+     local distance=p and displayed(id,a,p) and dist(a.h,me)
+     if distance and distance<=math.max(nameDistance,C.worldDotDistance) and A.visible(a.h) then
+      local x,y,z=nameAnchor(a)
+      if x then
+       local sx,sy=Projection.world_to_screen(x,y,z)
+       if sx and sy then
+        -- Draw.text uses the UI Kit canvas, not physical display pixels.
+        local px,py=sx*Draw.width(),sy*Draw.height()-20
+        if distance<=C.worldDotDistance and Draw.round_rect then
+         Draw.round_rect(px-4,py-11,8,8,4,{66,153,255,1})
+        end
+        if distance<=nameDistance and Draw.need_text(p.name) then
+         Draw.text(p.name,px+1,py+1,{size=20,align="center",color={0,0,0,.9}})
+         Draw.text(p.name,px,py,{size=20,align="center",color={120,204,255,1}})
+        end
+       end
+      end
+     end
+    end
+   end
+   if wheel.open then drawWheel() end
+   Draw.end_frame()
+  end
+  local function clearPresentation(reason)
+   if reason=="shutdown" then return end -- VISE natives are not callable at process shutdown.
+   for id in pairs(marks) do clearMark(id) end
+   if not next(marks) then
+    if style then optional(map.style_remove,style) end
+    if sprite then optional(map.sprite_remove,sprite) end
+   end
+  end
+ -- Keep the original world container and inventory. No item or cash writes.
+ local cargo={}
+ local function inventory(h)
+  local id=get("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_OBJECT","h->i32",h)
+  if type(id)=="number" and id~=-1 then return id end
+ end
+ local function validBag(b)
+  return exists(b.h) and get("ENTITY::GET_ENTITY_MODEL","h->u64",b.h)==b.model and inventory(b.h)==b.inv
+ end
+ local function attached(b)
+  return get("ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY","h,h->b",b.h,b.pet)
+ end
+ -- Same read-only GUID/record layout as the opt-in Ctrl+F6 sampler below.
+ -- Refuse incomplete or unbounded trees. Never restore items by creating copies.
+ local function contents(id)
+  local root,record=buffer.create(32),buffer.create(128)
+  if not call("INVENTORY::_INVENTORY_GET_CHARACTER_ROOT_GUID","i32,buf->",id,root) then return end
+  local rootId=buffer.readstring(root,0,16)
+  local zero=string.rep("\0",16)
+  if rootId==zero or get("INVENTORY::INVENTORY_GET_INVENTORY_ITEM","i32,buf,buf,b->b",id,root,record,false)~=true then return nil,"no_root" end
+  local rows,seen={}, {[rootId]=true}
+  local function walk(parent,count,depth)
+   if count>24-#rows or (depth>5 and count>0) then return false end
+   local src=buffer.create(32);buffer.writestring(src,0,parent)
+   for i=0,count-1 do
+    if #rows>=24 then return false end
+    local child=buffer.create(128)
+    if get("INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_CHILD","i32,buf,i32,buf->b",id,src,i,child)~=true then return false end
+    local guid=buffer.readstring(child,0,16)
+    if guid==zero or seen[guid] then return false end
+    seen[guid]=true
+    local arg=buffer.create(32);buffer.writestring(arg,0,guid)
+    local qty=get("INVENTORY::_INVENTORY_GET_ITEM_QUANTITY_WITH_GUID","i32,buf,b->i64",id,arg,false)
+    if type(qty)~="number" or qty<0 then return false end
+    table.insert(rows,parent..guid..buffer.readstring(child,0x10,4)..buffer.readstring(child,0x24,4)..tostring(qty))
+    if not walk(guid,buffer.readu32(child,0x38),depth+1) then return false end
+   end
+   return true
+  end
+  if not walk(rootId,buffer.readu32(record,0x38),1) then return end
+  table.sort(rows)
+  return {root=rootId,rows=rows}
+ end
+ local function lootCash(h)
+  local v=get("ENTITY::_GET_LEFTOVER_LOOT_CASH_AMOUNT","h->i32",h)
+  if type(v)=="number" and v>=0 then return v end
+ end
+ local function matches(b)
+  if not validBag(b) or (b.loot~=nil and lootCash(b.h)~=b.loot) then return false end
+  if b.snapshot.physical then return b.confirmed==true end
+  local check=contents(b.inv)
+  if not check or b.snapshot.root~=check.root or #b.snapshot.rows~=#check.rows then return false end
+  for i,row in ipairs(check.rows) do if b.snapshot.rows[i]~=row then return false end end
+  return true
+ end
+ local function dropOne(id,index)
+  local bags=cargo[id]
+  local b=bags and bags[index]
+  local function forget()
+   table.remove(bags,index)
+   if #bags==0 then cargo[id]=nil end
+  end
+  if not b then return true end
+  -- Keep the reservation until detachment is confirmed, even if the native threw.
+  local function pending(reason)
+   if not b.retry then trace("bag","release pending id="..id.." reason="..reason) end
+   b.retry=A.elapsed+1
+   return false
+  end
+  if exists(b.h)~=true then return pending("missing") end
+  local objectModel=get("ENTITY::GET_ENTITY_MODEL","h->u64",b.h)
+  if not objectModel then return pending("unknown") end
+  if objectModel~=b.model then
+   trace("bag","identity changed id="..id.." no detach")
+   forget()
+   return false
+  end
+  if b.hidden then
+   if not call("ENTITY::SET_ENTITY_VISIBLE","h,b->",b.h,true) or get("ENTITY::IS_ENTITY_VISIBLE","h->b",b.h)~=true then return pending("visibility") end
+   b.hidden=false
+  end
+  local linked=attached(b)
+  if linked==nil then return pending("unconfirmed") end
+  if linked then
+   if not same(b.pet,b.petModel) then return pending("carrier") end
+   call("ENTITY::DETACH_ENTITY","h,b,b->",b.h,true,true)
+   if attached(b)~=false then return pending("detach") end
+  end
+  forget()
+  local ok=matches(b)
+  trace("bag","released id="..id.." inventory="..tostring(b.inv).." verified="..tostring(ok and not b.snapshot.physical).." sameObject="..tostring(ok))
+  return ok
+ end
+ local function drop(id)
+  local bags=cargo[id]
+  if not bags then return true end
+  for i=#bags,1,-1 do
+   if not bags[i].retry or bags[i].retry<=A.elapsed then dropOne(id,i) end
+  end
+  return cargo[id]==nil
+ end
+ function A.bagState(id)
+  if cargo[id] then
+   for _,bag in ipairs(cargo[id]) do if bag.retry then return "release_pending" end end
+   return "carried"
+  end
+  return "empty"
+ end
+ -- A physical duffle is independent of the legacy supply pouch.
+ function A.canCarry(p)
+  return M.carrierLevel(p)>0
+ end
+ function A.hasBagSpace(p)
+  local bags=cargo[p.id]
+  return A.canCarry(p) and A.bagState(p.id)~="release_pending" and (not bags or #bags<M.carrierLevel(p))
+ end
+ local recent,fetch,nextWatch=nil,nil,0
+ local function bagNotice(ru,en)
+  if V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",A.lang=="en" and en or ru,nil,3) end
+ end
+ local function watchBag(me)
+  if not me or (recent and (recent.owner~=me or recent.expires<A.elapsed)) then recent=nil end
+  if not me or fetch or A.elapsed<nextWatch then return end
+  nextWatch=A.elapsed+.2
+  local h=get("ENTITY::_GET_ENTITY_ATTACHED_AT_SLOT","h,u32->h",me,V.joaat("human_duffle_back"))
+  if not exists(h) then return end
+  local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",h)
+  if not model or get("ENTITY::IS_ENTITY_AN_OBJECT","h->b",h)~=true then recent=nil;return end
+  recent={owner=me,h=h,model=model,inv=inventory(h),expires=A.elapsed+60}
+ end
+ local function groundBag(b,me)
+  if not me or me~=b.owner or not exists(b.h) or get("ENTITY::GET_ENTITY_MODEL","h->u64",b.h)~=b.model
+   or get("ENTITY::IS_ENTITY_AN_OBJECT","h->b",b.h)~=true or dist(me,b.h)>12
+   or get("ENTITY::IS_ENTITY_VISIBLE","h->b",b.h)~=true
+   or get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",b.h)~=false
+   or get("ENTITY::_GET_ENTITY_ATTACHED_AT_SLOT","h,u32->h",me,V.joaat("human_duffle_back"))==b.h then return false end
+  for _,kind in ipairs({"PED","VEHICLE","OBJECT"}) do
+   if get("ENTITY::IS_ENTITY_ATTACHED_TO_ANY_"..kind,"h->b",b.h)~=false then return false end
+  end
+  local inv=inventory(b.h)
+  if b.inv and b.inv~=inv then return false end
+  if inv then
+   for _,who in ipairs({me,get("PLAYER::_GET_PARTNER_PED","->h")}) do
+    if exists(who) and get("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED","h->i32",who)==inv then return false end
+   end
+  end
+  for _,bags in pairs(cargo) do
+   for _,other in ipairs(bags) do
+    if b.h==other.h or (inv and inv==other.inv) then return false end
+   end
+  end
+  b.inv=inv
+  return true
+ end
+ local function fit(p,a,me)
+  return me and a and not a.pauseAt and not a.cleanup and not a.verifying and a.owner==me and a.mode~="attack"
+   and same(a.h,p.model) and dist(me,a.h)<=25 and get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==false
+   and get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)==false
+ end
+ function A.fetchBag(p)
+  local me=player()
+  local a,b=A.active[p.id],recent
+  if fetch or not A.hasBagSpace(p) then return false,"busy_fetch" end
+  if not A.canCarry(p) or not fit(p,a,me) then return false,"no_carrier" end
+  if not b or b.expires<A.elapsed or not groundBag(b,me) then return false,"no_ground" end
+  if not all({"ENTITY::ATTACH_ENTITY_TO_ENTITY","ENTITY::DETACH_ENTITY","ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY","ENTITY::SET_ENTITY_VISIBLE","ENTITY::IS_ENTITY_VISIBLE"}) then return false,"bag_error" end
+  if not call("TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY","h,h,v3,f32,i32,f32,b,b,b,b,b->",a.h,b.h,0,0,0,2.5,12000,.65,true,false,false,false,false) then return false,"bag_error" end
+  b.id=p.id;b.pet=a.h;b.petModel=p.model;b.deadline=A.elapsed+12;b.previous=a.mode
+  fetch=b;recent=nil
+  trace("bag","fetch id="..p.id.." inventory="..tostring(b.inv))
+  bagNotice("Питомец идёт за сумкой.","Fetching bag.")
+  return true
+ end
+ function A.fetching(id) return fetch~=nil and fetch.id==id end
+ local longBody={alligator=true,crocodile=true,caiman=true}
+ local function withinReach(p,a,b)
+  local distance=dist(a.h,b.h)
+  b.closest=math.min(b.closest or math.huge,distance)
+  if distance<=1.6 then return true end
+  if not longBody[p.species] or distance>4.5 then return false end
+  if not b.reach then
+   b.reach=3.2
+   local low,high=buffer.create(16),buffer.create(16)
+   if call("MISC::GET_MODEL_DIMENSIONS","u64,buf,buf->",V.mm3_64(p.model),low,high) then
+    local length=buffer.readf32(high,4)-buffer.readf32(low,4)
+    if length>1 and length<12 then b.reach=math.clamp(length*.5+1,2.6,4.2) end
+   end
+   b.head=get("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME","h,u32->i32",a.h,V.joaat("SKEL_Head"))
+  end
+  if type(b.head)=="number" and b.head>=0 then
+   local ok,x,y,z=call("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",a.h,b.head)
+   local u,v,w=coords(b.h)
+   if ok and u and type(x)=="number" and type(y)=="number" and type(z)=="number" then
+    if (x-u)^2+(y-v)^2+(z-w)^2<=1.6^2 then return true end
+   end
+  end
+  return distance<=b.reach
+ end
+ local function fetchTick(me,findPet)
+  watchBag(me)
+  local b=fetch
+  if not b then return end
+  local p,a=findPet(b.id),A.active[b.id]
+  local function finish(ok)
+   trace("bag","fetch end id="..b.id.." success="..tostring(ok).." closest="..tostring(b.closest).." reach="..tostring(b.reach or 1.6))
+   fetch=nil
+   if p and a and a.h==b.pet and a.mode==b.previous and fit(p,a,me) then A.command(p,ok and "follow" or b.previous) end
+   if ok then bagNotice("Сумка у питомца. G + 8 — вернуть.","Bag carried. G + 8 to return.")
+   else bagNotice("Не удалось взять сумку. Проверь её на земле.","Fetch stopped. Check the bag on the ground.") end
+  end
+  if not p or not A.hasBagSpace(p) or not fit(p,a,me) or a.h~=b.pet or a.mode~=b.previous or A.elapsed>b.deadline or not groundBag(b,me) then return finish(false) end
+  if not withinReach(p,a,b) then return end
+  if attached(b)~=false then return finish(false) end
+  b.snapshot=b.inv and contents(b.inv) or nil
+  if not b.snapshot then b.snapshot={physical=true,rows={}};b.confirmed=true end
+  b.loot=lootCash(b.h)
+  if not matches(b) then return finish(false) end
+  local bags=cargo[b.id] or {}
+  cargo[b.id]=bags
+  b.offset=0
+  if M.bagLimit(p)==2 then b.offset=(bags[1] and bags[1].offset<0) and .55 or -.55 end
+  table.insert(bags,b)
+  local sent=call("ENTITY::ATTACH_ENTITY_TO_ENTITY","h,h,i32,v3,v3,b,b,b,b,i32->",b.h,a.h,0,b.offset,0,.2,0,0,0,false,false,false,false,2)
+  if sent and attached(b)==true and matches(b) then
+   b.hidden=true
+   if call("ENTITY::SET_ENTITY_VISIBLE","h,b->",b.h,false) and get("ENTITY::IS_ENTITY_VISIBLE","h->b",b.h)==false and matches(b) then
+    trace("bag","hidden id="..b.id.." physical="..tostring(b.snapshot.physical))
+    return finish(true)
+   end
+  end
+  trace("bag","fetch rollback id="..b.id)
+  dropOne(b.id,#bags);finish(false)
+ end
+ function A.returnBag(p)
+  local id=p.id
+  if not cargo[id] then return false,"bag_missing" end
+  local index=#cargo[id]
+  local physical=cargo[id][index].snapshot.physical
+  if dropOne(id,index) then return true,physical and "physical_drop" or "dropped" end
+  return false,"bag_error"
+ end
+ local function gear(findPet)
+  local me=player()
+  fetchTick(me,findPet)
+  for id,bags in pairs(cargo) do
+   local a=A.active[id]
+   for i=#bags,1,-1 do
+    local b=bags[i]
+    if b.retry then
+     if A.elapsed>=b.retry then dropOne(id,i) end
+    elseif me and me~=b.owner then
+     trace("bag","hero changed id="..id);dropOne(id,i)
+    elseif not (a and a.pauseAt) and (not a or a.h~=b.pet or not same(a.h,a.model) or not validBag(b) or attached(b)~=true or dist(a.owner,a.h)>45) then
+     dropOne(id,i)
+    end
+   end
+  end
+ end
+ -- Inspect food samples from VISE's stock collection ring. Never use a wildcard filter.
+ local vendor=V.shop
+ local snack=0x98C9086D
+ local food={}
+ for _,item in ipairs({0x8C89F165,0xF7680B7A,0xEF98FD0E,0x24E8FFC5,0xB6332257,0x590FF684,0x016F1802,0x74D97430,0xAA685F49,0xC2AF49A0,0x2BEDA44A,0x140FB29A,0x65F8D66F,0x1BFBEE46,0xE4679774,0x69BC5388,0xF1141769,0x3F9C09B6}) do food[item]=true end
+ local lastSeq,shopNext,registered,deadline=nil,0,nil,0
+ local function unregister()
+  if not registered then return true end
+  local ok,removed=pcall(vendor.remove_item,snack)
+  if ok and removed==true then registered=nil; return true end
+  A.shopState="error"; return false
+ end
+ A.shopState="waiting"
+ function A.shopTick()
+  if A.elapsed<shopNext then return end
+  shopNext=A.elapsed+.35
+  if not vendor or not vendor.add_item or not vendor.remove_item or not vendor.observed_collections then A.shopState="unsupported"; return end
+  if registered and A.elapsed>=deadline then if not unregister() then return end; A.shopState="waiting" end
+  local rows=vendor.observed_collections()
+  if type(rows)~="table" then A.shopState="unsupported"; return end
+  local initial=lastSeq==nil
+  lastSeq=lastSeq or -1
+  local match,already=false,false
+  local previous=lastSeq
+  for _,r in ipairs(rows) do
+   if type(r.sequence)=="number" and r.sequence>previous then
+    lastSeq=math.max(lastSeq,r.sequence)
+    if initial then continue end
+    local seen,n={},0
+    for _,item in ipairs(r.sample_hashes or {}) do
+     if item==snack then already=true end
+     if food[item] and not seen[item] then seen[item]=true; n+=1 end
+    end
+    if n>=2 then match=r.filter_hash end
+   end
+  end
+  if initial or lastSeq==previous then return end
+  if already then unregister(); A.shopState="stock"; return end
+  if registered then
+   if match and bit32.band(match,registered)==registered then
+    if unregister() then A.shopState="attempted" end
+   end
+   return
+  end
+  if not match then return end
+  if type(match)~="number" or match<1 or match>511 or match%1~=0 then A.shopState="unsupported"; return end
+  local ok=vendor.add_item({item_hash=snack,filter_mask_match=match,price_override=-1,force_unlock=false,category_hash=0})
+  if ok==true then
+   registered=match; deadline=A.elapsed+25; A.shopState="armed"
+   V.log("Wildlife: Pet Snacks registered for food filter "..match)
+   if V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",A.lang=="en" and "Reopen the grocery menu within 25 seconds." or "Открой меню продавца повторно в течение 25 секунд.",nil,4) end
+  else A.shopState="error" end
+ end
+
+ if V.on_unload then V.on_unload(function(reason)
+  unregister(); A.hideInteraction()
+  pcall(clearPresentation,reason)
+  if N.available() then for id in pairs(cargo) do drop(id) end end
+  if reason~="shutdown" then
+   A.cancelCalming()
+   for id in pairs(A.active) do A.undoAdopt(id) end
+   A.releaseHome()
+   for id,r in pairs(A.pending) do
+    local ok,state,h=call("VISE::_CREATE_RESULT","u32->i32,h",r.request)
+    if ok and state==2 and same(h,r.model) then A.removeSpawn(h,r.model)
+    else trace("unload","unconfirmed request id="..id) end
+    call("VISE::_CREATE_RELEASE","u32->",r.request)
+   end
+  end
+ end) end
+ function A.canFeed() return has("PLAYER::GET_PLAYER_INTERACTION_TARGET_ENTITY") end
+ function A.snacks()
+  local me=player(); if not me then return end
+  local inv=get("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED","h->i32",me)
+  if type(inv)~="number" or inv==-1 then return end
+  local q=get("INVENTORY::_INVENTORY_GET_ITEM_QUANTITY_WITH_ITEMID","i32,u32,b->i64",inv,0x98C9086D,false)
+  if type(q)=="number" and q>=0 then return q,inv,me end
+ end
+ local buf=buffer.create(16)
+ function A.distance(c) return dist(c.h,player()) end
+ function A.focus()
+  if get("PLAYER::GET_PLAYER_INTERACTION_TARGET_ENTITY","i32,buf,b,b->b",0,buf,false,false)==true then return buffer.readstring(buf,0,16) end
+ end
+
+ -- Recheck identity on every retry. Never touch a replacement entity.
+ local function recover(r)
+  if not N.available() then return false end
+  if not same(r.h,r.model) then
+   if exists(r.h)==true and knownDifferent(r.h,r.model) then
+    trace("restore","different_model skip="..r.model)
+    return true
+   end
+   return false
+  end
+  if r.clear and call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",r.h,true,false) then r.clear=false end
+  if get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",r.h)~=r.old then
+   call("PED::SET_PED_RELATIONSHIP_GROUP_HASH","h,u32->",r.h,r.old)
+  end
+  if get("PED::_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h->b",r.h)~=r.blocked then
+   call("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h,b->",r.h,r.blocked)
+  end
+  return not r.clear and get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",r.h)==r.old
+   and get("PED::_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h->b",r.h)==r.blocked
+ end
+ local function restore(h,old,blocked,model,clear)
+  local r={h=h,old=old,blocked=blocked,model=model,clear=clear,tries=0,at=A.elapsed+.5}
+  if recover(r) then trace("restore","ok model="..model);return end
+  restoring[h]=r
+  trace("restore","pending model="..model)
+ end
+ local function retryRestore()
+  for h,r in pairs(restoring) do
+   if A.elapsed>=r.at then
+    r.at=A.elapsed+1; r.tries+=1
+    if recover(r) then restoring[h]=nil;trace("restore","resolved model="..r.model)
+    elseif r.tries>=20 then
+     trace("restore","unconfirmed model="..r.model)
+     restoring[h]=nil
+    end
+   end
+  end
+ end
+ local function friendly(h,me)
+  local group=get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",me)
+  if type(group)~="number" or group==0 then return false end
+  if not call("PED::SET_PED_RELATIONSHIP_GROUP_HASH","h,u32->",h,group) then return false end
+  if not call("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h,b->",h,true) then return false end
+  if not call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",h,true,false) then return false end
+  return get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",h)==group and get("PED::_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h->b",h)==true
+ end
+ local function follow(h,me,p,temporary)
+  local n=p.id%3; local offset=(n-1)*1.5
+  local range=math.max(1.0,2.4-.18*p.levels.trust-.10*p.levels.social+(p.temperament=="shy" and .65 or p.temperament=="loyal" and -.3 or 0))
+  return call("TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY","h,h,v3,f32,i32,f32,b,b,b,b,b->",h,me,offset,-2.5-n*.65,0,M.speed(p),temporary and 3000 or -1,range,true,false,false,false,false)
+ end
+ -- Read-only native itemset query. Exact hashes avoid ITEMSET/ITEMSETS namespace mismatch.
+ -- Selector 1 (peds) is an in-game compatibility assumption; if no candidate, sample closest-ped.
+ local H={create="0xCCDFF9A55E50E9F7",near="0xF9ACE1E1A64A83B4",size="0x539FE756AA0D1C8A",index="0xF05489EDD8A5D1D3",ped="0xBF98232BC004EAAC",destroy="0xEFAB646D8ED43960"}
+ local function itemset(x,y,z,visit,info)
+  local set=get(H.create,"b->i32",true)
+  if type(set)~="number" or set<=0 then return false end
+  local ok,success=pcall(function()
+   local queried,count=call(H.near,"v3,f32,i32,i32->i32",x,y,z,C.tameRadius,set,1)
+   if not queried or type(count)~="number" or count<0 then return false end
+   local n=get(H.size,"i32->i32",set)
+   if type(n)~="number" or n<0 then return false end
+   info.itemset=n
+   for i=0,math.min(n,64)-1 do
+    local item=get(H.index,"i32,i32->i32",i,set)
+    if type(item)=="number" and item~=0 then
+     local h=get(H.ped,"i32->h",item); visit(h)
+    end
+   end
+   return true
+  end)
+  call(H.destroy,"i32->",set)
+  if not ok then V.log("Wildlife itemset scan: "..tostring(success)) end
+  return ok and success==true
+ end
+ local function eligibility(h,me,entry)
+  if not exists(h) or h==me or not entry then return "no_animal" end
+  if restoring[h] then return "cleanup" end
+  local dead=get("ENTITY::IS_ENTITY_DEAD","h->b",h)
+  if dead==true then return "animal_dead" elseif dead~=false then return "game_not_ready" end
+  if dist(h,me)>C.tameRadius then return "animal_outside" end
+  
+  for _,original in pairs(A.home) do if original==h then return "already_owned" end end
+  for _,v in pairs(A.active) do if v.h==h then return "already_owned" end end
+  if not A.visible(h) then return "animal_not_visible" end
+  if A.blocked(entry.species) then return "predator_locked" end
+  if get("PED::IS_PED_IN_COMBAT","h,h->b",h,me)==nil then return "combat_unknown" end
+ end
+ local promptOK,Prompt=pcall(require,"prompt_helpers")
+ local target,prompt,checkAt,hintAt=nil,nil,0,0
+ local nearbyAt,nearbyTarget=0,nil
+ function A.hideInteraction()
+  if prompt then pcall(Prompt.remove,prompt) end
+  target=nil; prompt=nil
+ end
+ local function nearbyAnimal(me)
+  local x,y,z=coords(me)
+  if not x then return end
+  local nearby,seen={},{}
+  local queried=itemset(x,y,z,function(h)
+   if not h or seen[h] or not exists(h) or dist(me,h)>3 then return end
+   seen[h]=true
+   if get("ENTITY::GET_IS_ANIMAL","h->b",h)==true or models[hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",h))] then
+    table.insert(nearby,h)
+   end
+  end,{})
+  if #nearby==1 then return nearby[1] end
+  if #nearby>1 then return nil,"ambiguous" end
+  if not queried then
+   local b=buffer.create(16)
+   if get("PED::GET_CLOSEST_PED","v3,f32,b,b,buf,b,b,b,b->b",x,y,z,3,true,false,b,false,false,false,false)==true then
+    local h=buffer.readstring(b,0,16)
+    if h~=me and exists(h) and models[hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",h))] then return h end
+   end
+  end
+  return nil,"no_animal"
+ end
+ function A.interact(enabled,lang,blockedReason)
+  local input=V.input
+  local key=input and optional(input.just_pressed,0x54)==true
+  local hotkey=key and optional(input.is_down,0x11)==true
+  if not enabled or not N.available() or A.ready<C.minimumReady then
+   A.hideInteraction()
+   if hotkey then return false,blockedReason or "game_not_ready" end
+   return
+  end
+  local phone=V.gameui and V.gameui.phone
+  if phone and phone.is_open and phone.is_open() then A.hideInteraction(); return end
+  local aiming=input and optional(input.is_down,0x02)==true
+  local nearbyReason
+  local h=A.focus()
+  if h and not exists(h) then h=nil end
+  if hotkey and h and not models[hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",h))] and get("ENTITY::GET_IS_ANIMAL","h->b",h)~=true then h=nil end
+  if not h and (aiming or hotkey) then
+   if hotkey or A.elapsed>=nearbyAt then
+    nearbyAt=A.elapsed+.2
+    local me=player()
+    if me then nearbyTarget,nearbyReason=nearbyAnimal(me) else nearbyTarget=nil end
+   end
+   h=nearbyTarget
+  end
+  if not h or not exists(h) then
+   A.hideInteraction(); checkAt=A.elapsed+.15
+   if hotkey then return false,nearbyReason or "no_animal" end
+   return
+  end
+  local me=player()
+  local entry=models[hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",h))]
+  local rejection
+  if not me then rejection="game_not_ready"
+  elseif not entry then rejection="animal_unknown"
+  elseif dist(me,h)>3 then rejection="closer"
+  else rejection=eligibility(h,me,entry) end
+  if rejection then
+   A.hideInteraction()
+   if hotkey then
+    V.log("Wildlife taming target: "..rejection.." model="..tostring(get("ENTITY::GET_ENTITY_MODEL","h->u64",h)))
+    return false,rejection
+   end
+   return
+  end
+  if target~=h then A.hideInteraction(); target=h; hintAt=0 end
+  if aiming and A.elapsed>=hintAt and V.gameui and V.gameui.notice then
+   hintAt=A.elapsed+5
+   pcall(V.gameui.notice,"toast","Wildlife",lang=="en" and "Ctrl+T: attempt to tame" or "Ctrl+T — попытка приручения",nil,2)
+  end
+  local nativePressed=false
+  if promptOK and type(Prompt.on)=="function" then
+   if prompt then nativePressed=Prompt.pressed(prompt)==true end
+   if not nativePressed and (not prompt or not Prompt.exists(prompt)) and A.elapsed>=checkAt then
+    A.hideInteraction(); target=h
+    checkAt=A.elapsed+.5
+    prompt=Prompt.on(h,lang=="en" and "Tame" or "Приручить",0,0,.8)
+   end
+  end
+  if hotkey or nativePressed then
+   A.hideInteraction()
+   A.candidate={h=h,model=entry.model,species=entry.species,untilTime=A.elapsed+1}
+   A.nearby={}
+   return true
+  end
+ end
+
+ function A.scan()
+  if A.ready<C.minimumReady or not N.available() then return nil,"game_not_ready" end
+  if A.elapsed-A.scanAt<1 then return nil,"wait" end; A.scanAt=A.elapsed
+  A.candidate=nil
+  local me=player(); if not me then return nil,"game_not_ready" end
+  local x,y,z=coords(me); if not x then return nil,"game_not_ready" end
+  local info={total=0,known=0,unknown=0,itemset=0,probes=0,radius=C.tameRadius,source="itemset"}
+  A.scanInfo=info
+  local seen,best,bestDist,reason,reasonDist={},nil,math.huge,nil,math.huge
+  A.nearby={}
+  local function visit(h)
+   if type(h)~="string" or seen[h] or h==me or not exists(h) then return end
+   seen[h]=true; info.total=info.total+1
+   local hash=get("ENTITY::GET_ENTITY_MODEL","h->u64",h)
+   local entry=models[hashkey(hash)]
+   if not entry then
+    if get("ENTITY::GET_IS_ANIMAL","h->b",h)==true then
+     info.unknown=info.unknown+1; info.unknownHash=string.sub(tostring(hash),1,64)
+     V.log("Wildlife unknown animal model: "..info.unknownHash)
+    end
+    return
+   end
+   info.known=info.known+1
+   local distance=dist(h,me)
+   local reject=eligibility(h,me,entry)
+   if reject then
+    if distance<reasonDist then reason=reject; reasonDist=distance; info.model=entry.model end
+    V.log("Wildlife scan rejected "..entry.model..": "..reject)
+   else
+    local c={h=h,model=entry.model,species=entry.species,untilTime=A.elapsed+20}
+    c.distance=math.floor(distance*10+.5)/10
+    table.insert(A.nearby,c)
+    if distance<bestDist then best=c; bestDist=distance end
+   end
+  end
+  visit(A.focus())
+  local queryOK=itemset(x,y,z,visit,info)
+  if not best then
+   info.source=queryOK and "itemset+closest" or "closest"
+   local offsets={{0,0},{3,0},{-3,0},{0,3},{0,-3},{4,4},{-4,4},{4,-4},{-4,-4}}
+   for _,o in ipairs(offsets) do
+    local b=buffer.create(16)
+    local ok,found=call("PED::GET_CLOSEST_PED","v3,f32,b,b,buf,b,b,b,b->b",x+o[1],y+o[2],z,(o[1]==0 and o[2]==0) and C.tameRadius or 4,true,false,b,false,false,false,false)
+    if ok then
+     queryOK=true; info.probes=info.probes+1
+     if found==true then visit(buffer.readstring(b,0,16)) end
+    end
+   end
+  end
+  if best then info.model=best.model end
+  local msg=best and "animal_found" or reason or (info.unknown>0 and "animal_unknown") or (queryOK and "no_animal" or "scan_unavailable")
+  V.log("Wildlife scan "..info.source.." total="..info.total.." known="..info.known.." unknown="..info.unknown.." itemset="..info.itemset.." probes="..info.probes.." result="..msg.." model="..tostring(info.model or info.unknownHash or "-"))
+  if not best then return nil,msg end
+  table.sort(A.nearby,function(a,b) return a.distance<b.distance end)
+  A.candidate=best
+  return {species=best.species,model=best.model}
+ end
+ function A.candidateNow()
+  local c=A.candidate; local me=player()
+  if not c or not me or A.elapsed>c.untilTime or not same(c.h,c.model) then return nil,"no_animal" end
+  local reject=eligibility(c.h,me,{species=c.species})
+  if reject then return nil,reject end
+  if A.count()>=(A.limit or C.maxActive) then return nil,"active_limit" end
+  if not has("TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY") then return nil,"game_not_ready" end
+  return c
+ end
+ function A.cancelCalming()
+  local pending=A.calming
+  A.calming=nil
+  if pending then
+   restore(pending.h,pending.old,pending.blocked,pending.model,pending.followAttempt)
+  end
+ end
+
+ function A.beginCalming(c,p,profile)
+  local me=player()
+  if not me or not same(c.h,c.model) then return false,"no_animal" end
+  if cargo[p.id] then return false,"unload_first" end
+  local combat=get("PED::IS_PED_IN_COMBAT","h,h->b",c.h,me)
+  if combat==false then return nil end
+  if combat~=true or not all(reqs) then return false,"combat_unknown" end
+  if get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",c.h)~=false then return false,"animal_protected" end
+  trace("calm","begin model="..c.model)
+  local old=get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",c.h)
+  local blocked=get("PED::_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h->b",c.h)
+  if type(old)~="number" or type(blocked)~="boolean" then return false,"combat_unknown" end
+  A.calming={h=c.h,model=c.model,owner=me,old=old,blocked=blocked,
+   profile=profile,pet=p,start=A.elapsed,nextCheck=A.elapsed+.25}
+  A.candidate=nil
+  if not friendly(c.h,me) then
+   A.cancelCalming()
+   return false,"calm_failed"
+  end
+  return true,"calming"
+ end
+
+ function A.checkCalming()
+  local t=A.calming
+  if not t or A.elapsed<t.nextCheck then return end
+  t.nextCheck=A.elapsed+.25
+  local me=player()
+  local reason
+  if not me or t.owner~=me then reason="hero_changed"
+  elseif not same(t.h,t.model) then reason="target_lost"
+  elseif A.elapsed-t.start>3 then reason="timeout"
+  elseif A.count()>=(A.limit or C.maxActive) then reason="active_limit"
+  elseif get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",t.h)~=false then reason="protected"
+  else reason=eligibility(t.h,me,t.pet) end
+  if reason then
+   trace("calm","abort="..reason.." last="..(t.lastIssue or "-").." model="..t.model)
+   A.cancelCalming()
+   return false
+  end
+  local combat=get("PED::IS_PED_IN_COMBAT","h,h->b",t.h,me)
+  local group=get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",me)
+  local blocked=get("PED::_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h->b",t.h)
+  if combat~=false or type(group)~="number" or group==0 or get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",t.h)~=group or blocked~=true then
+   t.lastIssue=combat~=false and "combat" or blocked~=true and "events" or "group"
+   t.calmSince=nil
+   return
+  end
+  t.calmSince=t.calmSince or A.elapsed
+  if A.elapsed-t.calmSince<.5 then return end
+  t.followAttempt=true
+  if not follow(t.h,me,t.pet) then trace("calm","follow_failed"); A.cancelCalming(); return false end
+  local id=t.pet.id
+  A.active[id]={h=t.h,model=t.model,ambient=true,wasHostile=true,old=t.old,blocked=t.blocked,
+   mode="follow",last=A.elapsed,owner=me}
+  A.status[id]="active"
+  A.calming=nil
+  return true
+ end
+
+ function A.adopt(c,p)
+  local h=c.h; local me=player(); if not me or not same(h,c.model) then return false end
+  if cargo[p.id] then return false end
+  if not A.visible(h) or get("PED::IS_PED_IN_COMBAT","h,h->b",h,me)~=false then return false end
+  if restoring[h] or get("ENTITY::IS_ENTITY_DEAD","h->b",h)~=false then return false end
+  local managed=get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",h)
+  if managed~=false then
+   -- Preserve the original script's ownership and AI settings. Let the order expire on release.
+   if not follow(h,me,p,true) then return false end
+   A.active[p.id]={h=h,model=p.model,ambient=true,temporary=true,mode="follow",last=A.elapsed,owner=me}
+   A.status[p.id]="active"
+   A.candidate=nil
+   V.log("Wildlife temporary follow: "..p.model.." managed="..tostring(managed))
+   return true
+  end
+  if not all(reqs) then return false end
+  local old=get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",h)
+  local blocked=get("PED::_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h->b",h)
+  if type(old)~="number" or type(blocked)~="boolean" then return false end
+  if not friendly(h,me) then restore(h,old,blocked,p.model);return false end
+  if not follow(h,me,p) then restore(h,old,blocked,p.model,true); return false end
+  -- Adopted ambient animals are not grabbed from other scripts; release their AI if adoption cannot be saved.
+  A.active[p.id]={h=h,model=p.model,ambient=true,old=old,blocked=blocked,mode="follow",last=0,owner=me}
+  A.status[p.id]="active"; A.candidate=nil; return true
+ end
+ local function remove(h,model)
+  if exists(h)==false then return true end
+  if not same(h,model) then return false end
+  local mission=get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",h)
+  if mission~=false and (mission~=true or get("ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT","h->b",h)~=true) then return false end
+  local b=buffer.create(16); buffer.writestring(b,0,h)
+  local ok=call("ENTITY::DELETE_ENTITY","buf->",b)
+  return ok and exists(h)==false
+ end
+ A.removeSpawn=remove
+ local aquatic={dolphin=true,whale=true,manatee=true,lobster=true,crawfish=true}
+ function A.waterOnly(p) return aquatic[p.species]==true or p.model=="crr_turtle_seagreen_m_00" or p.model=="crc_crab_stoneflorida_m_00" end
+ -- "Home" ends following without returning a nearby predator to its wild AI.
+ -- Keep the original settings for rollback/unload, never capture our own override.
+ local function relation(h,me)
+  local mine=get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",me)
+  local group=get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",h)
+  local blocked=get("PED::_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h->b",h)
+  local combat=get("PED::IS_PED_IN_COMBAT","h,h->b",h,me)
+  return type(mine)=="number" and mine~=0 and mine==group and blocked==true and combat==false,
+   " group="..tostring(group).." heroGroup="..tostring(mine).." blocked="..tostring(blocked).." combat="..tostring(combat)
+ end
+ local function lifecycle(id,a,stage,me)
+  local details=" unavailable"
+  if me and same(a.h,a.model) then local _,d=relation(a.h,me); details=d end
+  trace("lifecycle","id="..id.." path="..(a.ambient and "alive" or "spawn").." stage="..stage.." hash="..V.mm3_64(a.model)..details)
+ end
+ local function forgetHome(id,why)
+  trace("recall","id="..id.." unlink="..why)
+  A.home[id]=nil;missingHome[id]=nil;guarded[id]=nil
+ end
+ local function park(id,a,me)
+  clearMark(id)
+  a.mode="stay";a.enemy=nil;a.pauseAt=nil;a.recalling=nil;a.verifying=nil
+  a.firstAI=nil;a.calmAt=nil;a.followAt=nil;a.nextRepair=nil
+  a.owner=me;a.nextWatch=A.elapsed+.25;a.homeFirst=true
+  A.active[id]=nil;A.home[id]=a.h;guarded[id]=a;missingHome[id]=nil
+  A.status[id]="home"
+ end
+ local function watchHome(id,a,me)
+  if not me or A.elapsed<a.nextWatch or not same(a.h,a.model) then return end
+  a.nextWatch=A.elapsed+1
+  if get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)~=false or get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",a.h)~=false then return end
+  if a.homeFirst then lifecycle(id,a,"home_first_ai",me);a.homeFirst=nil end
+  if me~=a.owner or not relation(a.h,me) then
+   lifecycle(id,a,"home_repair",me)
+   if friendly(a.h,me) then a.owner=me end
+  end
+ end
+ function A.releaseHome()
+  for id,a in pairs(guarded) do
+   if same(a.h,a.model) and get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",a.h)==false then
+    restore(a.h,a.old,a.blocked,a.model,false)
+   end
+   forgetHome(id,"unload")
+  end
+ end
+ local function startRecall(p,a,me)
+  local id=p.id
+  if not A.visible(a.h) or get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)~=false or get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",a.h)~=false then return false,"unavailable" end
+  if not friendly(a.h,me) then return false,"recall_retry" end
+  guarded[id]=nil;A.home[id]=nil;missingHome[id]=nil
+  a.restoreHealth=true;a.owner=me;a.verifying=true;a.recalling=true;a.untilTime=A.elapsed+3
+  a.firstAI=true;a.nextRepair=A.elapsed+.75
+  A.active[id]=a;A.status[id]="verifying"
+  return true,"recall_check"
+ end
+ local function checkRecall(id,a,p,me)
+  local function abort(why)
+   lifecycle(id,a,"abort_"..why,me)
+   if me and same(a.h,a.model) and get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==false
+    and get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",a.h)==false then
+    friendly(a.h,me)
+   end
+   park(id,a,me or a.owner)
+   A.recallNote="recall_failed"
+  end
+  if me~=a.owner or not me then return abort("hero") end
+  if not same(a.h,a.model) or not A.visible(a.h) or dist(a.h,me)>100 then return abort("lost") end
+  if get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)~=false or get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",a.h)~=false then return abort("protected") end
+  if A.elapsed>a.untilTime then return abort("timeout") end
+  if not relation(a.h,me) then
+   a.calmAt=nil;a.followAt=nil
+   if A.elapsed>=a.nextRepair then
+    friendly(a.h,me);a.nextRepair=A.elapsed+.75
+   end
+   return
+  end
+  if not a.followAt then
+   a.calmAt=a.calmAt or A.elapsed
+   if A.elapsed-a.calmAt<.5 then return end
+   if not follow(a.h,me,p) then return abort("follow") end
+   a.followAt=A.elapsed;a.firstAI=true
+   lifecycle(id,a,"follow_sent",me)
+   return
+  end
+  if A.elapsed-a.followAt<.5 then return end
+  a.mode="follow";a.last=A.elapsed;a.verifying=nil;a.recalling=nil;a.nextRepair=nil
+  A.status[id]="active";A.recallNote="called";lifecycle(id,a,"confirmed",me)
+ end
+ function A.summon(p)
+
+  if A.blocked(p.species) then return false,"predator_locked" end
+  if A.pending[p.id] or A.active[p.id] or cargo[p.id] then return false,"already_active" end
+  if A.count()>=(A.limit or C.maxActive) then return false,"active_limit" end
+  if A.ready<C.minimumReady or not all(reqs) then return false,"game_not_ready" end
+  local original=A.home[p.id]
+  if original and exists(original)==true then
+   missingHome[p.id]=nil
+   if knownDifferent(original,p.model) or (same(original,p.model) and get("ENTITY::IS_ENTITY_DEAD","h->b",original)==true) then
+    trace("recall","stale id="..p.id)
+    forgetHome(p.id,"dead_or_reused");original=nil
+   elseif restoring[original] then return false,"cleanup" end
+  end
+  if original then
+   if exists(original)~=false then
+    if not same(original,p.model) then return false,"unavailable" end
+    local me=player()
+    if not me then return false,"game_not_ready" end
+    local distance=dist(original,me)
+    if distance==math.huge then return false,"unavailable" end
+    if distance>100 then
+     if A.waterOnly(p) then return false,"water_only" end
+     local old=guarded[p.id]
+     if old and get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",original)==false then
+      restore(original,old.old,old.blocked,old.model,true)
+      if restoring[original] then return false,"cleanup" end
+     end
+     forgetHome(p.id,"released_distant")
+    else
+    local held=guarded[p.id]
+    lifecycle(p.id,held or {ambient=true,h=original,model=p.model},"recall_before",me)
+    if held then return startRecall(p,held,me) end
+    if not A.adopt({h=original,model=p.model},p) then return false,"unavailable" end
+    A.active[p.id].firstAI=true
+    A.home[p.id]=nil
+    return true,"called"
+    end
+   elseif not missingHome[p.id] then missingHome[p.id]=A.elapsed end
+   if A.home[p.id] then
+   if A.elapsed-missingHome[p.id]<(guarded[p.id] and 20 or 2) then return false,"recall_retry" end
+   forgetHome(p.id,"unloaded")
+   end
+  end
+  if A.waterOnly(p) then trace("recall","water_only id="..p.id);return false,"water_only" end
+  if not all({"ENTITY::DELETE_ENTITY","ENTITY::SET_ENTITY_AS_MISSION_ENTITY","ENTITY::SET_ENTITY_VISIBLE","ENTITY::RESET_ENTITY_ALPHA"}) or not all({"VISE::_CREATE_PED_TRACKED","VISE::_CREATE_RESULT","VISE::_CREATE_RELEASE","STREAMING::IS_MODEL_A_PED"}) then return false,"spawn_unavailable" end
+  local me=player(); if not me then return false,"game_not_ready" end
+  local x,y,z=coords(me); if not x then return false,"game_not_ready" end
+  local model=p.modelHash
+  if not model or model~=V.mm3_64(p.model) then return false,"model_unavailable" end
+  if get("STREAMING::IS_MODEL_A_PED","u64->b",model)~=true then return false,"model_unavailable" end
+  local id=get("VISE::_CREATE_PED_TRACKED","u64,v3,f32->u32",model,x+3+(p.id%3),y+3,z+.5,0)
+  if type(id)~="number" or id==0 then return false,"spawn_unavailable" end
+  trace("recall","path=spawn request="..id.." id="..p.id.." model="..p.model.." hash="..model)
+  A.pending[p.id]={request=id,start=A.elapsed,model=p.model,owner=me}
+  A.status[p.id]="pending"; return true
+ end
+ function A.undoAdopt(id)
+  clearMark(id)
+  local current=A.active[id]
+  if cargo[id] and not drop(id) then
+   if current then current.cleanup=true; A.status[id]="cleanup" end
+   return
+  end
+  if current and current.baseHP then A.applyVitality({id=id,model=current.model},true) end
+  if current and current.despawning then
+   local h=current.h
+   if exists(h)==false then
+    if not current.missing then current.missing=A.elapsed;return end
+    if A.elapsed-current.missing<.25 then return end
+    A.active[id]=nil;A.status[id]="home";trace("despawn","confirmed id="..id)
+    return
+   end
+   current.missing=nil
+   if A.elapsed<(current.retryDelete or 0) then return end
+   current.retryDelete=A.elapsed+1
+   if not same(h,current.model) or get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",h)~=true
+    or get("ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT","h->b",h)~=true
+    or get("PED::IS_PED_A_PLAYER","h->b",h)~=false or get("ENTITY::GET_IS_ANIMAL","h->b",h)~=true then
+    if not current.warned then trace("despawn","ownership unconfirmed id="..id);current.warned=true end
+    return
+   end
+   if remove(h,current.model) then current.missing=A.elapsed
+   elseif not current.pendingLogged then current.pendingLogged=true;trace("despawn","pending id="..id) end
+   return
+  end
+  if current and not current.ambient then
+   if remove(current.h,current.model) then A.active[id]=nil; A.status[id]="home"
+   else current.cleanup=true; A.status[id]="cleanup" end
+   return
+  end
+  local a=A.active[id]
+  if a and a.temporary then
+   A.active[id]=nil
+   A.status[id]="home"
+   return
+  end
+  if a and a.ambient then
+   restore(a.h,a.old,a.blocked,a.model,true)
+   A.active[id]=nil; A.status[id]="home"
+  end
+ end
+ function A.dismiss(p)
+  if cargo[p.id] then return false,"unload_first" end
+  local pending=A.pending[p.id]
+  if pending then pending.cancel=true; A.status[p.id]="returning"; return true,"returning" end
+  local a=A.active[p.id]
+  if not a then return false,"not_active" end
+  local me=player()
+  lifecycle(p.id,a,"dismiss_before",me)
+  if a.baseHP then A.applyVitality(p,true) end
+  if not A.waterOnly(p) then
+   if a.cleanup or not same(a.h,p.model) or not me or a.h==me then return false,"cleanup" end
+   local h=a.h
+   local mission=get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",h)
+   if a.temporary or (a.ambient and mission==true) then
+    -- Never touch another script's animal or retain a distance lock on its profile.
+    a.temporary=true;A.undoAdopt(p.id);trace("despawn","protected_release id="..p.id)
+    return true,"protected_release"
+   end
+   local own=get("ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT","h->b",h)
+   if mission==nil then return false,"unavailable" end
+   if own==nil then
+    if not a.ambient then return false,"unavailable" end
+    trace("despawn","ownership API unavailable id="..p.id)
+   else
+    if not all({"ENTITY::DELETE_ENTITY","ENTITY::SET_ENTITY_AS_MISSION_ENTITY"}) or
+     get("ENTITY::GET_IS_ANIMAL","h->b",h)~=true or get("PED::IS_PED_A_PLAYER","h->b",h)~=false then return false,"unavailable" end
+    if a.ambient then
+     if mission~=false or own~=false then return false,"unavailable" end
+     call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY","h,b,b->",h,true,false)
+    elseif own~=true then return false,"unavailable" end
+    if a.ambient and get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",h)==false then
+     trace("despawn","claim refused id="..p.id)
+    else
+    a.despawning=true;a.cleanup=true;A.status[p.id]="cleanup"
+    trace("despawn","request id="..p.id.." model="..p.model)
+    A.undoAdopt(p.id)
+    return true,"returning"
+    end
+   end
+  end
+  if a.ambient and not a.temporary and (a.wasHostile or C.species[p.species].predator) then
+   if not me or not same(a.h,p.model) or get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)~=false or get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",a.h)~=false then return false,"unavailable" end
+   if not friendly(a.h,me) or not relation(a.h,me) then
+    lifecycle(p.id,a,"dismiss_refused",me)
+    return false,"recall_retry"
+   end
+   park(p.id,a,me);lifecycle(p.id,a,"home",me)
+   return true,"home_guarded"
+  end
+  if a.ambient and same(a.h,p.model) then A.home[p.id]=a.h; missingHome[p.id]=nil end
+  A.undoAdopt(p.id)
+  if A.active[p.id] or restoring[a.h] then return false,"cleanup" end
+  return true,"sent_home"
+ end
+ local social={dog=true,cat=true,pig=true}
+ function A.socialSample(p,walk)
+  if not N.available() or not p or not social[p.species] then return nil,"unavailable" end
+  local a=A.active[p.id]
+  local me=player()
+  if not a or not me or a.owner~=me or a.cleanup or a.verifying or a.pauseAt or not same(a.h,p.model)
+   or not A.visible(a.h) or get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)~=false
+   or get("ENTITY::IS_ENTITY_DEAD","h->b",me)~=false or a.mode=="attack"
+   or get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)~=false
+   or (not a.temporary and not relation(a.h,me)) then return nil,"social_unsafe" end
+  if walk and a.mode~="follow" then return nil,"walk_follow" end
+  if dist(me,a.h)>(walk and 8 or 2) then return nil,walk and "walk_far" or "attention_far" end
+  local x,y=coords(me);local px,py=coords(a.h)
+  if not x or not px then return nil,"unavailable" end
+  return {owner=me,pet=a.h,x=x,y=y,px=px,py=py}
+ end
+ function A.guarded(id) return guarded[id]~=nil end
+ function A.report(p)
+  local a=A.active[p.id] or guarded[p.id]
+  local info="id="..p.id.." species="..p.species.." model="..p.model.." hash="..p.modelHash.." appearance=model_only"
+  trace("report",info)
+  trace("report","state="..(A.status[p.id] or "home").." mark="..tostring(marks[p.id]~=nil).." bag="..A.bagState(p.id).." collarPaid="..tostring(p.collar).." stockCollar=unsupported")
+  local me=player()
+  if me and a and same(a.h,p.model) then
+   local group=get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",a.h)
+   local mine=get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",me)
+   local combat=get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)
+   local events=get("PED::_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h->b",a.h)
+   trace("report",string.format("mode=%s temporary=%s ownerMatch=%s distance=%.1f group=%s heroGroup=%s combat=%s blocked=%s",
+    a.mode,tostring(a.temporary==true),tostring(a.owner==me),dist(me,a.h),tostring(group),tostring(mine),tostring(combat),tostring(events)))
+   for i,bag in ipairs(cargo[p.id] or {}) do
+    trace("report","bag="..i.." bagMatch="..tostring(matches(bag)).." attached="..tostring(attached(bag)))
+   end
+  end
+  return true,"reported"
+ end
+ local aimBuffer=buffer.create(16)
+ function A.aimTarget()
+  local free=has("PLAYER::IS_PLAYER_FREE_AIMING") and get("PLAYER::IS_PLAYER_FREE_AIMING","i32->b",0)==true
+  if not free and not (V.input and optional(V.input.is_down,0x02)==true) then return nil end
+  for _,native in ipairs({"PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT","PLAYER::GET_PLAYER_TARGET_ENTITY"}) do
+   if has(native) and get(native,"i32,buf->b",0,aimBuffer)==true then
+    local h=buffer.readstring(aimBuffer,0,16)
+    if exists(h) then return h end
+    return nil
+   end
+  end
+  if not free then return A.focus() end
+ end
+ function A.canAttack(h,pursuing)
+  local me=player()
+  if not me or not exists(h) or me==h or dist(me,h)>(pursuing and 45 or 25) then return false end
+  if get("ENTITY::IS_ENTITY_A_PED","h->b",h)~=true or get("PED::IS_PED_A_PLAYER","h->b",h)~=false or get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",h)~=false then return false end
+  if get("ENTITY::IS_ENTITY_DEAD","h->b",h)~=false then return false end
+  if h==get("PLAYER::_GET_PARTNER_PED","->h") then return false end
+  for _,v in pairs(A.active) do if v.h==h then return false end end
+  for _,original in pairs(A.home) do if original==h then return false end end
+  return get("ENTITY::GET_IS_ANIMAL","h->b",h)==false
+ end
+ local function orderCombat(a,target)
+  return has("TASK::TASK_COMBAT_PED") and call("TASK::TASK_COMBAT_PED","h,h,u32,i32,i32,i32->",a.h,target,0,16,0,0)
+ end
+ local function damageFlag(a,target)
+  local name="ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY"
+  if has(name) then return get(name,"h,h,b,b->b",target,a.h,false,false) end
+ end
+ function A.attack(p,target)
+  local a=A.active[p.id]
+  if not a then return false,"attack_home" end
+  if not target or A.aimTarget()~=target then return false,"aim_lost" end
+  if a.temporary then return false,"attack_scripted" end
+  if not A.canAttack(target) then return false,"aim_invalid" end
+  if not a or a.owner~=player() or a.temporary or a.verifying or a.cleanup or a.pauseAt or not same(a.h,p.model) or not A.canAttack(target) then return false,"unavailable" end
+  local charge="TASK::TASK_COMBAT_ANIMAL_CHARGE_PED"
+  if not has(charge) then charge="0x30660C9711C55BEB" end
+  local gap=dist(a.h,target)
+  local charging=gap>2.5 and has(charge) and call(charge,"h,h,b,i32->",a.h,target,false,0)
+  if not charging and not orderCombat(a,target) then return false,"unavailable" end
+  a.mode="attack"
+  a.enemy=target
+  a.endCombat=A.elapsed+30
+  a.fight={ownerHit=damageFlag(a,a.owner),charging=charging,lastGap=gap,approaches=0,switchAt=A.elapsed+1.5,checkAt=A.elapsed+.2,retryAt=A.elapsed+2,previous=damageFlag(a,target)}
+  if (p.species=="dog" and M.carrierEligible(p)) or longBody[p.species] then
+   a.fight.gripRange=longBody[p.species] and 3.2 or 2.6
+   a.fight.checkAt=A.elapsed
+  end
+  A.status[p.id]="active"
+  trace("attack","pet="..p.id.." start="..(charging and "charge" or "combat").." distance="..gap)
+  return true
+ end
+
+ -- Scarlett 1.0.2.1 TASK_GRAPPLE argument layout documented in
+ -- https://github.com/alborlin/gta6-companion-pets/blob/main/docs/K9.md
+ local function grappleTick(a,p,fight,gap)
+  if not fight.gripRange then return false end
+  local target=a.enemy
+  local held=get("PED::GET_PED_IS_BEING_GRAPPLED","h->b",target)
+  if held==true and get("PED::_GET_PED_GRAPPLER","h->h",target)==a.h then
+   if not fight.holdEnd then
+    fight.holdEnd=A.elapsed+3
+    trace("grapple","confirmed pet="..p.id.." species="..p.species)
+   end
+   if A.elapsed<fight.holdEnd then return true end
+  end
+  if fight.holdEnd then
+   trace("grapple","released pet="..p.id)
+   fight.holdEnd=nil
+   fight.waitUntil=nil
+   fight.retryAt=A.elapsed+2
+   orderCombat(a,target)
+   return true
+  end
+  if fight.waitUntil then
+   if A.elapsed<fight.waitUntil then return true end
+   fight.waitUntil=nil
+   fight.charging=false
+   fight.retryAt=A.elapsed+3
+   local sent=orderCombat(a,target)
+   trace("grapple","miss pet="..p.id.." resumed="..tostring(sent))
+   return true
+  end
+  if fight.attempted or gap>fight.gripRange or held~=false then return false end
+  fight.attempted=true
+  if #a.h~=16 or #target~=16 or not has("TASK::TASK_GRAPPLE") then return false end
+  local args=buffer.create(0x44)
+  buffer.writestring(args,0,a.h)
+  buffer.writestring(args,16,target)
+  local sent,result=call("TASK::TASK_GRAPPLE","buf->i32",args)
+  trace("grapple","pet="..p.id.." gap="..gap.." sent="..tostring(sent).." result="..tostring(result))
+  if sent then fight.waitUntil=A.elapsed+1.1 end
+  return sent
+ end
+ local function contactDamage(a,p,fight,gap,fighting)
+  local target=a.enemy
+  local flag=damageFlag(a,target)
+  local fresh=flag==true and fight.previous==false
+  fight.previous=flag
+  local held=get("PED::GET_PED_IS_BEING_GRAPPLED","h->b",target)==true
+  if held and get("PED::_GET_PED_GRAPPLER","h->h",target)~=a.h then return end
+  local reach=longBody[p.species] and 2.8 or 1.8
+  if not held and not fresh then
+   if gap>reach or fighting~=true or fight.charging then return end
+   if get("ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY","h,h,b,b->b",a.h,target,true,false)~=true then return end
+  end
+  if gap>4 or A.elapsed<(fight.nextBite or 0) then return end
+  local before=get("ENTITY::GET_ENTITY_HEALTH","h->i32",target)
+  if type(before)~="number" or before<=0 then return end
+  local amount=20+5*p.levels.damage
+  fight.nextBite=A.elapsed+1.25
+  local sent=call("PED::APPLY_DAMAGE_TO_PED","h,i32,i32,h,b,u32->",target,amount,0,a.h,false,0)
+  local after=get("ENTITY::GET_ENTITY_HEALTH","h->i32",target)
+  trace("attack","pet="..p.id.." damage="..amount.." sent="..tostring(sent).." hp="..before.." -> "..tostring(after))
+  if fresh or (type(after)=="number" and after<before) then fight.hit=true end
+  return type(after)=="number" and after<=0
+ end
+ local function updateAttack(a,p,me)
+  local fight=a.fight
+  if not fight or A.elapsed>=a.endCombat or not A.canAttack(a.enemy,true) then
+   trace("attack","pet="..p.id.." finished hitObserved="..tostring(fight and fight.hit==true))
+   call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false)
+   a.enemy=nil
+   a.fight=nil
+   a.mode="follow"
+   a.last=A.elapsed
+   follow(a.h,me,p)
+   return
+  end
+  if A.elapsed<fight.checkAt then return end
+  local gap=dist(a.h,a.enemy)
+  fight.checkAt=A.elapsed+(fight.gripRange and gap<6 and .05 or .2)
+  local fighting=get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,a.enemy)
+  if contactDamage(a,p,fight,gap,fighting) then
+   a.endCombat=A.elapsed
+   return
+  end
+  if grappleTick(a,p,fight,gap) then return end
+  if fighting~=fight.fighting then
+   trace("attack","pet="..p.id.." combat="..tostring(fighting).." distance="..gap)
+   fight.fighting=fighting
+  end
+  local reach=longBody[p.species] and 3.2 or 2.5
+  if gap>reach and A.elapsed>=fight.switchAt then
+   local stalled=gap>=fight.lastGap-.5
+   fight.lastGap=gap
+   fight.switchAt=A.elapsed+1.5
+   if stalled and fight.approaches<3 then
+    local sent=call("TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY","h,h,v3,f32,i32,f32,b,b,b,b,b->",a.h,a.enemy,0,0,0,3.0*(1+.10*p.levels.speed),6000,1.0,true,false,false,false,false)
+    fight.approaches+=1
+    fight.charging=sent
+    trace("attack","pet="..p.id.." approach="..fight.approaches.." distance="..gap.." sent="..tostring(sent))
+   end
+  end
+  local transition=fight.charging and gap<=reach
+  local retry=gap<=reach and not fight.charging and fighting==false and A.elapsed>=fight.retryAt
+  if transition or retry then
+   fight.charging=false
+   fight.retryAt=A.elapsed+3
+   local sent=orderCombat(a,a.enemy)
+   trace("attack","pet="..p.id.." combatOrder="..tostring(sent).." retry="..tostring(retry).." distance="..gap)
+  end
+ end
+
+ function A.command(p,mode)
+  local a=A.active[p.id]; if not a or a.pauseAt or a.owner~=player() or a.cleanup or a.verifying or not same(a.h,a.model) then return false,"not_active" end
+  local me=player(); if not me then return false,"game_not_ready" end
+  if a.mode=="attack" then
+   call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false)
+   a.fight=nil
+   a.enemy=nil
+   a.mode="stay"
+  end
+  if mode=="follow" then if not follow(a.h,me,p,a.temporary) then return false,"unavailable" end
+  elseif mode=="stay" then if not a.temporary and not call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false) then return false,"unavailable" end
+  else return false,"invalid" end
+  a.mode=mode; a.last=A.elapsed; A.status[p.id]=mode=="stay" and "stay" or "active"; return true
+ end
+ -- Only a validated active animal may be a health target.
+ function A.petHealth(p)
+  local a=A.active[p.id]
+  if not a or a.cleanup or a.pauseAt or a.verifying or a.model~=p.model then return end
+  local h=a.h
+  local me=player()
+  if not me or h==me or not same(h,p.model) then return end
+  if get("PED::IS_PED_A_PLAYER","h->b",h)~=false or get("ENTITY::GET_IS_ANIMAL","h->b",h)~=true then return end
+  local hp=get("ENTITY::GET_ENTITY_HEALTH","h->i32",h)
+  local max=get("ENTITY::GET_ENTITY_MAX_HEALTH","h,b->i32",h,false)
+  if type(hp)~="number" or type(max)~="number" or max<1 or max>65535 or hp<1 then return end
+  local percent=math.clamp(math.floor(100*hp/max+.5),1,hp<max and 99 or 100)
+  return percent,hp,max
+ end
+ function A.setPetHealth(p,target)
+  local percent,hp,max=A.petHealth(p)
+  local a=A.active[p.id]
+  if not percent or a.temporary or get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)~=false then return end
+  local desired=math.clamp(math.floor(max*target/100+.5),1,max)
+  if target==percent or desired==hp then return percent end
+  local zero="0x0000000000000000"
+  if not call("ENTITY::SET_ENTITY_HEALTH","h,i32,u64,u64,b,b->",a.h,desired,zero,zero,false,false) then return end
+  local actual,after=A.petHealth(p)
+  if after==desired then return actual end
+  trace("health","write unconfirmed id="..p.id.." target="..desired.." read="..tostring(after))
+ end
+ function A.applyVitality(p,reset)
+  local a=A.active[p.id]
+  if not a or a.temporary or (not a.baseHP and (reset or p.levels.vitality==0)) then return end
+  local percent,hp,max=A.petHealth(p)
+  if not percent or get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)~=false then return end
+  a.baseHP=a.baseHP or max
+  local level=reset and 0 or p.levels.vitality
+  local wanted=math.min(65535,math.floor(a.baseHP*(1+.1*level)+.5))
+  if wanted==max or (not reset and a.attemptedHP==wanted) then return end
+  a.attemptedHP=wanted
+  if not call("ENTITY::SET_ENTITY_MAX_HEALTH","h,i32->",a.h,wanted) then return end
+  local _,_,actual=A.petHealth(p)
+  if actual and actual~=max then A.setPetHealth(p,percent) end
+  trace("vitality","pet="..p.id.." base="..a.baseHP.." requested="..wanted.." actual="..tostring(actual))
+  if reset and actual==wanted then a.baseHP=nil;a.attemptedHP=nil end
+ end
+ function A.recoverPet(p)
+  local a=A.active[p.id]
+  if not a or a.mode=="attack" or p.bond<25 then return end
+  local hp=A.petHealth(p)
+  if not hp or hp>=100 or get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,a.owner)~=false then return end
+  local gain=math.floor(p.bond/25)+math.floor(p.levels.stamina/2)
+  p.condition=A.setPetHealth(p,math.min(100,hp+gain)) or hp
+ end
+ local function updateDogReaction(a)
+  local health=get("ENTITY::GET_ENTITY_HEALTH","h->i32",a.h)
+  if type(health)~="number" or health<=0 or get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==true then
+   a.lastHealth=nil
+   a.reactionEnds=nil
+   return
+  end
+  if a.lastHealth and health<a.lastHealth then
+   a.reactionEnds=a.reactionEnds or A.elapsed+C.dogReactionSeconds
+  end
+  a.lastHealth=health
+  if a.reactionEnds and A.elapsed>=a.reactionEnds then
+   a.reactionEnds=nil
+   local supported=has("AUDIO::STOP_CURRENT_PLAYING_SPEECH")
+   local sent=supported and call("AUDIO::STOP_CURRENT_PLAYING_SPEECH","h,i32->",a.h,0)
+   trace("dog","model="..a.model.." speech_stop="..(sent and "requested" or "unavailable"))
+  end
+ end
+ function A.tick(dt,findPet)
+  A.elapsed=A.elapsed+math.max(0,math.min(1,dt or 0))
+  if not N.available() then
+   A.ready=0
+   for id,r in pairs(A.pending) do r.cancel=true;A.status[id]="returning" end
+   return
+  end
+  retryRestore()
+  A.ready=A.ready+math.max(0,math.min(1,dt or 0))
+  for id,r in pairs(A.pending) do
+   if not r.cancel and (A.elapsed-r.start>C.spawnTimeout or player()~=r.owner) then
+    r.cancel=true; A.status[id]="returning";trace("recall","cancel id="..id.." waiting for result")
+   end
+   if r.cancel and r.poll and A.elapsed<r.poll then continue end
+   r.poll=A.elapsed+.25
+   local ok,state,h=call("VISE::_CREATE_RESULT","u32->i32,h",r.request)
+   if ok and (state==2 or state==3 or state==0) then
+    -- Hold the request while the ready handle cannot yet be identified.
+    local identified=state==2 and same(h,r.model)
+    if state==2 and exists(h)==true then
+     trace("recall","model_check id="..id.." expected="..V.mm3_64(r.model).." actual="..tostring(get("ENTITY::GET_ENTITY_MODEL","h->u64",h)).." match="..tostring(identified))
+    end
+    if state==2 and not identified and not (exists(h)==true and knownDifferent(h,r.model)) then
+     if not r.warned then trace("recall","handle unconfirmed id="..id);r.warned=true end
+     if exists(h)~=false or A.elapsed-r.start<C.spawnTimeout+5 then continue end
+     trace("recall","ready entity gone id="..id)
+    end
+    trace("recall","state="..state.." id="..id.." cancel="..tostring(r.cancel==true))
+    call("VISE::_CREATE_RELEASE","u32->",r.request); A.pending[id]=nil
+    local p=findPet(id); local me=player()
+    if identified then
+     local a={restoreHealth=true,h=h,model=r.model,owner=r.owner,mode="follow",last=0,untilTime=A.elapsed+2,verifying=true}
+     lifecycle(id,a,"created",me);a.firstAI=true
+     A.active[id]=a; A.status[id]="verifying"
+     if r.cancel or not p or not me or me~=r.owner or not friendly(h,me) or not call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY","h,b,b->",h,true,false) then a.cleanup=true; A.status[id]="cleanup"
+     else call("ENTITY::SET_ENTITY_VISIBLE","h,b->",h,true); call("ENTITY::RESET_ENTITY_ALPHA","h->",h) end
+    else A.status[id]="failed" end
+   end
+  end
+  if A.elapsed-(A.lastSweep or -10)<.25 then return end; A.lastSweep=A.elapsed
+  local me=player()
+  for id,h in pairs(A.home) do
+   local p=findPet(id)
+   local present=exists(h)
+   if present==true then
+    missingHome[id]=nil
+    if not p or knownDifferent(h,p.model) or get("ENTITY::IS_ENTITY_DEAD","h->b",h)==true then
+     forgetHome(id,"dead_or_reused")
+    elseif guarded[id] then watchHome(id,guarded[id],me) end
+   elseif present==false then
+    missingHome[id]=missingHome[id] or A.elapsed
+    if A.elapsed-missingHome[id]>=20 then
+     forgetHome(id,"expired")
+    end
+   end
+  end
+  for id,a in pairs(A.active) do
+   local p=findPet(id)
+   local present=exists(a.h)
+   if a.firstAI then
+    lifecycle(id,a,a.followAt and "after_follow" or "first_ai",me);a.firstAI=nil
+   end
+   if p and p.species=="dog" and present and me==a.owner and not a.pauseAt and not a.cleanup and not a.verifying and same(a.h,a.model) then
+    updateDogReaction(a)
+   end
+   local function pause()
+    a.pauseAt=a.pauseAt or A.elapsed
+    A.status[id]="verifying"
+    if A.elapsed-a.pauseAt>20 then
+     if a.ambient and same(a.h,a.model) then
+      if not a.temporary and (a.wasHostile or C.species[p.species].predator) then
+       if not cargo[id] or drop(id) then
+        if me and get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",a.h)==false then friendly(a.h,me) end
+        park(id,a,me or a.owner)
+       end
+       return
+      end
+      A.home[id]=a.h
+     end
+     A.undoAdopt(id)
+    end
+   end
+   if a.cleanup or not p then A.undoAdopt(id)
+   elseif A.blocked(p.species) then
+    if a.ambient and not a.temporary and present and same(a.h,p.model) and get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==false then
+     if not cargo[id] or drop(id) then
+      if me and get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",a.h)==false then friendly(a.h,me) end
+      park(id,a,me or a.owner)
+     end
+    else A.undoAdopt(id) end
+   elseif a.recalling then checkRecall(id,a,p,me)
+   elseif a.verifying then
+    if A.elapsed>=a.untilTime then
+     if not same(a.h,a.model) or not me or me~=a.owner or get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)~=false
+      or not A.visible(a.h) or not relation(a.h,me) or (not a.followAt and not follow(a.h,me,p)) then
+      lifecycle(id,a,"failed",me)
+      A.undoAdopt(id)
+      if not A.active[id] then A.status[id]="failed" end
+     elseif not a.followAt then
+      a.followAt=A.elapsed;a.firstAI=true
+      lifecycle(id,a,"follow_sent",me)
+     else
+      a.verifying=false;a.last=A.elapsed
+      A.status[id]="active";lifecycle(id,a,"confirmed",me)
+     end
+    end
+   elseif not present or not me then pause()
+   elseif not same(a.h,a.model) then
+    local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",a.h)
+    if model and hashkey(model)~=hashkey(V.mm3_64(a.model)) then
+     clearMark(id);drop(id);A.active[id]=nil;A.status[id]="home"
+    else pause() end
+   elseif get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==true then
+    trace("inactive","dead id="..id); A.undoAdopt(id)
+   elseif a.temporary then
+    if get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)~=false then
+     A.undoAdopt(id)
+    elseif dist(a.h,me)>100 or not A.visible(a.h) then
+     pause()
+    elseif a.mode=="stay" then
+     a.owner=me; a.pauseAt=nil; A.status[id]="stay"
+    elseif a.owner~=me or a.pauseAt or (not A.fetching(id) and A.elapsed-a.last>=2) then
+     if follow(a.h,me,p,true) then
+      a.owner=me; a.last=A.elapsed; a.pauseAt=nil; A.status[id]="active"
+     else pause() end
+    end
+   else
+    local d=dist(a.h,me)
+    local mine=get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",me)
+    local group=get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",a.h)
+    local combat=get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)
+    if combat and a.mode=="attack" and a.fight and a.owner==me and A.canAttack(a.enemy,true) then
+     local ownerHit=damageFlag(a,me)
+     combat=ownerHit==true and a.fight.ownerHit==false
+     a.fight.ownerHit=ownerHit
+    end
+    if d>100 or not A.visible(a.h) or not mine or mine==0 or combat==nil then pause()
+    elseif me~=a.owner or a.pauseAt or combat or group~=mine or get("PED::_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h->b",a.h)~=true then
+     if a.nextRepair and A.elapsed<a.nextRepair then pause();continue end
+     a.nextRepair=A.elapsed+1
+     trace("rebind","id="..id.." switch="..tostring(me~=a.owner).." combat="..tostring(combat).." group="..tostring(group).." target="..mine)
+     if a.mode=="attack" then a.mode="follow"; a.enemy=nil end
+     if friendly(a.h,me) and get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)==false
+       and (a.mode=="stay" or follow(a.h,me,p)) then
+      a.owner=me; a.last=A.elapsed; a.pauseAt=nil; a.nextRepair=nil
+      trace("rebind","ok id="..id.." mode="..a.mode)
+      A.status[id]=a.mode=="stay" and "stay" or "active"
+     else pause() end
+    elseif a.mode=="attack" then
+     updateAttack(a,p,me)
+    elseif a.mode=="follow" and not A.fetching(id) and A.elapsed-a.last>=math.max(1.5,7-p.levels.obedience-.2*p.levels.special-.5*(A.packBonus or 0)) then
+     if follow(a.h,me,p) then a.last=A.elapsed; A.status[id]="active" end
+    end
+   end
+  end
+  local ok,err=pcall(gear,findPet); if not ok and not A.gearError then A.gearError=true; V.log(tostring(err)) end
+ end
+ return A
+end
+
+end)()
+local start = (function()
+return function(C,M,A,V)
+ local KEY="wildlife_phone_v2"
+ local readOK,saved=pcall(V.storage.get,KEY)
+ if readOK and saved==nil and V.storage.keys then
+  local ok,keys=pcall(V.storage.keys)
+  readOK=ok and type(keys)=="table" and table.find(keys,KEY)==nil
+ end
+ -- Versions without predatorChoice already stored the user's boolean.
+ local s=saved==nil and M.new() or M.copy(saved)
+ if type(s)=="table" and s.version==2 and s.predatorChoice==nil then s.predatorChoice=true end
+ if type(s)=="table" and type(s.pets)=="table" then
+  for _,pet in ipairs(s.pets) do
+   if type(pet)=="table" then M.importTraining(pet) end
+  end
+ end
+ if not readOK or not M.valid(s) then
+  V.log("Wildlife save LOCKED: invalid or unreadable wildlife_phone_v2; zero writes. Restore scripts/.data/wildlife_companion.json")
+  V.events.on("phone_kit.call",function(c)
+   if type(c)=="table" and c.app=="wildlife" and c.fn=="wildlife.action" and type(c.id)=="number" then
+    V.events.emit("phone_kit.reply",{id=c.id,ok=false,v="Wildlife: сохранение недоступно. Запись отключена. См. README-RU."})
+   end
+  end)
+  return
+ end
+ -- Older v2 profiles already have the canonical model name. Defer disk changes.
+ for _,p in ipairs(s.pets) do p.modelHash=p.modelHash or V.mm3_64(p.model) end
+ A.trace("save","v2 profiles="..#s.pets.." revision="..s.revision.." journal="..tostring(s.journal~=nil))
+ A.predatorTest=s.predatorTest
+ local note="ready"
+ local queue={}
+ local seen={}
+  local retryAt=0
+  local handoverProbe
+ local function persist(nextState)
+  if not M.valid(nextState) then return false end
+  local ok,result=pcall(V.storage.set,KEY,nextState)
+  if not ok or result~=true then
+   A.trace("save","unconfirmed revision="..nextState.revision)
+   return false
+  end
+  s=nextState; A.predatorTest=s.predatorTest; return true
+ end
+ local function commit(nextState)
+  nextState.revision=s.revision+1
+  return persist(nextState)
+ end
+ local function pay(nextState,cost,op)
+  if cost==0 then if commit(nextState) then return true end; return false,"save_failed" end
+  if s.journal then return false,"payment_locked" end
+  -- Both the intent and result must fit schema bounds before invoking cash.
+  if s.revision>999999998 or s.spent+cost>1000000000000 or not M.valid(nextState) then return false,"save_failed" end
+  local before=A.money(0)
+  if before==nil then return false,"money_unavailable" end
+  if before<cost then return false,"insufficient" end
+  -- Save intent before spending. A crash/ambiguous native response locks further purchases rather than re-debiting.
+  local intent=M.copy(s); intent.journal={cost=cost,before=before,op=op}
+  if not commit(intent) then return false,"save_failed" end
+  local after=A.money(-cost)
+  if after~=before-cost then V.log("Wildlife: debit uncertain; transaction locked"); return false,"payment_locked" end
+  nextState.journal=nil; nextState.spent=s.spent+cost
+  if not commit(nextState) then V.log("Wildlife: debit confirmed but save failed; transaction locked"); return false,"payment_locked" end
+  return true
+ end
+ local tameNotice
+ local feeding
+ local debugRoll=false
+ local function tame(c,chance,profile,key)
+  retryAt=A.elapsed+C.retrySeconds
+  local roll=math.random()
+  A.lastTarget=c.model
+  A.trace("attempt",string.format("species=%s model=%s hash=%s chance=%.5f roll=%.5f",c.species,c.model,V.mm3_64(c.model),chance,roll))
+  if debugRoll then A.trace("debug","DEBUG 100% roll bypass model="..c.model)
+  elseif roll>=chance then
+   local failed=M.copy(s)
+   M.earn(failed,key,"taming",5)
+   if not commit(failed) then return false,"save_failed" end
+   return false,"tame_failed"
+  end
+  local n=M.copy(s); local p=profile and M.pet(n,profile) or M.add(n,c.species,c.model)
+  if p.model~=c.model or A.active[p.id] or A.pending[p.id] or A.home[p.id] then return false,"invalid" end
+  local started,reason=A.beginCalming(c,p,profile)
+  if started~=nil then
+   if started and A.calming then A.calming.skillKey=key end
+   return started,reason
+  end
+  if not A.adopt(c,p) then return false,"tame_api_failed" end
+  M.earn(n,key,"taming",25)
+  if not commit(n) then A.undoAdopt(p.id); return false,"save_failed" end
+  return true,A.active[p.id].temporary and "tamed_managed" or "tamed"
+ end
+ local function settle()
+  local f=feeding
+  if not f then return end
+  if A.elapsed>f.deadline or s.journal or A.candidate~=f.c then feeding=nil; note="feed_cancel"; return end
+  local target=A.focus()
+  if target then f.focus=target==f.c.h and A.elapsed or nil end
+  if A.elapsed<f.poll then return end
+  f.poll=A.elapsed+.15
+  local qty,inv,me=A.snacks()
+  local c=A.candidateNow()
+  if not qty or inv~=f.inv or me~=f.me or c~=f.c then feeding=nil; note="feed_cancel"; return end
+  if qty==f.qty then return end
+  feeding=nil
+  if qty~=f.qty-1 or not f.focus or A.elapsed-f.focus>3 or (not f.profile and #s.pets>=C.maxPets) then note="feed_cancel"; return end
+  A.trace("feed","confirmed model="..c.model.." before="..f.qty.." after="..qty)
+  local key=A.heroKey()
+  local _,msg=tame(c,M.chance(c.species,"ordinary",M.progress(s,key).bonus),f.profile,key); note=msg; tameNotice(note)
+ end
+ -- Opt-in phone actions. No animation, task, item or cash natives.
+ local affectionAt,walkAt,walk={},{},nil
+ local function reward(p,points)
+  if not p or s.journal or s.socialEnabled==false or p.bond>=100 then return false,"unavailable" end
+  local n=M.copy(s)
+  local edited=M.pet(n,p.id)
+  M.bondGain(n,edited,A.heroKey(),points,points*5)
+  if not commit(n) then return false,"save_failed" end
+  return true
+ end
+ local function socialAction(op,id)
+  if op=="walk_cancel" and walk and walk.id==id then walk=nil;return true,"walk_stopped" end
+  if s.socialEnabled==false or feeding or walk then return false,"unavailable" end
+  local p=M.pet(s,id)
+  if not p or p.bond>=100 then return false,"unavailable" end
+  local sample,why=A.socialSample(p,op=="walk")
+  if not sample then return false,why end
+  if op=="attention" then
+   if A.elapsed<(affectionAt[id] or 0) then return false,"wait" end
+   local ok,err=reward(p,1)
+   if not ok then return false,err end
+   affectionAt[id]=A.elapsed+60
+   return true,"attention_"..p.temperament
+  end
+  if op~="walk" or A.elapsed<(walkAt[id] or 0) then return false,"wait" end
+  walk={id=id,last=sample,meters=0,at=A.elapsed,deadline=A.elapsed+120}
+  return true,"walk_started"
+ end
+ local function updateWalk()
+  if not walk then return end
+  local w=walk
+  local p=M.pet(s,w.id)
+  local sample
+  if not s.journal and s.socialEnabled~=false and A.elapsed<=w.deadline then sample=A.socialSample(p,true) end
+  local prev=w.last
+  if not sample or sample.owner~=prev.owner or sample.pet~=prev.pet then
+   walk=nil;note="walk_stopped";A.trace("walk","cancel id="..w.id)
+   return
+  end
+  local dt=A.elapsed-w.at
+  if dt<.5 then return end
+  local heroStep=math.sqrt((sample.x-prev.x)^2+(sample.y-prev.y)^2)
+  local petStep=math.sqrt((sample.px-prev.px)^2+(sample.py-prev.py)^2)
+  w.last=sample;w.at=A.elapsed
+  if heroStep>5*dt or petStep>9*dt or math.min(heroStep,petStep)<.1 then return end
+  w.meters+=math.min(heroStep,petStep)
+  if w.meters<30 then return end
+  walk=nil
+  local ok,why=reward(p,2)
+  note=ok and "walk_done" or why
+  if ok then
+   walkAt[w.id]=A.elapsed+120
+   if V.gameui and V.gameui.notice then
+    pcall(V.gameui.notice,"toast","Wildlife",s.lang=="en" and "Walk complete. Bond increased." or "Прогулка завершена. Привязанность выросла.",nil,3)
+   end
+  end
+  A.trace("walk","id="..w.id.." result="..note)
+ end
+ local function state()
+  local result=M.copy(s); result.journal=s.journal~=nil
+  result.handlers=nil
+  result.skillsHero=M.progress(s,A.heroKey())
+  result.walkId=walk and walk.id
+   result.cash=A.money(0); result.note=note; result.ready=A.ready>=C.minimumReady
+   result.handoverProbe=handoverProbe
+  result.candidate=nil; result.scanInfo=A.scanInfo
+  if A.candidate and A.elapsed<=A.candidate.untilTime then result.candidate={species=A.candidate.species,model=A.candidate.model} end
+  result.nearby={}
+  if result.candidate then
+   for i,c in ipairs(A.nearby) do
+    result.nearby[i]={species=c.species,distance=c.distance,selected=c==A.candidate}
+   end
+  end
+  result.debugRoll=debugRoll; result.shopState=A.shopState;   result.calming=A.calming~=nil
+  result.snacks=A.snacks(); result.feeding=feeding~=nil
+  result.retry=math.max(0,math.ceil(retryAt-A.elapsed))
+  result.species={}; result.items={}; result.bags=C.bags; result.carrierPrices=M.carrierPrices; result.skills=C.skills; result.maxLevel=C.maxLevel; result.collarPrice=C.collarPrice
+  for k,d in pairs(C.species) do
+   result.species[k]={chance=M.chance(k,"ordinary",result.skillsHero.bonus),bag=d.bag,locked=A.blocked(k)==true}
+   result.items["spec:"..k]=C.specialized.price
+  end
+  for k,d in pairs(C.treats) do result.items[k]=d.price end
+  result.items.care=C.carePrice
+  for _,p in ipairs(result.pets) do
+   if p.species=="dog" or p.species=="cat" or p.species=="pig" then
+    p.attentionWait=math.max(0,math.ceil((affectionAt[p.id] or 0)-A.elapsed))
+    p.walkWait=math.max(0,math.ceil((walkAt[p.id] or 0)-A.elapsed))
+    if walk and walk.id==p.id then p.walkMeters=math.floor(walk.meters) end
+   end
+   p.guarded=A.guarded(p.id);p.waterOnly=A.waterOnly(p);p.temporary=A.active[p.id]~=nil and A.active[p.id].temporary==true; p.linked=A.home[p.id]~=nil; p.carrierEligible=M.carrierEligible(p);p.bagLimit=M.bagLimit(p);p.carrierLevel=M.carrierLevel(p);p.canCarry=A.canCarry(p);p.state=A.status[p.id] or "home"; p.used=M.used(p.bag); p.capacity=M.capacity(p.bag)
+   p.levels={damage=p.levels.damage,speed=p.levels.speed,vitality=p.levels.vitality}
+   p.costs={}; for _,k in ipairs(C.skills) do p.costs[k]=M.cost(p,k) or 0 end
+   p.vetCost=C.vetBase+math.floor(C.species[p.species].lo*.15)
+  end
+  return result
+ end
+  local function syncHealth()
+   if s.journal or not next(A.active) then return end
+   local n
+   for _,p in ipairs(s.pets) do
+    local active=A.active[p.id]
+    if active and active.model then A.applyVitality(p,false) end
+    local percent=active and A.petHealth(p)
+    if percent and active.restoreHealth then
+     active.restoreHealth=nil
+     if p.condition>0 and p.condition~=percent then
+      percent=A.setPetHealth(p,p.condition) or percent
+     end
+    end
+    if percent and p.condition~=percent then
+     n=n or M.copy(s)
+     M.pet(n,p.id).condition=percent
+    end
+   end
+   if n then commit(n) end
+  end
+  local function action(op,a)
+   if op=="state" then return true,"ready" end
+   if op=="debug_roll" and type(a.enabled)=="boolean" then
+    debugRoll=a.enabled;A.trace("debug","DEBUG 100% enabled="..tostring(debugRoll));return true,"done"
+   end
+   if op=="report" then
+    local p=M.pet(s,a.id)
+    if not p then return false,"no_pet" end
+    return A.report(p)
+   end
+  if A.calming and op~="walk_cancel" then return false,"calming" end
+  if op=="collar" or op=="toggle_collar" then return false,"unavailable" end
+  if op=="upgrade" or (op=="buy" and a.item~="care") or (op=="transfer" and a.direction=="in" and a.item~="care") then return false,"invalid" end
+  if op=="handover_probe" then
+    local pet=M.pet(s,a.id)
+    handoverProbe=nil
+    if not pet then return false,"invalid" end
+    local result,message=A.probeHandover(pet)
+    if not result then return false,message end
+    handoverProbe=result
+    return true,"handover_checked"
+   end
+  if op=="cancel_feed" then feeding=nil; return true,"feed_cancel" end
+  if feeding and (op=="scan" or op=="select_animal" or op=="tame") then return false,"feed_wait" end
+  if op=="select_animal" then
+   local c=A.nearby and A.nearby[a.index]
+   if not A.candidate or not c or c.untilTime<A.elapsed then return false,"no_animal" end
+   local prev=A.candidate; A.candidate=c
+   local valid,msg=A.candidateNow()
+   if not valid then A.candidate=prev; return false,msg end
+   return true,"animal_found"
+  end
+  if op=="scan" then local c,msg=A.scan(); if c then return true,"animal_found" end; A.candidate=nil; return false,msg end
+  if op=="summon" or op=="dismiss" or op=="follow" or op=="stay" then
+   local p=M.pet(s,a.id); if not p then return false,"no_pet" end
+   if op=="summon" then return A.summon(p)
+   elseif op=="dismiss" then syncHealth();return A.dismiss(p)
+   else return A.command(p,op) end
+  end
+  if s.journal then return false,"payment_locked" end
+  if op=="attention" or op=="walk" or op=="walk_cancel" then return socialAction(op,a.id) end
+  if op=="tame" then
+   if A.elapsed<retryAt then return false,"wait" end
+   if not a.profile and #s.pets>=C.maxPets then return false,"pet_limit" end
+   local c,msg=A.candidateNow(); if not c then return false,msg end
+   if a.profile then
+    local old=M.pet(s,a.profile)
+    if not old or old.model~=c.model or A.pending[old.id] or A.home[old.id] or A.active[old.id] then return false,"invalid" end
+   end
+   if a.item=="native" or a.item=="quick_feed" then
+    if a.item=="quick_feed" and A.distance(c)>3 then return false,"closer" end
+    local qty,inv,me=A.snacks()
+    if not qty or qty<1 then return false,"no_supply" end
+    if not A.canFeed() then return false,"unavailable" end
+    c.untilTime=A.elapsed+25
+    local focus=A.focus()==c.h and A.elapsed or nil
+    feeding={profile=a.profile,qty=qty,inv=inv,me=me,c=c,deadline=c.untilTime,poll=A.elapsed,focus=focus}
+    A.lastTarget=c.model
+    return true,"feed_wait"
+   end
+   return false,"invalid"
+  end
+  local n=M.copy(s); local cost,msg=M.apply(n,op,a,A.heroKey())
+  if cost==nil then return false,msg end
+  if (op=="vet" or op=="care") and A.active[a.id] then
+   local old=M.pet(s,a.id)
+   local edited=M.pet(n,a.id)
+   local live=A.petHealth(old)
+   if live~=old.condition then return false,"unavailable" end
+   if edited.condition>live then
+    if cost>0 and (A.money(0) or 0)<cost then return false,"insufficient" end
+    local actual=A.setPetHealth(old,edited.condition)
+    if not actual or actual<=live then return false,"unavailable" end
+    edited.condition=actual
+    local ok,reason=pay(n,cost,op)
+    if not ok and A.petHealth(old)==actual then A.setPetHealth(old,live) end
+    return ok,reason
+   end
+  end
+  return pay(n,cost,op)
+ end
+ tameNotice=function(code)
+  local messages={
+   animal_protected={"Животным управляет сценарий. Нельзя прерывать бой.","Protected animal in combat."},
+   save_failed={"Не удалось сохранить. Проверь vise.log.","Save failed. Check vise.log."},
+   calming={"Животное успокаивается…","Animal calming down…"},
+   calm_failed={"Животное не успокоилось. Попробуй ещё раз.","Animal did not settle. Try again."},
+   combat_unknown={"Игра не вернула состояние животного.","Animal state unavailable."},
+   predator_locked={"Включи хищников в настройках Wildlife.","Enable predators in Wildlife settings."},
+   tamed={"Питомец теперь с тобой","Companion joined"},
+   tamed_managed={"Питомец сохранён. Сценарий игры может прервать следование.","Pet saved. Game scripts may interrupt following."},
+   feed_wait={"Покорми выбранное животное за 25 секунд.","Feed the selected animal within 25 seconds."},
+   feed_cancel={"Расход одной порции на выбранное животное не подтверждён.","One snack spent on the selected animal could not be confirmed."},
+   no_supply={"Для приручения нужен Pet Snacks.","Taming requires Pet Snacks."},
+   tame_failed={"Лакомство потрачено. Приручение не удалось.","Snack spent. Taming failed."},
+   ambiguous={"Рядом несколько животных. Выбери одно в iFruit.","Several animals nearby. Select one in iFruit."},
+   no_animal={"Подойди к животному ближе.","Move closer to an animal."},
+   closer={"Подойди на 3 метра.","Move within 3 m."},
+   animal_unknown={"Модель животного пока не поддерживается.","This animal model is unsupported."},
+   animal_dead={"Животное погибло.","This animal is dead."},
+   already_owned={"Это уже твой питомец.","This is already your companion."},
+   wait={"Подожди, прежде чем повторить попытку.","Wait before trying again."},
+   active_limit={"Все места для активных питомцев заняты.","Active companion limit reached."},
+   pet_limit={"Все места для питомцев заняты.","Companion limit reached."}
+  }
+  local text=messages[code] or {"Приручение сейчас недоступно.","Taming is unavailable right now."}
+  V.log("Wildlife taming result: "..tostring(code).." model="..tostring(A.lastTarget or "-").." revision="..s.revision)
+  if code~="calming" and code~="feed_wait" then A.lastTarget=nil end
+  if V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",text[s.lang=="en" and 2 or 1],nil,3) end
+ end
+ -- VISE 1.2.1: max_data_nodes=512 per event, including the phone-kit envelope.
+ -- Return immutable pages from one state() call, never rerun the original action.
+ local pageCache,pageSeq=nil,0
+ local function weight(v)
+  if type(v)~="table" then return 1 end
+  local n=1
+  for _,item in pairs(v) do n+=weight(item) end
+  return n
+ end
+ local function reply(id,ok,v)
+  local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
+  if not sent then
+   A.trace("phone","emit failed "..tostring(why))
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.20: reply failed. See vise.log"})
+  end
+ end
+ local firstReply=true
+ local function sendState(id)
+  local v=state()
+  local pets=v.pets
+  v.pets={}
+  v.backend="0.8.20"
+  v.petCount=#pets
+  local size=weight(v)
+  local pages={v}
+  for _,pet in ipairs(pets) do
+   local cost=weight(pet)
+   if size+cost>450 then
+    table.insert(pages,{pets={}})
+    size=2
+   end
+   table.insert(pages[#pages].pets,pet)
+   size+=cost
+  end
+  pageCache=nil
+  if #pages>1 then
+   pageSeq+=1
+   pageCache={untilTime=A.elapsed+10,parts={}}
+   for i=2,#pages do
+    local token="page/"..pageSeq.."/"..i
+    pages[i-1].more=token
+    pageCache.parts[token]=pages[i]
+   end
+  end
+  if firstReply then
+   firstReply=false
+   A.trace("phone","profiles="..#pets.." pages="..#pages.." firstValues="..weight(v))
+  end
+  reply(id,true,v)
+ end
+ V.events.on("phone_kit.call",function(c)
+  if type(c)~="table" or c.app~="wildlife" or type(c.id)~="number" or c.fn~="wildlife.action" then return end
+  if #queue>=8 then reply(c.id,false,"busy"); return end
+  local args=c.args; if type(args)~="table" or type(args[1])~="string" or type(args[2])~="table" then reply(c.id,false,"invalid"); return end
+  queue[#queue+1]={id=c.id,op=args[1],args=args[2],at=A.elapsed}
+ end)
+  local wear=0
+  local healthAt=0
+  local retryMap,retryDraw=0,0
+  local function profileFor(id) return M.pet(s,id) end
+  V.on_tick(function(dt)
+   if A.elapsed>=healthAt and V.native.available() then
+    healthAt=A.elapsed+.5
+    local stats=M.progress(s,A.heroKey())
+    A.limit=stats.limit
+    A.packBonus=stats.pack-1
+    syncHealth()
+   end
+   A.tick(dt,function(id) return M.pet(s,id) end)
+   if A.lootNote then note=A.lootNote;A.lootNote=nil end
+   updateWalk()
+   if A.recallNote then
+    note=A.recallNote;A.recallNote=nil
+    local yes=note=="called"
+    local text=s.lang=="en" and (yes and "Companion recalled" or "Recall failed. Keep your distance.") or (yes and "Питомец снова рядом" or "Вызов не подтверждён. Держи дистанцию.")
+    if V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",text,nil,3) end
+   end
+   if A.calming and not V.native.available() then
+    A.cancelCalming();note="calm_failed";tameNotice(note)
+   end
+   if A.calming then
+    local pending=A.calming
+    local ok,settled=pcall(A.checkCalming)
+    if not ok then
+     V.log("Wildlife calming error: "..tostring(settled))
+     A.cancelCalming()
+     settled=false
+    end
+    if settled~=nil then
+     note="calm_failed"
+     if settled then
+      local n=M.copy(s)
+      local pet=pending.profile and M.pet(n,pending.profile) or M.add(n,pending.pet.species,pending.model)
+      M.earn(n,pending.skillKey,"taming",25)
+      if pet.id==pending.pet.id and commit(n) then
+       note="tamed"
+      else
+       A.undoAdopt(pending.pet.id)
+       note="save_failed"
+      end
+     end
+     tameNotice(note)
+    end
+   end
+   A.lang=s.lang
+   if V.native.available() then
+    local shopOK=pcall(A.shopTick)
+    if not shopOK then A.shopState="error" end
+   end
+   local wheelOK,op,pet,enemy=pcall(A.wheelTick,s.pets,s.lang,A.calming~=nil or feeding~=nil or #queue>0)
+   if not wheelOK then
+    A.wheel.open=false
+    if not A.wheelError then A.wheelError=true; V.log("Wildlife wheel: "..tostring(op)) end
+   elseif op and pet and M.pet(s,pet.id)==pet then
+    local ran,done,msg
+    if op=="fetch_bag" then ran,done,msg=pcall(A.fetchBag,pet)
+    elseif op=="drop_bag" then
+     ran,done,msg=pcall(A.returnBag,pet)
+     if ran and done and V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",s.lang=="en" and "Pick up the bag by your pet." or "Подбери сумку рядом с питомцем.",nil,3) end
+    elseif op=="attack" then ran,done,msg=pcall(A.attack,pet,enemy)
+    else ran,done,msg=pcall(action,op,{id=pet.id}) end
+    note=ran and (msg or (done and "done" or "unavailable")) or "error"
+    A.trace("wheel","op="..op.." id="..pet.id.." result="..note)
+    local messages={no_ground={"Надень сумку и сбрось рядом. Нужна свободная сумка.","Wear and drop a free bag nearby."},busy_fetch={"Передача уже идёт.","Transfer busy."},no_carrier={"Нужен спокойный питомец рядом.","Bring your pet closer, out of combat."},bag_error={"Проверь сумку рядом с питомцем.","Check the bag by your pet."},water_only={"Нужен исходный водный питомец рядом.","Original aquatic pet required."},recall_retry={"Проверяем питомца. Повтори через 2 с.","Checking pet. Retry in 2 s."}}
+    messages.attack_home={"Питомец дома. Сначала G + 1.","Pet at home. Use G + 1 first."}
+    messages.aim_lost={"Удерживай ПКМ на цели и нажми G + 4.","Hold aim on the target and press G + 4."}
+    messages.aim_invalid={"Нужен доступный NPC в пределах 25 м.","Aim at a valid NPC within 25 m."}
+    messages.attack_scripted={"Сценарному питомцу команда недоступна.","Story-controlled pet cannot attack."}
+    if note=="protected_release" and V.gameui and V.gameui.notice then
+     pcall(V.gameui.notice,"toast","Wildlife",s.lang=="en" and "Scripted animal released in place." or "Сценарное животное осталось в мире.",nil,3)
+    end
+    local msg=messages[note] or {"Команда недоступна","Command unavailable"}
+    if ran and done and (note=="home_guarded" or note=="recall_check") and V.gameui and V.gameui.notice then
+     local checking=note=="recall_check"
+     local text=s.lang=="en" and (checking and "Checking companion. Keep your distance." or "Waiting here while loaded.") or (checking and "Проверяю питомца. Держи дистанцию." or "Питомец ждёт на месте, пока он в мире.")
+     pcall(V.gameui.notice,"toast","Wildlife",text,nil,3)
+    end
+    if not (ran and done) and V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",msg[s.lang=="en" and 2 or 1],nil,2) end
+   end
+   local blocked
+   if A.calming then blocked="calming"
+   elseif feeding or s.journal or A.wheel.open or op or #queue>0 then blocked="unavailable"
+   elseif A.elapsed<retryAt then blocked="wait"
+   elseif A.count()>=(A.limit or C.maxActive) then blocked="active_limit"
+   elseif #s.pets>=C.maxPets then blocked="pet_limit" end
+   local ok,pressed,rejection=pcall(A.interact,not blocked,s.lang,blocked)
+   if not ok then
+    A.hideInteraction()
+    if not A.promptError then A.promptError=true; V.log("Wildlife interaction: "..tostring(pressed)) end
+   elseif pressed then
+    local success,_,message=pcall(action,"tame",{item="quick_feed"})
+    if not feeding then A.candidate=nil end
+    note=success and message or "error"
+    tameNotice(note)
+   elseif rejection then
+    note=rejection
+    tameNotice(note)
+   end
+   if feeding and V.native.available() then
+    local ok,err=pcall(settle); if not ok then feeding=nil; note="feed_cancel"; V.log(tostring(err)) end
+   end
+
+  if not s.journal then
+   if not V.native.available() then return end
+   wear=wear+math.max(0,math.min(1,dt or 0))
+   if wear>=180 then
+    local key=A.heroKey()
+    if not key then return end
+    wear=0; local n=M.copy(s); local changed=false
+    local loss=M.progress(n,key).loss
+    local companions=0
+    for _,p in ipairs(n.pets) do
+     if A.status[p.id]=="active" or A.status[p.id]=="stay" then
+      companions+=1
+      A.recoverPet(p)
+      M.bondGain(n,p,key,1)
+      changed=true
+     elseif p.bond>0 and not A.active[p.id] and not A.pending[p.id] and (not A.status[p.id] or A.status[p.id]=="home") then
+      M.homeDecay(p,loss)
+      changed=true
+     end
+    end
+    if companions>0 then M.earn(n,key,"pack",5*math.min(companions,3)) end
+    if changed then commit(n) end
+   end
+  end
+ end)
+ -- Radar and world labels have independent recovery paths.
+ V.on_tick(function(dt)
+  if not V.native.available() then return end
+  if A.elapsed>=retryMap then
+   local ok,err=pcall(A.updateMap,profileFor)
+   if not ok then retryMap=A.elapsed+2;A.trace("map","retry "..tostring(err)) end
+  end
+  if A.elapsed>=retryDraw then
+   local ok,err=pcall(A.presentation,dt,profileFor)
+   if not ok then retryDraw=A.elapsed+2;A.trace("labels","retry "..tostring(err)) end
+  end
+ end)
+ -- Keep the phone available even if a game tick or drawing handler fails.
+ local function serve(c)
+  if c.op=="page" then
+   local part=pageCache and A.elapsed<=pageCache.untilTime and pageCache.parts[c.args.nonce]
+   if part then reply(c.id,true,part) else reply(c.id,false,"Wildlife: refresh") end
+   return
+  end
+  if A.elapsed-c.at>4 then reply(c.id,false,"expired"); return end
+  local nonce=c.args.nonce
+  if c.op~="state" then
+   if type(nonce)~="string" or #nonce>80 or #nonce<1 then reply(c.id,false,"invalid"); return end
+   if seen[nonce] then sendState(c.id); return end
+   if c.args.revision~=s.revision and c.op~="dismiss" and c.op~="scan" then note="refresh"; sendState(c.id); return end
+  end
+  local ok,done,msg=pcall(action,c.op,c.args)
+  if not ok then V.log("Wildlife action failed: "..tostring(done)); note="error"
+  elseif c.op~="state" then note=msg or (done and "done" or "unavailable") end
+  if c.op~="state" then
+   if c.op=="tame" and c.args.item=="quick_feed" then tameNotice(note) end
+   if c.op~="tame" then A.trace("action",c.op:sub(1,32).." id="..tostring(c.args.id or "-").." result="..note) end
+   seen[nonce]=true; local count=0; for _ in pairs(seen) do count=count+1 end; if count>256 then seen={[nonce]=true} end
+  end
+  sendState(c.id)
+ end
+ V.on_tick(function()
+  local c=table.remove(queue,1);if not c then return end
+  local ok,err=pcall(serve,c)
+  if not ok then
+   A.trace("phone","request failed "..tostring(err))
+   reply(c.id,false,"Wildlife 0.8.20: request failed. See vise.log")
+  end
+ end)
+  V.log("Wildlife collar: stock API unverified, retained purchases only")
+  V.log("Wildlife Companion 0.8.20 phone-kit backend ready; open iFruit Wildlife tile")
+end
+
+end)()
+local M=makeCore(C,vise.mm3_64)
+local A=makeGame(C,M,vise)
+start(C,M,A,vise)
+
+-- Opt-in, read-only sampling of the base game's handover. No storage or
+-- inventory writes. Record layouts: ACDevkit/Kerosene src/inventory.cpp.
+local function startBagDiagnostics(V)
+ local prefix = "[WildlifeBag056] "
+ local snapshot, sequence = nil, 0
+ local resolved = {}
+ local slots = {"human_right_hand", "human_left_hand", "human_duffle_back"}
+ local characters = {"player_jason", "player_lucia"}
+ local maxRecords, maxDepth, recordsPerTick = 160, 5, 6
+ local function read(name, signature, ...)
+  if resolved[name] == nil then
+   local ok, value = pcall(V.native.resolve, name)
+   resolved[name] = ok and value ~= nil and value ~= false and value ~= 0
+  end
+  if not resolved[name] then return nil end
+  local ok, value = pcall(V.native.call, name, signature, ...)
+  if ok then return value end
+ end
+ local function hex(value)
+  if type(value) == "number" then return string.format("%08X", value % 4294967296) end
+  return tostring(value or "unavailable")
+ end
+ local function bytes(value)
+  return (value:gsub(".", function(byte) return string.format("%02X", string.byte(byte)) end))
+ end
+ local function validEntity(handle)
+  return type(handle) == "string" and V.native.handle_valid(handle)
+   and read("ENTITY::DOES_ENTITY_EXIST", "h->b", handle) == true
+ end
+ local function inventoryId(id)
+  return type(id) == "number" and id ~= -1
+ end
+ local function out(message)
+  V.log(prefix .. "#" .. sequence .. " " .. message)
+ end
+ local function enqueue(message)
+  table.insert(snapshot.lines, message)
+ end
+ local function guidBuffer(guid)
+  local result = buffer.create(32)
+  buffer.writestring(result, 0, guid)
+  return result
+ end
+ local function addInventory(id, source)
+  if not inventoryId(id) or snapshot.inventories[id] then return end
+  snapshot.inventories[id] = true
+  local root = buffer.create(32)
+  local record = buffer.create(128)
+  read("INVENTORY::_INVENTORY_GET_CHARACTER_ROOT_GUID", "i32,buf->", id, root)
+  local guid = buffer.readstring(root, 0, 16)
+  if guid == string.rep("\0", 16)
+   or read("INVENTORY::INVENTORY_GET_INVENTORY_ITEM", "i32,buf,buf,b->b", id, root, record, false) ~= true then
+   enqueue("inventory=" .. id .. " source=" .. source .. " root=unavailable")
+   return
+  end
+  local count = buffer.readu32(record, 0x38)
+  enqueue(string.format("inventory=%d source=%s root=%s item=%s children=%d", id, source, bytes(guid), hex(buffer.readu32(record, 0x10)), count))
+  if count > 0 then table.insert(snapshot.walk, {id=id, guid=guid, count=count, index=0, depth=1}) end
+ end
+ local function captureCarrier(label, ped)
+  if not validEntity(ped) then enqueue(label .. " ped=unavailable"); return end
+  local inv = read("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED", "h->i32", ped)
+  enqueue(string.format("%s ped=%s model=%s inventory=%s", label, bytes(ped), hex(read("ENTITY::GET_ENTITY_MODEL", "h->u64", ped)), tostring(inv)))
+  for _, slot in ipairs(slots) do
+   local h = read("ENTITY::_GET_ENTITY_ATTACHED_AT_SLOT", "h,u32->h", ped, V.joaat(slot))
+   if validEntity(h) then
+    local object = read("ENTITY::IS_ENTITY_AN_OBJECT", "h->b", h) == true
+    local bagInv = object and read("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_OBJECT", "h->i32", h) or nil
+    local cash = object and read("ENTITY::_GET_LEFTOVER_LOOT_CASH_AMOUNT", "h->i32", h) or nil
+    enqueue(string.format("%s slot=%s entity=%s model=%s carryState=%s carryType=%s objectInventory=%s lootCashField=%s", label, slot, bytes(h),
+     hex(read("ENTITY::GET_ENTITY_MODEL", "h->u64", h)), hex(read("ENTITY::GET_CARRIABLE_ENTITY_STATE", "h->u32", h)),
+     tostring(read("ENTITY::_GET_CARRIABLE_ENTITY_CARRY_TYPE", "h->i32", h)), tostring(bagInv), tostring(cash)))
+    addInventory(bagInv, label .. "/" .. slot)
+   else
+    local status = if h == nil then "unavailable" elseif V.native.handle_valid(h) then "not-resolved" else "empty"
+    enqueue(label .. " slot=" .. slot .. " " .. status)
+   end
+  end
+  return inv
+ end
+ local function saveGeneration()
+  if not V.gameui or not V.gameui.save_get then return nil end
+  local ok, generation = pcall(V.gameui.save_get, "wildlife_bag_diagnostic")
+  if ok and type(generation) == "number" then return generation end
+ end
+ local function begin()
+  sequence += 1
+  snapshot = {lines={}, inventories={}, walk={}, cursor=1, records=0, unreadable=0, depthLimited=false}
+  local index = read("PLAYER::GET_PLAYER_INDEX", "->i32")
+  local lead = type(index) == "number" and read("PLAYER::_GET_PLAYER_CHARACTER_HASH", "i32->u32", index) or nil
+  local partner = read("PLAYER::_GET_PARTNER_PLAYER_CHARACTER_HASH", "->u32")
+  local gen = saveGeneration()
+  snapshot.generation = gen
+  out(string.format("BEGIN build=1.0.2.1 saveGeneration=%s playerCharacter=%s partnerCharacter=%s", tostring(gen), hex(lead), hex(partner)))
+  for _, name in ipairs(characters) do
+   local inv = read("INVENTORY::_INVENTORY_GET_INVENTORY_OF_CHARACTER", "u32->i32", V.joaat(name))
+   enqueue(name .. " characterInventory=" .. tostring(inv))
+   snapshot[name] = inv
+  end
+  local playerInv = captureCarrier("player", read("PLAYER::PLAYER_PED_ID", "->h"))
+  local partnerInv = captureCarrier("partner", read("PLAYER::_GET_PARTNER_PED", "->h"))
+  addInventory(playerInv, "player")
+  addInventory(partnerInv, "partner")
+  for _, name in ipairs(characters) do addInventory(snapshot[name], name) end
+ end
+ local skippedBranches = {[0x350BCC77]=true, [0x7A2BBA25]=true} -- wardrobe, weapon locker
+ local function sampleRecord(node)
+  local record = buffer.create(128)
+  local readOk = read("INVENTORY::_INVENTORY_GET_INVENTORY_ITEM_CHILD", "i32,buf,i32,buf->b", node.id, guidBuffer(node.guid), node.index, record)
+  node.index += 1
+  snapshot.records += 1
+  if readOk ~= true then snapshot.unreadable += 1; return end
+  local guid = buffer.readstring(record, 0, 16)
+  local item, slot, count = buffer.readu32(record, 0x10), buffer.readu32(record, 0x24), buffer.readu32(record, 0x38)
+  local quantity = read("INVENTORY::_INVENTORY_GET_ITEM_QUANTITY_WITH_GUID", "i32,buf,b->i64", node.id, guidBuffer(guid), false)
+  out(string.format("item inventory=%d parent=%s guid=%s type=%s slot=%s qty=%s children=%d", node.id, bytes(node.guid), bytes(guid), hex(item), hex(slot), tostring(quantity), count))
+  if count == 0 then return end
+  if skippedBranches[item] or node.depth >= maxDepth then snapshot.depthLimited = true; return end
+  table.insert(snapshot.walk, {id=node.id, guid=guid, index=0, count=count, depth=node.depth+1})
+ end
+ V.on_tick(function()
+  if not V.native.available() then return end
+  if not snapshot then
+   if V.input.is_down(0x11) and V.input.just_pressed("F6") then begin() end
+   return
+  end
+  local gen = saveGeneration()
+  if gen ~= snapshot.generation then out("ABORT save generation changed"); snapshot=nil; return end
+  for _ = 1, recordsPerTick do
+   local message = table.remove(snapshot.lines, 1)
+   if message then out(message)
+   else
+    local node = snapshot.walk[snapshot.cursor]
+    while node and node.index >= node.count do snapshot.cursor += 1; node=snapshot.walk[snapshot.cursor] end
+    if not node or snapshot.records >= maxRecords then
+     out(string.format("END records=%d unreadable=%d truncated=%s branchesSkipped=%s", snapshot.records, snapshot.unreadable, tostring(node~=nil), tostring(snapshot.depthLimited)))
+     snapshot=nil
+     return
+    end
+    sampleRecord(node)
+   end
+  end
+ end)
+ V.log(prefix .. "Ready: Ctrl+F6 captures one snapshot; wait for END before changing inventory.")
+end
+startBagDiagnostics(vise)
+
