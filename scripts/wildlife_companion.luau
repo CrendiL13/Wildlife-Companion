@@ -1,4 +1,4 @@
--- Wildlife Companion 0.8.20 | original game logic; phone-kit dependency
+-- Wildlife Companion 0.8.21 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -55,7 +55,7 @@ return {
     cougar={chance=.05,lo=7500,hi=15000,bag=2,predator=true,models={"crm_panther_black_m_00","crm_panther_legendary_m_00","crm_panther_rareblacksouthern_m_00","crm_panther_florida_m_00","crm_panther_florida_f_00"}},
     alligator={chance=.03,lo=10000,hi=25000,bag=0,predator=true,models={"crr_alligator_legendary_m_00","crr_alligator_twohead_m_00","crr_alligator_american_m_00","crr_alligator_american_m_01","crr_alligator_american_m_02"}}
   },
-  treats={ordinary={price=2,mul=1},premium={price=18,mul=1.30},elite={price=55,mul=1.65}},
+  treats={ordinary={price=2,mul=1},premium={price=50,mul=1.5},elite={price=100,mul=2}},
   specialized={price=95,mul=2.2},
   bags={{price=120,capacity=4},{price=350,capacity=10},{price=900,capacity=20}},
   collarPrice=85, vetBase=150, carePrice=12,
@@ -194,6 +194,15 @@ return function(C,modelHash)
   p.bond=math.max(0,p.bond-math.floor(wear/1000))
   p.homeWear=wear%1000
  end
+ local minimumTreat={bear="elite",tiger="premium",alligator="elite",crocodile="elite",cougar="elite"}
+ local treatRank={ordinary=1,premium=2,elite=3}
+ function M.minimumTreat(species,model)
+  if model and string.find(model,"legendary",1,true) then return "elite" end
+  return minimumTreat[species] or "ordinary"
+ end
+ function M.acceptsTreat(species,item,model)
+  return treatRank[item]~=nil and treatRank[item]>=treatRank[M.minimumTreat(species,model)]
+ end
  function M.chance(species,item,bonus)
   local c=C.species[species]; if not c then return nil end
   local t=C.treats[item]
@@ -279,7 +288,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 0.8.20 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 0.8.21 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -2187,6 +2196,11 @@ return function(C,M,A,V)
   if A.candidate and A.elapsed<=A.candidate.untilTime then result.candidate={species=A.candidate.species,model=A.candidate.model} end
   result.nearby={}
   if result.candidate then
+   local species=result.candidate.species
+   result.candidate.treats={}
+   for _,item in ipairs({"ordinary","premium","elite"}) do
+    if M.acceptsTreat(species,item,result.candidate.model) then result.candidate.treats[item]=M.chance(species,item,result.skillsHero.bonus) end
+   end
    for i,c in ipairs(A.nearby) do
     result.nearby[i]={species=c.species,distance=c.distance,selected=c==A.candidate}
    end
@@ -2196,10 +2210,10 @@ return function(C,M,A,V)
   result.retry=math.max(0,math.ceil(retryAt-A.elapsed))
   result.species={}; result.items={}; result.bags=C.bags; result.carrierPrices=M.carrierPrices; result.skills=C.skills; result.maxLevel=C.maxLevel; result.collarPrice=C.collarPrice
   for k,d in pairs(C.species) do
-   result.species[k]={chance=M.chance(k,"ordinary",result.skillsHero.bonus),bag=d.bag,locked=A.blocked(k)==true}
-   result.items["spec:"..k]=C.specialized.price
+   result.species[k]={chance=M.chance(k,M.minimumTreat(k),result.skillsHero.bonus),minimumTreat=M.minimumTreat(k),bag=d.bag,locked=A.blocked(k)==true}
   end
   for k,d in pairs(C.treats) do result.items[k]=d.price end
+  result.treatMultipliers={premium=C.treats.premium.mul,elite=C.treats.elite.mul}
   result.items.care=C.carePrice
   for _,p in ipairs(result.pets) do
    if p.species=="dog" or p.species=="cat" or p.species=="pig" then
@@ -2246,7 +2260,7 @@ return function(C,M,A,V)
    end
   if A.calming and op~="walk_cancel" then return false,"calming" end
   if op=="collar" or op=="toggle_collar" then return false,"unavailable" end
-  if op=="upgrade" or (op=="buy" and a.item~="care") or (op=="transfer" and a.direction=="in" and a.item~="care") then return false,"invalid" end
+  if op=="upgrade" or (op=="buy" and a.item~="care" and a.item~="premium" and a.item~="elite") or (op=="transfer" and a.direction=="in" and a.item~="care") then return false,"invalid" end
   if op=="handover_probe" then
     local pet=M.pet(s,a.id)
     handoverProbe=nil
@@ -2283,7 +2297,22 @@ return function(C,M,A,V)
     local old=M.pet(s,a.profile)
     if not old or old.model~=c.model or A.pending[old.id] or A.home[old.id] or A.active[old.id] then return false,"invalid" end
    end
-   if a.item=="native" or a.item=="quick_feed" then
+   local native=a.item=="native" or a.item=="quick_feed"
+   local item=native and "ordinary" or a.item
+   if not M.acceptsTreat(c.species,item,c.model) then
+    if item~="ordinary" and item~="premium" and item~="elite" then return false,"invalid" end
+    return false,M.minimumTreat(c.species,c.model)=="elite" and "need_vip" or "need_premium"
+   end
+   if not native then
+    if A.distance(c)>3 then return false,"closer" end
+    local nextState=M.copy(s)
+    if not M.take(nextState.supplies,item) then return false,"no_treat" end
+    local key=A.heroKey()
+    local chance=M.chance(c.species,item,M.progress(s,key).bonus)
+    if not commit(nextState) then return false,"save_failed" end
+    return tame(c,chance,a.profile,key)
+   end
+   if native then
     if a.item=="quick_feed" and A.distance(c)>3 then return false,"closer" end
     local qty,inv,me=A.snacks()
     if not qty or qty<1 then return false,"no_supply" end
@@ -2328,6 +2357,8 @@ return function(C,M,A,V)
    feed_wait={"Покорми выбранное животное за 25 секунд.","Feed the selected animal within 25 seconds."},
    feed_cancel={"Расход одной порции на выбранное животное не подтверждён.","One snack spent on the selected animal could not be confirmed."},
    no_supply={"Для приручения нужен Pet Snacks.","Taming requires Pet Snacks."},
+   need_premium={"Нужно премиальное или VIP-лакомство из магазина Wildlife.","This animal needs a Premium or VIP treat from Wildlife."},
+   need_vip={"Нужно VIP-лакомство из магазина Wildlife.","This animal needs a VIP treat from Wildlife."},
    tame_failed={"Лакомство потрачено. Приручение не удалось.","Snack spent. Taming failed."},
    ambiguous={"Рядом несколько животных. Выбери одно в iFruit.","Several animals nearby. Select one in iFruit."},
    no_animal={"Подойди к животному ближе.","Move closer to an animal."},
@@ -2357,7 +2388,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.20: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.21: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -2365,7 +2396,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="0.8.20"
+  v.backend="0.8.21"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -2572,11 +2603,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 0.8.20: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 0.8.21: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 0.8.20 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 0.8.21 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
