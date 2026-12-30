@@ -1,4 +1,4 @@
-# Wildlife Companion 0.8.35
+# Wildlife Companion 0.8.36
 
 Test build for single-player GTA VI 1.0.2.1 with VODKA/VISE 1.2.1 and Phone-kit 0.3.0.
 
