@@ -1,4 +1,4 @@
-# Wildlife Companion 0.8.31
+# Wildlife Companion 0.8.32
 
 Test build for single-player GTA VI 1.0.2.1 with VODKA/VISE 1.2.1 and Phone-kit 0.3.0.
 
@@ -25,3 +25,4 @@ If a companion does not board, check the `ride` lines in `vise.log`. `requested`
 For a boarding problem, send both `method=warp` and `method=set` log lines if present. The second method runs only when the first did not seat the pet and the seat is still free.
 
 If normal seating fails, a dog or cat can ride using a visual attachment at a free passenger seat with a usable vehicle bone. The game still sees the real seat as free. A stop with ground next to the car is required to detach and place the pet outside. Check `method=attach` in the ride log during testing.
+Land companions can use experimental hidden transport when seating and visual attachment are unavailable. Board a stopped car with a nearby companion set to Follow. On exit, the companion reappears near the car or at the last usable ground position. Look for method=hidden in vise.log.

@@ -162,7 +162,7 @@ function together(p){
 function pet(p){
  if(!p)return heading(t("Питомец не найден","Pet not found"));
  return '<div class="hero pethead"><div class="animal">'+symbol(p.species)+'</div><div><h1>'+esc(p.name)+'</h1><p>'+label(p.species)+' · '+label(p.temperament)+'</p><span class="chip">'+label(p.state)+'</span></div></div>'+
- (p.riding?'<p>'+(p.rideVisual?t("Питомец едет рядом с пассажирским местом","Companion riding by the passenger seat"):t("Питомец в машине","Companion in the car"))+'</p>':"")+
+ (p.riding?'<p>'+(p.rideHidden?t("Питомец едет в скрытом режиме","Companion riding in hidden mode"):p.rideVisual?t("Питомец едет рядом с пассажирским местом","Companion riding by the passenger seat"):t("Питомец в машине","Companion in the car"))+'</p>':"")+
  (p.guarded?'<p>'+t("Ждёт на месте. Пока животное в мире, мод проверяет его группу и бой.","Waiting in place. Group and combat are monitored while loaded.")+'</p>':"")+
  (p.waterOnly?'<p>'+t("Водный вид. Вызов возможен только для исходного животного поблизости. Новое на суше не появится.","Aquatic species. Only the original nearby animal can be recalled. No land spawn.")+'</p>':"")+
  (p.temporary?'<p>'+t("Животным управляет сценарий игры. Доступны следование, ожидание и отправка домой.","Script-controlled animal. Follow, wait and send home are available.")+'</p>':"")+
@@ -250,7 +250,7 @@ function transfer(p){
 }
 function care(p){return heading(t("Здоровье и уход","Health & care"),p.name)+meter(t("Здоровье, %","Health, %"),p.condition,100)+'<p>'+t("Каждые 25 баллов привязанности дают +1% здоровья за 3 минуты вне боя.","Every 25 bond points restore 1% health per 3 minutes out of combat.")+'</p>'+button(t("Набор ухода","Care kit"),()=>act("care",{id:p.id}),{icon:"+",right:"×"+counts("care"),disabled:!counts("care")||p.condition===100&&p.bond===100})+button(t("Приём ветеринара","Vet visit"),()=>act("vet",{id:p.id}),{icon:"+",right:money(p.vetCost),disabled:p.condition===100||data.cash==null||data.cash<p.vetCost||data.journal})+status()}
 function rename(p){return heading(t("Новое имя","New name"))+'<input id="petname" class="field" maxlength="24" value="'+esc(p.name)+'" aria-label="'+t("Имя","Name")+'">'+button(t("Сохранить","Save"),()=>act("rename",{id:p.id,name:document.querySelector("#petname").value.trim()}),{cls:"primary",right:"✓"})+status()}
-function settings(){return heading(t("Настройки","Settings"))+'<input id="testcode" class="field" autocomplete="off" maxlength="8" placeholder="'+t("Код","Code")+'">'+button(t("Язык","Language"),()=>push("language"),{icon:"◎",right:lang==="ru"?"Русский":"English"})+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 0.8.31 • Прототип. Видимость и AI требуют проверки в игре.","Version 0.8.31 • Prototype. Visibility and AI need in-game verification.")+'</p>'+status()}
+function settings(){return heading(t("Настройки","Settings"))+'<input id="testcode" class="field" autocomplete="off" maxlength="8" placeholder="'+t("Код","Code")+'">'+button(t("Язык","Language"),()=>push("language"),{icon:"◎",right:lang==="ru"?"Русский":"English"})+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 0.8.32 • Прототип. Видимость и AI требуют проверки в игре.","Version 0.8.32 • Prototype. Visibility and AI need in-game verification.")+'</p>'+status()}
 function language(){
  return heading(t("Язык","Language"))+
  button("English",()=>act("language",{lang:"en"}),{right:lang==="en"?"✓":"",disabled:lang==="en"})+
@@ -325,7 +325,7 @@ async function act(op,args={}){
   data=res; lang=res.lang==="ru"?"ru":"en";
  }catch(e){
   err=String(e?.message||e);
-  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 0.8.31 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 0.8.31 timed out. Check vise.log and scripts/wildlife_companion.luau.");
+  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 0.8.32 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 0.8.32 timed out. Check vise.log and scripts/wildlife_companion.luau.");
  }
  finally{busy=false;document.querySelector("#live").textContent="●";render(initial)}
 }

@@ -1,4 +1,4 @@
--- Wildlife Companion 0.8.31 | original game logic; phone-kit dependency
+-- Wildlife Companion 0.8.32 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -320,7 +320,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 0.8.31 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 0.8.32 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -1483,7 +1483,7 @@ return function(C,M,V)
  function A.undoAdopt(id,unloading)
   clearMark(id)
   local current=A.active[id]
-  if current and current.ride and current.ride.method=="attach" and not A.releaseAttachedRide(current,unloading) then
+  if current and current.ride and (current.ride.method=="attach" or current.ride.method=="hidden") and not A.releaseAttachedRide(current,unloading) then
    current.cleanup=true; A.status[id]="cleanup"
    return
   end
@@ -1537,6 +1537,7 @@ return function(C,M,V)
   if not a then return false,"not_active" end
   if a.ride then return false,"pet_in_car" end
   local me=player()
+  if a.ride and a.ride.method=="hidden" and not A.releaseAttachedRide(a,false) then return false,"cleanup" end
   lifecycle(p.id,a,"dismiss_before",me)
   if a.baseHP then A.applyVitality(p,true) end
   if not A.waterOnly(p) then
@@ -1657,7 +1658,7 @@ return function(C,M,V)
   if not target or A.aimTarget()~=target then return false,"aim_lost" end
   if a.temporary then return false,"attack_scripted" end
   if not A.canAttack(target) then return false,"aim_invalid" end
-  if not a or a.owner~=player() or a.temporary or a.verifying or a.cleanup or a.pauseAt or not same(a.h,p.model) or not A.canAttack(target) then return false,"unavailable" end
+  if not a or a.ride or a.owner~=player() or a.temporary or a.verifying or a.cleanup or a.pauseAt or not same(a.h,p.model) or not A.canAttack(target) then return false,"unavailable" end
   local charge="TASK::TASK_COMBAT_ANIMAL_CHARGE_PED"
   if not has(charge) then charge="0x30660C9711C55BEB" end
   local gap=dist(a.h,target)
@@ -1916,10 +1917,59 @@ return function(C,M,V)
    end
   end
  end
+ local function stepHidden(a,ride,x,y,z)
+  return call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",a.h,x,y,z,false,false,false,0)
+ end
+ local function releaseHidden(a,ride,unloading)
+  local x,y,z
+  if (exists(ride.car) and hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",ride.car))==hashkey(ride.carModel)) and stopped(ride.car) then x,y,z=exitPoint(ride.car,0) end
+  if not x then x,y,z=table.unpack(ride.safe) end
+  if not ride.placed then
+   if not stepHidden(a,ride,x,y,z) and not unloading then return false end
+   ride.placed=true
+  end
+  call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",a.h,true,true,false)
+  call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,true)
+  if get("ENTITY::IS_ENTITY_VISIBLE","h->b",a.h)~=true
+   or get("ENTITY::GET_ENTITY_COLLISION_DISABLED","h->b",a.h)~=false then return false end
+  a.ride=nil
+  a.last=A.elapsed-7
+  a.retryRide=A.elapsed+2
+  trace("ride","method=hidden restored")
+  return true
+ end
+ local function startHidden(a,p,car)
+  if a.temporary or A.waterOnly(p) or a.owner~=player() or a.mode~="follow" or dist(a.h,car)>12 then return false end
+  if get("ENTITY::IS_ENTITY_VISIBLE","h->b",a.h)~=true or get("ENTITY::GET_ENTITY_COLLISION_DISABLED","h->b",a.h)~=false then return false end
+  for _,kind in ipairs({"PED","VEHICLE","OBJECT"}) do
+   if get("ENTITY::IS_ENTITY_ATTACHED_TO_ANY_"..kind,"h->b",a.h)~=false then return false end
+  end
+  local current=vehicleOf(a.h)
+  if current==nil or N.handle_valid(current) then return false end
+  local x,y,z=coords(a.h)
+  local carModel=get("ENTITY::GET_ENTITY_MODEL","h->u64",car)
+  if not x or not carModel or not all({"ENTITY::SET_ENTITY_COORDS_NO_OFFSET","ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS",
+   "ENTITY::SET_ENTITY_COLLISION","ENTITY::SET_ENTITY_VISIBLE","ENTITY::GET_ENTITY_COLLISION_DISABLED"}) then return false end
+  local ride={car=car,carModel=carModel,method="hidden",safe={x,y,z},nextMove=A.elapsed,nextGround=A.elapsed}
+  a.ride=ride
+  local stoppedTasks=call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false)
+  if stoppedTasks then
+   call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",a.h,false,true,false)
+   call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,false)
+  end
+  ride.confirmed=get("ENTITY::IS_ENTITY_VISIBLE","h->b",a.h)==false and get("ENTITY::GET_ENTITY_COLLISION_DISABLED","h->b",a.h)==true
+  if not ride.confirmed then
+   ride.exiting=true
+   return not releaseHidden(a,ride,false)
+  end
+  trace("ride","id="..p.id.." method=hidden confirmed")
+  return true
+ end
  function A.releaseAttachedRide(a,unloading)
   local ride=a.ride
   if exists(a.h)==false or knownDifferent(a.h,a.model) then a.ride=nil;return true end
   if not same(a.h,a.model) then return false end
+  if ride.method=="hidden" then return releaseHidden(a,ride,unloading) end
   if not exists(ride.car) then
    if get("ENTITY::IS_ENTITY_ATTACHED_TO_ANY_VEHICLE","h->b",a.h)~=false then return false end
    a.ride=nil;return true
@@ -1969,9 +2019,30 @@ return function(C,M,V)
   return true
  end
  local function rideWithOwner(a,p,me)
-  if not rideSpecies[p.species] or a.temporary then return false end
+  if A.waterOnly(p) or a.temporary then return false end
   local ride=a.ride
   if ride then
+   if ride.method=="hidden" then
+    local heroCar=vehicleOf(me)
+    if ride.exiting or a.mode~="follow" or a.owner~=me or not (exists(ride.car) and hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",ride.car))==hashkey(ride.carModel))
+      or (heroCar~=nil and heroCar~=ride.car) then
+     return not releaseHidden(a,ride,false)
+    end
+    if A.elapsed>=ride.nextMove then
+     ride.nextMove=A.elapsed+.2
+     local ok,x,y,z=call("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",ride.car,0,-3,1)
+     if not ok or not x or not stepHidden(a,ride,x,y,z) then
+      ride.exiting=true
+      return not releaseHidden(a,ride,false)
+     end
+    end
+    if A.elapsed>=ride.nextGround then
+     ride.nextGround=A.elapsed+1
+     local x,y,z=exitPoint(ride.car,0)
+     if x then ride.safe={x,y,z} end
+    end
+    return true
+   end
    if ride.method=="attach" then
     if not exists(ride.car) then return not A.releaseAttachedRide(a,false) end
     local attached=attachedToCar(a,ride)
@@ -1983,6 +2054,7 @@ return function(C,M,V)
       trace("ride","id="..p.id.." seat="..ride.seat.." method=attach not confirmed")
      end
      a.ride=nil;a.last=A.elapsed-7
+     if vehicleOf(me)==ride.car and startHidden(a,p,ride.car) then return true end
      return false
     end
     if not ride.confirmed then
@@ -2028,6 +2100,7 @@ return function(C,M,V)
     trace("ride","id="..p.id.." seat="..ride.seat.." method="..ride.method.." not confirmed")
     if heroCar==ride.car and passengerSeatFree(ride.car,ride.seat)
       and readyToBoard(a,p,me,ride.car) and requestAttachedRide(a,p,ride) then return true end
+    if heroCar==ride.car and startHidden(a,p,ride.car) then return true end
     a.rejectedRide=ride.car
    end
    a.ride=nil
@@ -2043,8 +2116,9 @@ return function(C,M,V)
   if car==a.rejectedRide or not readyToBoard(a,p,me,car) then return false end
   local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",car)
   if not model or get("0x53852E42645E00E9","u64->b",model)~=true then return false end
+  if not rideSpecies[p.species] then return startHidden(a,p,car) end
   local seats=get("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS","h->i32",car)
-  if type(seats)~="number" or seats<1 or seats>15 then return false end
+  if type(seats)~="number" or seats<1 or seats>15 then return startHidden(a,p,car) end
   for seat=0,seats-1 do
    local reserved=false
    for _,other in pairs(A.active) do
@@ -2061,9 +2135,9 @@ return function(C,M,V)
    end
    a.rejectedRide=car
    a.last=A.elapsed-7
-   return false
+   return startHidden(a,p,car)
   end
-  return false
+  return startHidden(a,p,car)
  end
  function A.tick(dt,findPet)
   A.elapsed=A.elapsed+math.max(0,math.min(1,dt or 0))
@@ -2416,6 +2490,7 @@ return function(C,M,A,V)
    p.guarded=A.guarded(p.id);p.waterOnly=A.waterOnly(p);p.temporary=A.active[p.id]~=nil and A.active[p.id].temporary==true; p.linked=A.home[p.id]~=nil; p.carrierEligible=M.carrierEligible(p);p.bagLimit=M.bagLimit(p);p.carrierLevel=M.carrierLevel(p);p.canCarry=A.canCarry(p);p.state=A.status[p.id] or "home"; p.used=M.used(p.bag); p.capacity=M.capacity(p.bag)
    local active=A.active[p.id]; p.riding=active and active.ride and active.ride.confirmed or nil
    p.rideVisual=p.riding and active.ride.method=="attach" or nil
+   p.rideHidden=p.riding and active.ride.method=="hidden" or nil
    p.levels={damage=p.levels.damage,speed=p.levels.speed,vitality=p.levels.vitality}
    p.costs={}; for _,k in ipairs(C.skills) do p.costs[k]=M.cost(p,k) or 0 end
    p.vetCost=C.vetBase+math.floor(C.species[p.species].lo*.15)
@@ -2559,7 +2634,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.31: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.32: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -2567,7 +2642,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="0.8.31"
+  v.backend="0.8.32"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -2766,11 +2841,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 0.8.31: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 0.8.32: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 0.8.31 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 0.8.32 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
