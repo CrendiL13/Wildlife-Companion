@@ -143,6 +143,8 @@ return function(C,modelHash)
   if type(s)~="table" or s.version~=2 or not integer(s.nextId,1,1000000000) or not integer(s.revision,0,1000000000) or not integer(s.spent,0,1000000000000) or (s.lang~="ru" and s.lang~="en") or not validItems(s.supplies) or type(s.pets)~="table" or #s.pets>C.maxPets then return false end
   if s.preferredTreat~=nil and s.preferredTreat~="ordinary" and s.preferredTreat~="premium" and s.preferredTreat~="elite" then return false end
   if (s.nameColor~=nil and not M.colors[s.nameColor]) or (s.dotColor~=nil and not M.colors[s.dotColor]) then return false end
+  if s.showMapDots~=nil and type(s.showMapDots)~="boolean" then return false end
+  if s.showWorldDots~=nil and type(s.showWorldDots)~="boolean" then return false end
   if s.showNames~=nil and type(s.showNames)~="boolean" then return false end
   if s.socialEnabled~=nil and type(s.socialEnabled)~="boolean" then return false end
   if (s.predatorChoice~=nil and type(s.predatorChoice)~="boolean") or type(s.predatorTest)~="boolean" then return false end
@@ -266,6 +268,12 @@ return function(C,modelHash)
   if op=="pet_color" then
    if (a.field~="nameColor" and a.field~="dotColor") or not M.colors[a.color] then return nil,"invalid" end
    s[a.field]=a.color
+   return 0
+  end
+  if op=="marker_toggle" then
+   if a.field~="showMapDots" and a.field~="showWorldDots" then return nil,"invalid" end
+   if type(a.enabled)~="boolean" then return nil,"invalid" end
+   s[a.field]=a.enabled
    return 0
   end
   if op=="names_toggle" then
@@ -701,10 +709,14 @@ return function(C,M,V)
   if key.is_down(0x1B) or (pad and optional(key.pad_is_down,"B")) then wheel.choice=6 end
  end
 
-  function A.updateMap(getPet,dotColor)
+  function A.updateMap(getPet,dotColor,showMapDots)
    local mapTick=A.elapsed>=nextMap
    if mapTick then
     nextMap=A.elapsed+.25
+    if showMapDots==false then
+     for id in pairs(marks) do clearMark(id) end
+     return
+    end
     local wanted=dotColor or "blue"
     if wanted~=mapColor then
      for id in pairs(marks) do clearMark(id) end
@@ -778,7 +790,7 @@ return function(C,M,V)
    Draw.round_rect(x-width/2,y-23,width,46,16,{9,21,31,.92})
    Draw.text(treatNotice.text,x,y-size*.55,{size=size,align="center",color={235,252,248,1}})
   end
-  function A.presentation(dt,getPet,showNames,nameColor,dotColor)
+  function A.presentation(dt,getPet,showNames,nameColor,dotColor,showWorldDots)
    if treatNotice and A.elapsed>=treatNotice.expires then treatNotice=nil end
    if not drawNames or (not treatNotice and not wheel.open and (nameDistance==0 or not next(A.active))) then return end
    if ui and ui.phone and optional(ui.phone.is_open)==true then return end
@@ -797,7 +809,7 @@ return function(C,M,V)
        if sx and sy then
         -- Draw.text uses the UI Kit canvas, not physical display pixels.
         local px,py=sx*Draw.width(),sy*Draw.height()-20
-        if distance<=C.worldDotDistance and Draw.round_rect then
+        if showWorldDots~=false and distance<=C.worldDotDistance and Draw.round_rect then
          Draw.round_rect(px-4,py-11,8,8,4,M.colors[dotColor or "blue"])
         end
         if showNames~=false and distance<=nameDistance and Draw.need_text(p.name) then
@@ -3072,11 +3084,11 @@ return function(C,M,A,V)
   if not V.native.available() then return end
   if A.storyBusy then return end
   if A.elapsed>=retryMap then
-   local ok,err=pcall(A.updateMap,profileFor,s.dotColor)
+   local ok,err=pcall(A.updateMap,profileFor,s.dotColor,s.showMapDots)
    if not ok then retryMap=A.elapsed+2;A.trace("map","retry "..tostring(err)) end
   end
   if A.elapsed>=retryDraw then
-   local ok,err=pcall(A.presentation,dt,profileFor,s.showNames,s.nameColor,s.dotColor)
+   local ok,err=pcall(A.presentation,dt,profileFor,s.showNames,s.nameColor,s.dotColor,s.showWorldDots)
    if not ok then retryDraw=A.elapsed+2;A.trace("labels","retry "..tostring(err)) end
   end
  end)
