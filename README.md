@@ -1,11 +1,11 @@
-# Wildlife Companion 0.8.27
+# Wildlife Companion 0.8.28
 
 Test build for single-player GTA VI 1.0.2.1 with VODKA/VISE 1.2.1 and Phone-kit 0.3.0.
 
 ## Install or update
 
 1. Close GTA, the Runner, and WATCH-UPDATES. Back up the installed version and `scripts/.data/wildlife_companion.json`.
-2. Extract the ZIP outside the Runner. Run `INSTALL.bat -CheckOnly` to validate the package, then run `INSTALL.bat`. Select the Runner folder that contains `vise.ini` and `vise_core.dll`.
+2. Extract the ZIP outside the Runner. For an existing installation, run `UPDATE.bat` from the extracted folder. For a first installation, run `INSTALL.bat`. Add `-CheckOnly` to either command for a dry run. Select the Runner folder that contains `vise.ini` and `vise_core.dll`.
 3. Start GTA, wait for the world to load, and open iFruit → Wildlife. New profiles start in English. Use **Settings → Language** to choose English or Russian. Existing profiles keep their saved language.
 
 For a rollback, close the Runner, run `UNINSTALL.bat`, and install the earlier ZIP. The uninstaller leaves your Wildlife data in place. Restore a backup only if you intend to revert subsequent progress.

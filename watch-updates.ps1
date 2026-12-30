@@ -10,7 +10,7 @@ while ($true) {
     if (-not (Get-Process -Name $gameProcesses -ErrorAction SilentlyContinue)) {
         $snapshot = @(
             foreach ($folder in $folders) {
-                Get-ChildItem -LiteralPath $folder -File -Filter 'wildlife-companion-phone-*.zip' -ErrorAction SilentlyContinue |
+                Get-ChildItem -LiteralPath $folder -File -Filter 'wildlife-companion-*.zip' -ErrorAction SilentlyContinue |
                     ForEach-Object { '{0}:{1}:{2}' -f $_.FullName,$_.Length,$_.LastWriteTimeUtc.Ticks }
             }
         ) -join "`n"

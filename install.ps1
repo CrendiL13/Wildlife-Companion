@@ -13,6 +13,26 @@ $receipt = 'wildlife-backups/installed.json'
 $mutex = $null
 $locked = $false
 
+function Read-ZipPackage($Zip, [string[]]$Names) {
+    $entries = @($Zip.Entries | ForEach-Object {
+        [pscustomobject]@{ Name=$_.FullName.Replace('\','/'); Entry=$_ }
+    })
+    $manifests = @($entries | Where-Object { $_.Name -cmatch '^((?i:Wildlife-Companion)-[A-Za-z0-9._-]+/)?mod\.json$' })
+    if ($manifests.Count -ne 1) { throw 'ZIP must contain exactly one Wildlife package root.' }
+    $prefix = $manifests[0].Name.Substring(0, $manifests[0].Name.Length - 'mod.json'.Length)
+    $files = @{}
+    foreach ($name in $Names) {
+        $matches = @($entries | Where-Object { $_.Name -ceq ($prefix + $name) })
+        if ($matches.Count -ne 1 -or $matches[0].Entry.Length -eq 0 -or $matches[0].Entry.Length -gt 4194304) {
+            throw "Invalid ZIP entry: $name"
+        }
+        $stream = $matches[0].Entry.Open()
+        $memory = New-Object IO.MemoryStream
+        try { $stream.CopyTo($memory); $files[$name] = $memory.ToArray() } finally { $stream.Dispose(); $memory.Dispose() }
+    }
+    return $files
+}
+
 function Read-Package([string]$Path) {
     $files = @{}
     $names = @('mod.json') + $payload
@@ -20,19 +40,27 @@ function Read-Package([string]$Path) {
         foreach ($name in $names) { $files[$name] = [IO.File]::ReadAllBytes((Join-Path $Path $name)) }
     } else {
         $zip = [IO.Compression.ZipFile]::OpenRead($Path)
-        try {
-            foreach ($name in $names) {
-                $entries = @($zip.Entries | Where-Object { $_.FullName.Replace('\','/') -ceq $name })
-                if ($entries.Count -ne 1 -or $entries[0].Length -eq 0 -or $entries[0].Length -gt 4194304) { throw "Invalid ZIP entry: $name" }
-                $stream = $entries[0].Open()
-                $memory = New-Object IO.MemoryStream
-                try { $stream.CopyTo($memory); $files[$name] = $memory.ToArray() } finally { $stream.Dispose(); $memory.Dispose() }
-            }
-        } finally { $zip.Dispose() }
+        try { $files = Read-ZipPackage $zip $names } finally { $zip.Dispose() }
     }
     $meta = [Text.Encoding]::UTF8.GetString($files['mod.json']) | ConvertFrom-Json
     if ($meta.id -ne 'wildlife.companion' -or $meta.version -notmatch '^\d+\.\d+\.\d+$' -or $meta.entry -ne ($app + 'app.json')) { throw 'Not a supported Wildlife Companion phone package.' }
     [pscustomobject]@{ Files=$files; Version=[version]$meta.version; Path=$Path }
+}
+
+function Find-UpdatePackage([string]$SourceDir, [version]$Installed) {
+    if (Test-Path -LiteralPath (Join-Path $SourceDir 'mod.json') -PathType Leaf) {
+        $local = Read-Package $SourceDir
+        if ($local.Version -gt $Installed) { return $local }
+    }
+    $selected = $null
+    $downloads = Join-Path $HOME 'Downloads'
+    foreach ($folder in @($SourceDir, (Split-Path $SourceDir -Parent), $downloads) | Select-Object -Unique) {
+        foreach ($zip in Get-ChildItem -LiteralPath $folder -File -Filter 'wildlife-companion-*.zip' -ErrorAction SilentlyContinue) {
+            try { $candidate = Read-Package $zip.FullName } catch { continue }
+            if ($candidate.Version -gt $Installed -and (!$selected -or $candidate.Version -gt $selected.Version)) { $selected = $candidate }
+        }
+    }
+    return $selected
 }
 
 function Has-Kit([string]$Base) {
@@ -121,15 +149,11 @@ try {
         if ($Package) {
             $selected = Read-Package (Resolve-Path -LiteralPath $Package).ProviderPath
         } elseif ($Action -eq 'Update') {
-            $downloads = Join-Path $HOME 'Downloads'
-            $selected = $null
-            foreach ($folder in @($PSScriptRoot, (Split-Path $PSScriptRoot -Parent), $downloads) | Select-Object -Unique) {
-                foreach ($zip in Get-ChildItem -LiteralPath $folder -File -Filter 'wildlife-companion-phone-*.zip' -ErrorAction SilentlyContinue) {
-                    try { $candidate = Read-Package $zip.FullName } catch { continue }
-                    if ($candidate.Version -gt $installed -and (!$selected -or $candidate.Version -gt $selected.Version)) { $selected = $candidate }
-                }
+            $selected = Find-UpdatePackage $PSScriptRoot $installed
+            if (-not $selected) {
+                Write-Host "Wildlife $installed is installed. Extract a newer Wildlife ZIP and run UPDATE.bat from that folder."
+                exit 0
             }
-            if (-not $selected) { Write-Host "No local ZIP newer than $installed found."; exit 0 }
         } else { $selected = Read-Package $PSScriptRoot }
         if ($installed -and ($selected.Version -lt $installed -or ($Action -eq 'Update' -and $selected.Version -eq $installed))) { throw 'The selected package is not newer than the installed version.' }
         foreach ($name in $payload) {
