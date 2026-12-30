@@ -1,4 +1,4 @@
--- Wildlife Companion 0.8.36 | original game logic; phone-kit dependency
+-- Wildlife Companion 0.8.37 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -325,7 +325,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 0.8.36 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 0.8.37 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -1520,6 +1520,7 @@ return function(C,M,V)
   A.status[id]="active";A.recallNote="called";lifecycle(id,a,"confirmed",me)
  end
  function A.summon(p)
+  if A.storyBusy then return false,"story_busy" end
 
   if A.blocked(p.species) then return false,"predator_locked" end
   if A.pending[p.id] or A.active[p.id] or cargo[p.id] then return false,"already_active" end
@@ -2237,6 +2238,46 @@ return function(C,M,V)
   end
   return startHidden(a,p,car)
  end
+ function A.checkStory()
+  if not N.available() then return end
+  local mission=optional(V.story and V.story.is_mission_active)
+  if type(mission)~="boolean" and has("VISE::_IS_MISSION_ACTIVE") then mission=get("VISE::_IS_MISSION_ACTIVE","->b") end
+  local scene=get("ANIMSCENE::_IS_CUTSCENE_PLAYING","->b")
+  if type(mission)=="boolean" then A.inMission=mission end
+  if type(scene)=="boolean" then A.inScene=scene end
+  local busy=A.inMission==true or A.inScene==true
+  if busy then A.storyUntil=A.elapsed+.5 end
+  busy=busy or A.elapsed<(A.storyUntil or 0)
+  if busy==(A.storyBusy==true) then return end
+  A.storyBusy=busy
+  trace("story","paused="..tostring(busy).." mission="..tostring(mission).." scene="..tostring(scene))
+  if not busy then return end
+  wheel.open=false;wheel.choice=0;wheel.target=nil
+  fetch=nil;A.candidate=nil;A.recallNote=nil
+  for id,r in pairs(A.pending) do r.cancel=true;A.status[id]="returning" end
+  for id,a in pairs(A.active) do a.storyReturn=true;A.status[id]="returning";clearMark(id) end
+  A.hideInteraction()
+  if A.calming then A.cancelCalming() end
+ end
+ local function storyReturn(id,a,p)
+  clearMark(id)
+  if cargo[id] and not drop(id) then return end
+  if exists(a.h)==false or knownDifferent(a.h,a.model) then
+   A.active[id]=nil;A.status[id]="home";return
+  end
+  if not same(a.h,a.model) then return end
+  if a.ride then
+   if a.ride.method=="attach" or a.ride.method=="hidden" then
+    if not A.releaseAttachedRide(a,true) then return end
+   else
+    -- Clear passenger bookkeeping only. Never remove the car.
+    a.ride=nil
+   end
+  end
+  if a.cleanup or not p or not a.ambient then A.undoAdopt(id);return end
+  if not player() then return end
+  A.dismiss(p)
+ end
  function A.tick(dt,findPet)
   A.elapsed=A.elapsed+math.max(0,math.min(1,dt or 0))
   if not N.available() then
@@ -2276,6 +2317,13 @@ return function(C,M,V)
     else A.status[id]="failed" end
    end
   end
+  if A.storyBusy then
+   for id,a in pairs(A.active) do
+    a.storyReturn=true
+    if A.elapsed>=(a.storyRetry or 0) then a.storyRetry=A.elapsed+.25;storyReturn(id,a,findPet(id)) end
+   end
+   return
+  end
   if A.elapsed-(A.lastSweep or -10)<.25 then return end; A.lastSweep=A.elapsed
   local me=player()
   for id,h in pairs(A.home) do
@@ -2296,6 +2344,7 @@ return function(C,M,V)
   for id,a in pairs(A.active) do
    local p=findPet(id)
    local present=exists(a.h)
+   if a.storyReturn then storyReturn(id,a,p);continue end
    if a.firstAI then
     lifecycle(id,a,a.followAt and "after_follow" or "first_ai",me);a.firstAI=nil
    end
@@ -2660,6 +2709,7 @@ return function(C,M,A,V)
   end
   local function action(op,a)
    if op=="state" then return true,"ready" end
+   if A.storyBusy and (op=="summon" or op=="dismiss" or op=="follow" or op=="stay" or op=="walk" or op=="attention" or op=="handover_probe") then return false,"story_busy" end
    if op=="tame" then return false,"invalid" end
    if op=="debug_roll" and type(a.enabled)=="boolean" then
     debugRoll=a.enabled;A.trace("debug","DEBUG 100% enabled="..tostring(debugRoll));return true,"done"
@@ -2750,7 +2800,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.36: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.37: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -2758,7 +2808,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="0.8.36"
+  v.backend="0.8.37"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -2798,7 +2848,8 @@ return function(C,M,A,V)
   local retryMap,retryDraw=0,0
   local function profileFor(id) return M.pet(s,id) end
   V.on_tick(function(dt)
-   if A.elapsed>=healthAt and V.native.available() then
+   A.checkStory()
+   if not A.storyBusy and A.elapsed>=healthAt and V.native.available() then
     healthAt=A.elapsed+.5
     local stats=M.progress(s,A.heroKey())
     A.limit=stats.limit
@@ -2806,6 +2857,7 @@ return function(C,M,A,V)
     syncHealth()
    end
    A.tick(dt,function(id) return M.pet(s,id) end)
+   if A.storyBusy then walk=nil;return end
    if A.lootNote then note=A.lootNote;A.lootNote=nil end
    updateWalk()
    if A.recallNote then
@@ -2920,6 +2972,7 @@ return function(C,M,A,V)
  -- Radar and world labels have independent recovery paths.
  V.on_tick(function(dt)
   if not V.native.available() then return end
+  if A.storyBusy then return end
   if A.elapsed>=retryMap then
    local ok,err=pcall(A.updateMap,profileFor)
    if not ok then retryMap=A.elapsed+2;A.trace("map","retry "..tostring(err)) end
@@ -2957,11 +3010,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 0.8.36: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 0.8.37: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 0.8.36 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 0.8.37 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
