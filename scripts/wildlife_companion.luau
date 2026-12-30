@@ -1,4 +1,4 @@
--- Wildlife Companion 0.8.26 | original game logic; phone-kit dependency
+-- Wildlife Companion 0.8.27 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -95,7 +95,7 @@ return function(C,modelHash)
  end
  local function integer(x,min,max) return type(x)=="number" and x==math.floor(x) and x>=min and x<=max end
  function M.copy(t) if type(t)~="table" then return t end; local n={}; for k,v in pairs(t) do n[k]=M.copy(v) end; return n end
- function M.new() return {version=2,nextId=1,pets={},supplies={},spent=0,lang="ru",revision=0,predatorTest=true} end
+ function M.new() return {version=2,nextId=1,pets={},supplies={},spent=0,lang="en",revision=0,predatorTest=true} end
  function M.item(k)
   if C.treats[k] then return C.treats[k].price end
   if k=="care" then return C.carePrice end
@@ -320,7 +320,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 0.8.26 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 0.8.27 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -825,6 +825,26 @@ return function(C,M,V)
    and same(a.h,p.model) and dist(me,a.h)<=25 and get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==false
    and get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)==false
  end
+ local function approachBag(a,b)
+  local x,y,z=coords(b.h)
+  if not x then return false end
+  -- VISE 1.2.1 passes GO_STRAIGHT_TO_COORD's 80-byte parameters by value in ten cells.
+  local args=buffer.create(80)
+  buffer.writef32(args,0,x)
+  buffer.writef32(args,4,y)
+  buffer.writef32(args,8,z)
+  buffer.writef32(args,16,2)
+  buffer.writei32(args,20,9000)
+  buffer.writeu8(args,24,1)
+  buffer.writef32(args,32,40000)
+  local cells={}
+  for offset=0,72,8 do
+   cells[#cells+1]=string.format("0x%08X%08X",buffer.readu32(args,offset+4),buffer.readu32(args,offset))
+  end
+  if not call("0xB0E190742894A84B","h,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64->",a.h,table.unpack(cells)) then return false end
+  b.approach={x=x,y=y,z=z,distance=dist(a.h,b.h),checkAt=A.elapsed+2.5}
+  return true
+ end
  function A.fetchBag(p)
   local me=player()
   local a,b=A.active[p.id],recent
@@ -832,8 +852,8 @@ return function(C,M,V)
   if not A.canCarry(p) or not fit(p,a,me) then return false,"no_carrier" end
   if not b or b.expires<A.elapsed or not groundBag(b,me) then return false,"no_ground" end
   if not all({"ENTITY::ATTACH_ENTITY_TO_ENTITY","ENTITY::DETACH_ENTITY","ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY","ENTITY::SET_ENTITY_VISIBLE","ENTITY::IS_ENTITY_VISIBLE"}) then return false,"bag_error" end
-  if not call("TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY","h,h,v3,f32,i32,f32,b,b,b,b,b->",a.h,b.h,0,0,0,2.5,12000,.65,true,false,false,false,false) then return false,"bag_error" end
-  b.id=p.id;b.pet=a.h;b.petModel=p.model;b.deadline=A.elapsed+12;b.previous=a.mode
+  if dist(a.h,b.h)>1.6 and not approachBag(a,b) then return false,"bag_error" end
+  b.id=p.id;b.pet=a.h;b.petModel=p.model;b.deadline=A.elapsed+18;b.previous=a.mode
   fetch=b;recent=nil
   trace("bag","fetch id="..p.id.." inventory="..tostring(b.inv))
   bagNotice("Питомец идёт за сумкой.","Fetching bag.")
@@ -877,7 +897,23 @@ return function(C,M,V)
    else bagNotice("Не удалось взять сумку. Проверь её на земле.","Fetch stopped. Check the bag on the ground.") end
   end
   if not p or not A.hasBagSpace(p) or not fit(p,a,me) or a.h~=b.pet or a.mode~=b.previous or A.elapsed>b.deadline or not groundBag(b,me) then return finish(false) end
-  if not withinReach(p,a,b) then return end
+  if not withinReach(p,a,b) then
+   local last=b.approach
+   local x,y,z=coords(b.h)
+   if not x then return finish(false) end
+   if not last then
+    if not approachBag(a,b) then return finish(false) end
+   elseif A.elapsed>=last.checkAt then
+    local moved=(x-last.x)^2+(y-last.y)^2+(z-last.z)^2>.25
+    local distance=dist(a.h,b.h)
+    if moved or last.distance-distance<.35 then
+     if not approachBag(a,b) then return finish(false) end
+    else
+     last.distance=distance;last.checkAt=A.elapsed+2.5
+    end
+   end
+   return
+  end
   if attached(b)~=false then return finish(false) end
   b.snapshot=b.inv and contents(b.inv) or nil
   if not b.snapshot then b.snapshot={physical=true,rows={}};b.confirmed=true end
@@ -1869,7 +1905,7 @@ return function(C,M,V)
   local car=get("PED::GET_VEHICLE_PED_IS_IN","h,b->h",me,false)
   if not exists(car) or not stopped(car) or dist(a.h,car)>8 then return false end
   local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",car)
-  if not model or get("0x6241EB3F464A92E9","u64->b",model)~=true then return false end
+  if not model or get("0x53852E42645E00E9","u64->b",model)~=true then return false end
   local current=get("PED::GET_VEHICLE_PED_IS_IN","h,b->h",a.h,false)
   if current==nil or N.handle_valid(current) or get("ENTITY::GET_IS_ANIMAL","h->b",a.h)~=true
     or get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)~=false then return false end
@@ -2071,7 +2107,7 @@ return function(C,M,A,V)
   V.log("Wildlife save LOCKED: invalid or unreadable wildlife_phone_v2; zero writes. Restore scripts/.data/wildlife_companion.json")
   V.events.on("phone_kit.call",function(c)
    if type(c)=="table" and c.app=="wildlife" and c.fn=="wildlife.action" and type(c.id)=="number" then
-    V.events.emit("phone_kit.reply",{id=c.id,ok=false,v="Wildlife: сохранение недоступно. Запись отключена. См. README-RU."})
+    V.events.emit("phone_kit.reply",{id=c.id,ok=false,v=type(s)=="table" and s.lang=="ru" and "Wildlife: сохранение недоступно. Запись отключена. См. README-RU." or "Wildlife: save unavailable. Writes are disabled. See README.md."})
    end
   end)
   return
@@ -2080,6 +2116,7 @@ return function(C,M,A,V)
  for _,p in ipairs(s.pets) do p.modelHash=p.modelHash or V.mm3_64(p.model) end
  A.trace("save","v2 profiles="..#s.pets.." revision="..s.revision.." journal="..tostring(s.journal~=nil))
  A.predatorTest=s.predatorTest
+ A.lang=s.lang
  local note="ready"
  local queue={}
  local seen={}
@@ -2092,7 +2129,7 @@ return function(C,M,A,V)
    A.trace("save","unconfirmed revision="..nextState.revision)
    return false
   end
-  s=nextState; A.predatorTest=s.predatorTest; return true
+  s=nextState; A.predatorTest=s.predatorTest; A.lang=s.lang; return true
  end
  local function commit(nextState)
   nextState.revision=s.revision+1
@@ -2380,7 +2417,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.26: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.27: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -2388,7 +2425,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="0.8.26"
+  v.backend="0.8.27"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -2471,7 +2508,6 @@ return function(C,M,A,V)
      tameNotice(note)
     end
    end
-   A.lang=s.lang
    local wheelOK,op,pet,enemy=pcall(A.wheelTick,s.pets,s.lang,A.calming~=nil or #queue>0)
    if not wheelOK then
     A.wheel.open=false
@@ -2588,11 +2624,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 0.8.26: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 0.8.27: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 0.8.26 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 0.8.27 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()

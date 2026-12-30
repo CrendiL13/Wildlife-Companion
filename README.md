@@ -1,0 +1,21 @@
+# Wildlife Companion 0.8.27
+
+Test build for single-player GTA VI 1.0.2.1 with VODKA/VISE 1.2.1 and Phone-kit 0.3.0.
+
+## Install or update
+
+1. Close GTA, the Runner, and WATCH-UPDATES. Back up the installed version and `scripts/.data/wildlife_companion.json`.
+2. Extract the ZIP outside the Runner. Run `INSTALL.bat -CheckOnly` to validate the package, then run `INSTALL.bat`. Select the Runner folder that contains `vise.ini` and `vise_core.dll`.
+3. Start GTA, wait for the world to load, and open iFruit → Wildlife. New profiles start in English. Use **Settings → Language** to choose English or Russian. Existing profiles keep their saved language.
+
+For a rollback, close the Runner, run `UNINSTALL.bat`, and install the earlier ZIP. The uninstaller leaves your Wildlife data in place. Restore a backup only if you intend to revert subsequent progress.
+
+## In-game controls
+
+- **Tame:** Buy treats in Wildlife → Shop and set the preferred treat in **Choose treat**. Approach a supported animal within 3 m and press **Ctrl+T**. The attempt consumes one compatible treat from Wildlife's supplies.
+- **Companion wheel:** Hold **G**, select a companion with **Page Up / Page Down**, press **1–8**, and release **G**. The wheel labels show the commands.
+- **Fetch a duffle:** Buy the companion's bag carrying upgrade, wear an empty in-game duffle for at least one second, and drop it in the game's normal way. Stay within 12 m of the bag. Select a nearby companion, use **G + 7**, then release **G**. Use **G + 8** to return the bag. Test with an empty bag before trying valuables.
+- **Car rides:** With a supported small companion following you, enter a stopped car with a free passenger seat. Stop before exiting so the companion can get out.
+- **Character skills:** Level-ups cost 100, 150, 200, and 250 XP. Existing levels and relative progress carry forward.
+
+If the bag command fails, keep the bag visible on the ground and send the relevant `bag` lines from `vise.log` with the pet model and the distance to the bag.
