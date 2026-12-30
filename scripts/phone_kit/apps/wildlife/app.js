@@ -250,7 +250,15 @@ function transfer(p){
 }
 function care(p){return heading(t("Здоровье и уход","Health & care"),p.name)+meter(t("Здоровье, %","Health, %"),p.condition,100)+'<p>'+t("Каждые 25 баллов привязанности дают +1% здоровья за 3 минуты вне боя.","Every 25 bond points restore 1% health per 3 minutes out of combat.")+'</p>'+button(t("Набор ухода","Care kit"),()=>act("care",{id:p.id}),{icon:"+",right:"×"+counts("care"),disabled:!counts("care")||p.condition===100&&p.bond===100})+button(t("Приём ветеринара","Vet visit"),()=>act("vet",{id:p.id}),{icon:"+",right:money(p.vetCost),disabled:p.condition===100||data.cash==null||data.cash<p.vetCost||data.journal})+status()}
 function rename(p){return heading(t("Новое имя","New name"))+'<input id="petname" class="field" maxlength="24" value="'+esc(p.name)+'" aria-label="'+t("Имя","Name")+'">'+button(t("Сохранить","Save"),()=>act("rename",{id:p.id,name:document.querySelector("#petname").value.trim()}),{cls:"primary",right:"✓"})+status()}
-function settings(){return heading(t("Настройки","Settings"))+'<input id="testcode" class="field" autocomplete="off" maxlength="8" placeholder="'+t("Код","Code")+'">'+button(t("Язык","Language"),()=>push("language"),{icon:"◎",right:lang==="ru"?"Русский":"English"})+button(t("Имена над питомцами","Pet name tags"),()=>act("names_toggle",{enabled:data.showNames===false}),{right:data.showNames===false?t("Выкл.","Off"):t("Вкл.","On"),sub:t("Метки на карте остаются видны","Map markers stay visible")})+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 0.8.38 • Прототип. Видимость и AI требуют проверки в игре.","Version 0.8.38 • Prototype. Visibility and AI need in-game verification.")+'</p>'+status()}
+const colors={blue:["Голубой","Light blue","#5cbeff"],red:["Красный","Red","#ff5353"],yellow:["Жёлтый","Yellow","#ffdc41"],white:["Белый","White","#ffffff"],purple:["Фиолетовый","Purple","#bb7eff"]};
+const colorTitle=field=>field==="nameColor"?t("Цвет имён","Name color"):t("Цвет кружков","Marker color");
+const colorName=k=>t(...colors[k||"blue"]);
+function colorPicker(){
+ const field=current().id;
+ return heading(colorTitle(field),field==="dotColor"?t("Над питомцем и на карте","Above pets and on the map"):"")+
+ Object.keys(colors).map(k=>button(colorName(k),()=>act("pet_color",{field,color:k}),{icon:"●",right:(data[field]||"blue")===k?"✓":"",cls:"row tint-"+k})).join("")+status();
+}
+function settings(){return heading(t("Настройки","Settings"))+button(t("Язык","Language"),()=>push("language"),{icon:"◎",right:lang==="ru"?"Русский":"English"})+button(t("Имена над питомцами","Pet name tags"),()=>act("names_toggle",{enabled:data.showNames===false}),{right:data.showNames===false?t("Выкл.","Off"):t("Вкл.","On"),sub:t("Метки на карте остаются видны","Map markers stay visible")})+["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 0.8.39 • Прототип. Видимость и AI требуют проверки в игре.","Version 0.8.39 • Prototype. Visibility and AI need in-game verification.")+'</p>'+status()+'<input id="testcode" class="field" autocomplete="off" maxlength="8" placeholder="'+t("Код","Code")+'">'}
 function language(){
  return heading(t("Язык","Language"))+
  button("English",()=>act("language",{lang:"en"}),{right:lang==="en"?"✓":"",disabled:lang==="en"})+
@@ -277,17 +285,35 @@ function syncChildren(parent,source){
  }
  while(parent.childNodes.length>source.childNodes.length)parent.lastChild.remove();
 }
+function revealSetting(el){
+ if(!["settings","colorPicker"].includes(current().page)||!el||!root.contains(el))return;
+ const view=root.getBoundingClientRect(),box=el.getBoundingClientRect();
+ if(box.bottom>view.bottom-10)root.scrollTop+=box.bottom-view.bottom+10;
+ else if(box.top<view.top+10)root.scrollTop+=box.top-view.top-10;
+ if(el===root.lastElementChild)root.scrollTop=root.scrollHeight;
+}
+window.phone?.on?.("focus",revealSetting);
+root.addEventListener("focusin",e=>revealSetting(e.target));
+root.addEventListener("keydown",e=>{
+ if(!["settings","colorPicker"].includes(current().page)||!["ArrowDown","ArrowUp"].includes(e.key)||e.target.dataset.pkEditing==="1")return;
+ e.preventDefault();
+ const items=[...root.querySelectorAll("button:not(:disabled),input")];
+ const next=items[items.indexOf(e.target)+(e.key==="ArrowDown"?1:-1)];
+ if(next)next.focus({preventScroll:true});
+ revealSetting(next||e.target);
+});
 function render(focus=false){
  let markup;
  actions.length=0;
  if(!data){markup=heading("Wildlife Companion",busy?t("Связь с модом…","Connecting…"):t("Нет связи с модом","Backend unavailable"))+status()+button(t("Повторить","Retry"),()=>act("state"),{icon:"↻",disabled:busy});}
- else{lang=data.lang||lang; const page=current().page,p=getPet();const pages={home,heroSkills,catalog,pets,pet:()=>pet(p),treatChoice,shop,supplies,training:()=>p?training(p):pets(),equipment:()=>p?equipment(p):pets(),transfer:()=>p?transfer(p):pets(),care:()=>p?care(p):pets(),rename:()=>p?rename(p):pets(),settings,language,predators};
+ else{lang=data.lang||lang; const page=current().page,p=getPet();const pages={home,heroSkills,catalog,pets,pet:()=>pet(p),treatChoice,shop,supplies,training:()=>p?training(p):pets(),equipment:()=>p?equipment(p):pets(),transfer:()=>p?transfer(p):pets(),care:()=>p?care(p):pets(),rename:()=>p?rename(p):pets(),settings,colorPicker,language,predators};
  markup=(page==="home"?"":button(t("Назад","Back"),back,{cls:"back",right:""}))+ (pages[page]||home)();
  }
  const badge=document.querySelector(".brand small");
  if(badge)badge.textContent=data?.debugRoll?"DEBUG 100%":"COMPANION";
  if(!focus&&markup===lastMarkup)return;
  lastMarkup=markup;
+ root.dataset.page=current().page;
  const scrollTop=root.scrollTop;
  if(focus){
   root.innerHTML=markup;
@@ -325,7 +351,7 @@ async function act(op,args={}){
   data=res; lang=res.lang==="ru"?"ru":"en";
  }catch(e){
   err=String(e?.message||e);
-  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 0.8.38 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 0.8.38 timed out. Check vise.log and scripts/wildlife_companion.luau.");
+  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 0.8.39 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 0.8.39 timed out. Check vise.log and scripts/wildlife_companion.luau.");
  }
  finally{busy=false;document.querySelector("#live").textContent="●";render(initial)}
 }

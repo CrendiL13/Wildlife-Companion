@@ -1,4 +1,4 @@
--- Wildlife Companion 0.8.38 | original game logic; phone-kit dependency
+-- Wildlife Companion 0.8.39 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -66,7 +66,7 @@ return {
 end)()
 local makeCore = (function()
 return function(C,modelHash)
- local M={carrierPrices={400,1200}}
+ local M={colors={blue={92,190,255,1},red={255,83,83,1},yellow={255,220,65,1},white={255,255,255,1},purple={187,126,255,1}},carrierPrices={400,1200}}
  -- Stable eligibility even when the pet is home and its model is unloaded.
  local carriers={
   bear=true,bobcat=true,cattle=true,chimpanzee=true,goat=true,horse=true,
@@ -142,6 +142,7 @@ return function(C,modelHash)
  function M.valid(s)
   if type(s)~="table" or s.version~=2 or not integer(s.nextId,1,1000000000) or not integer(s.revision,0,1000000000) or not integer(s.spent,0,1000000000000) or (s.lang~="ru" and s.lang~="en") or not validItems(s.supplies) or type(s.pets)~="table" or #s.pets>C.maxPets then return false end
   if s.preferredTreat~=nil and s.preferredTreat~="ordinary" and s.preferredTreat~="premium" and s.preferredTreat~="elite" then return false end
+  if (s.nameColor~=nil and not M.colors[s.nameColor]) or (s.dotColor~=nil and not M.colors[s.dotColor]) then return false end
   if s.showNames~=nil and type(s.showNames)~="boolean" then return false end
   if s.socialEnabled~=nil and type(s.socialEnabled)~="boolean" then return false end
   if (s.predatorChoice~=nil and type(s.predatorChoice)~="boolean") or type(s.predatorTest)~="boolean" then return false end
@@ -262,6 +263,11 @@ return function(C,modelHash)
   return math.max(.45,(1+.10*(p.levels.speed or p.levels.stamina))*(1-.32*load)*(0.65+.35*p.condition/100))
  end
  function M.apply(s,op,a,key)
+  if op=="pet_color" then
+   if (a.field~="nameColor" and a.field~="dotColor") or not M.colors[a.color] then return nil,"invalid" end
+   s[a.field]=a.color
+   return 0
+  end
   if op=="names_toggle" then
    if type(a.enabled)~="boolean" then return nil,"invalid" end
    s.showNames=a.enabled;return 0
@@ -325,7 +331,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 0.8.38 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 0.8.39 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -436,6 +442,7 @@ return function(C,M,V)
    return result
   end
   local marks, sprite, style = {}, nil, nil
+  local mapColor="blue"
   local nextMap = 0
   local ui = V.gameui
   local map = ui and ui.map
@@ -464,12 +471,13 @@ return function(C,M,V)
    if (A.mapRetry or 0)>A.elapsed then return false end
    if not map or not map.style_add or not map.sprite_add or not map.style_remove or not map.sprite_remove or not all({"MAP::BLIP_ADD_FOR_COORDS","MAP::SET_BLIP_COORDS","MAP::DOES_BLIP_EXIST","MAP::REMOVE_BLIP"}) then return mapWait("api") end
    if not sprite then
-    local hash=optional(map.sprite_add,"wildlife_pet_dot",{rgba=string.char(66,153,255,255),width=1,height=1,shape="circle",rim=0,fit="cover"})
+    local rgb=M.colors[mapColor]
+    local hash=optional(map.sprite_add,"wildlife_pet_dot_"..mapColor,{rgba=string.char(rgb[1],rgb[2],rgb[3],255),width=1,height=1,shape="circle",rim=0,fit="cover"})
     if type(hash)~="number" or hash==0 then return mapWait("sprite") end
     sprite=hash
    end
    -- VISE documents safehouse-derived styles for the radar and pause map.
-   local hash=optional(map.style_add,"wildlife_pet_map_marker",{parent=0xFA79D23F,sprite=sprite,size=.5})
+   local hash=optional(map.style_add,"wildlife_pet_map_marker_"..mapColor,{parent=0xFA79D23F,sprite=sprite,size=.5})
    if type(hash)~="number" or hash==0 then return mapWait("style") end
    A.mapRetry=nil;style=hash;return true
   end
@@ -669,10 +677,18 @@ return function(C,M,V)
   if key.is_down(0x1B) or (pad and optional(key.pad_is_down,"B")) then wheel.choice=6 end
  end
 
-  function A.updateMap(getPet)
+  function A.updateMap(getPet,dotColor)
    local mapTick=A.elapsed>=nextMap
    if mapTick then
     nextMap=A.elapsed+.25
+    local wanted=dotColor or "blue"
+    if wanted~=mapColor then
+     for id in pairs(marks) do clearMark(id) end
+     if next(marks) then return end
+     if style then optional(map.style_remove,style);style=nil end
+     if sprite then optional(map.sprite_remove,sprite);sprite=nil end
+     mapColor=wanted;A.mapRetry=nil
+    end
     for id,mark in pairs(marks) do
      local a=A.active[id]
      if not a or a.h~=mark.entity or a.cleanup or (a.pauseAt and A.elapsed-a.pauseAt>=2) or not getPet(id) then
@@ -716,7 +732,7 @@ return function(C,M,V)
     end
    end
   end
-  function A.presentation(dt,getPet,showNames)
+  function A.presentation(dt,getPet,showNames,nameColor,dotColor)
    if not drawNames or (not wheel.open and (nameDistance==0 or not next(A.active))) then return end
    if ui and ui.phone and optional(ui.phone.is_open)==true then return end
    local me=player(); if not me then return end
@@ -735,11 +751,11 @@ return function(C,M,V)
         -- Draw.text uses the UI Kit canvas, not physical display pixels.
         local px,py=sx*Draw.width(),sy*Draw.height()-20
         if distance<=C.worldDotDistance and Draw.round_rect then
-         Draw.round_rect(px-4,py-11,8,8,4,{66,153,255,1})
+         Draw.round_rect(px-4,py-11,8,8,4,M.colors[dotColor or "blue"])
         end
         if showNames~=false and distance<=nameDistance and Draw.need_text(p.name) then
          Draw.text(p.name,px+1,py+1,{size=20,align="center",color={0,0,0,.9}})
-         Draw.text(p.name,px,py,{size=20,align="center",color={120,204,255,1}})
+         Draw.text(p.name,px,py,{size=20,align="center",color=M.colors[nameColor or "blue"]})
         end
        end
       end
@@ -2795,7 +2811,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.38: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.39: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -2803,7 +2819,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="0.8.38"
+  v.backend="0.8.39"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -2969,11 +2985,11 @@ return function(C,M,A,V)
   if not V.native.available() then return end
   if A.storyBusy then return end
   if A.elapsed>=retryMap then
-   local ok,err=pcall(A.updateMap,profileFor)
+   local ok,err=pcall(A.updateMap,profileFor,s.dotColor)
    if not ok then retryMap=A.elapsed+2;A.trace("map","retry "..tostring(err)) end
   end
   if A.elapsed>=retryDraw then
-   local ok,err=pcall(A.presentation,dt,profileFor,s.showNames)
+   local ok,err=pcall(A.presentation,dt,profileFor,s.showNames,s.nameColor,s.dotColor)
    if not ok then retryDraw=A.elapsed+2;A.trace("labels","retry "..tostring(err)) end
   end
  end)
@@ -3005,11 +3021,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 0.8.38: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 0.8.39: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 0.8.38 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 0.8.39 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
