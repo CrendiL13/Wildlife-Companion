@@ -1,4 +1,4 @@
-# Wildlife Companion 1.0.0
+# Wildlife Companion 1.0.1
 
 Release for single-player GTA VI 1.0.2.1 with VODKA/VISE 1.2.1 and Phone-kit 0.3.0.
 
@@ -34,3 +34,5 @@ Settings → Pet name tags hides or shows names above pets. Map markers and the 
 Story missions and cutscenes send companions home. Carried bags are dropped nearby. Recall manually with G + 1 afterwards.
 
 Nearby land pets in Follow mode respond to health loss attributed to a shooting or melee NPC. Stay disables automatic defense.
+
+An accepted companion command plays a short whistle at the player’s location.

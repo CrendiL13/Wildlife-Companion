@@ -1,4 +1,4 @@
--- Wildlife Companion 1.0.0 | original game logic; phone-kit dependency
+-- Wildlife Companion 1.0.1 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -331,7 +331,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 1.0.0 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 1.0.1 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -618,6 +618,20 @@ return function(C,M,V)
   Draw.round_rect(cx-r,cy+r*1.083,2*r,r*.182,r*.091,{9,21,31,.94})
   fit(hint,cx,cy+r*1.174,r*.087,r*1.84,white)
   wheel.drawn=true
+ end
+ function A.whistle()
+  local path="wildlife_whistle.wav"
+  local me=player()
+  if not me or A.storyBusy then return end
+  if V.audio and V.audio.play_at then
+   local x,y,z=coords(me)
+   if x then
+    local id=optional(V.audio.play_at,path,x,y,z+1.55,{volume=.75,near=5,far=32})
+    if id then return end
+   end
+  end
+  if V.audio and V.audio.play then optional(V.audio.play,path)
+  elseif V.gameui then optional(V.gameui.sound,path) end
  end
  function A.wheelTick(pets,lang,blocked)
   local key=V.input
@@ -2846,7 +2860,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.0: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.1: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -2854,7 +2868,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="1.0.0"
+  v.backend="1.0.1"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -2954,6 +2968,7 @@ return function(C,M,A,V)
     elseif op=="attack" then ran,done,msg=pcall(A.attack,pet,enemy)
     else ran,done,msg=pcall(action,op,{id=pet.id}) end
     note=ran and (msg or (done and "done" or "unavailable")) or "error"
+    if ran and done then pcall(A.whistle) end
     A.trace("wheel","op="..op.." id="..pet.id.." result="..note)
     local messages={no_ground={"Надень сумку и сбрось рядом. Нужна свободная сумка.","Wear and drop a free bag nearby."},busy_fetch={"Передача уже идёт.","Transfer busy."},no_carrier={"Нужен спокойный питомец рядом.","Bring your pet closer, out of combat."},bag_error={"Проверь сумку рядом с питомцем.","Check the bag by your pet."},water_only={"Нужен исходный водный питомец рядом.","Original aquatic pet required."},recall_retry={"Проверяем питомца. Повтори через 2 с.","Checking pet. Retry in 2 s."}}
     messages.pet_in_car={"Останови машину и выйди вместе с питомцем.","Stop the car and exit together."}
@@ -3045,6 +3060,9 @@ return function(C,M,A,V)
    if c.args.revision~=s.revision and c.op~="dismiss" and c.op~="scan" then note="refresh"; sendState(c.id); return end
   end
   local ok,done,msg=pcall(action,c.op,c.args)
+  if ok and done and (c.op=="summon" or c.op=="dismiss" or c.op=="follow" or c.op=="stay") then
+   pcall(A.whistle)
+  end
   if not ok then V.log("Wildlife action failed: "..tostring(done)); note="error"
   elseif c.op~="state" then note=msg or (done and "done" or "unavailable") end
   if c.op~="state" then
@@ -3058,11 +3076,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 1.0.0: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 1.0.1: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 1.0.0 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 1.0.1 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
