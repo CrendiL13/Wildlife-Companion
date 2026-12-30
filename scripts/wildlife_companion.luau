@@ -782,6 +782,13 @@ return function(C,M,V)
     expires=A.elapsed+3
    }
   end
+  function A.showFailedChance(chance)
+   if not treatNotice then return end
+   local percent=string.format("%.2f",chance*100):gsub("0+$",""):gsub("%.$","")
+   if A.lang=="ru" then percent=percent:gsub("%.",",") end
+   treatNotice.text=treatNotice.text..(A.lang=="ru" and " · Шанс: " or " · Chance: ")..percent.."%"
+   treatNotice.expires=A.elapsed+5
+  end
   local function drawTreatCount()
    if not Draw.need_text(treatNotice.text) then return end
    local x,y=Draw.width()/2,Draw.height()*.9
@@ -2669,7 +2676,22 @@ return function(C,M,A,V)
  end
  local tameNotice
  local debugRoll=false
- local function tame(c,chance,profile,key)
+ local streak
+ local function failedHint(c,key,item,chance)
+  if not streak or streak.h~=c.h or streak.model~=c.model or streak.hero~=key then
+   streak={h=c.h,model=c.model,hero=key,count=0}
+  end
+  streak.count+=1
+  if streak.count%6~=0 then return "tame_failed" end
+  local skill=M.progress(s,key)
+  if item~="elite" and chance<.95 then
+   if skill.taming<5 then return "tame_tip_both" end
+   return "tame_tip_food"
+  end
+  if skill.taming<5 and chance<.95 then return "tame_tip_skill" end
+  return "tame_tip_max"
+ end
+ local function tame(c,chance,profile,key,item)
   retryAt=A.elapsed+C.retrySeconds
   local roll=math.random()
   A.lastTarget=c.model
@@ -2679,8 +2701,10 @@ return function(C,M,A,V)
    local failed=M.copy(s)
    M.earn(failed,key,"taming",5)
    if not commit(failed) then return false,"save_failed" end
-   return false,"tame_failed"
+   A.showFailedChance(chance)
+   return false,failedHint(c,key,item,chance)
   end
+  streak=nil
   local n=M.copy(s); local p=profile and M.pet(n,profile) or M.add(n,c.species,c.model)
   if p.model~=c.model or A.active[p.id] or A.pending[p.id] or A.home[p.id] then return false,"invalid" end
   local started,reason=A.beginCalming(c,p,profile)
@@ -2837,7 +2861,7 @@ return function(C,M,A,V)
      A.showTreatCount(item,nextState.supplies[item] or 0)
      local key=A.heroKey()
      A.trace("feed","used "..item.." species="..c.species)
-     return tame(c,M.chance(c.species,item,M.progress(s,key).bonus),nil,key)
+     return tame(c,M.chance(c.species,item,M.progress(s,key).bonus),nil,key,item)
     end
    end
    local minimum=M.minimumTreat(c.species,c.model)
@@ -2907,7 +2931,11 @@ return function(C,M,A,V)
    no_supply={"Нет лакомств. Купи их в Wildlife → Магазин.","No treats available. Buy them in Wildlife → Shop."},
    need_premium={"Для этого животного нужно премиальное или VIP-лакомство из магазина Wildlife.","This animal needs a Premium or VIP treat from the Wildlife shop."},
    need_vip={"Это животное приручается только VIP-лакомством из магазина Wildlife.","This animal needs a VIP treat from the Wildlife shop."},
-   tame_failed={"Лакомство потрачено. Приручение не удалось.","Snack spent. Taming failed."},
+   tame_failed={"Приручить не удалось. Попробуйте ещё раз.","Taming failed. Try again."},
+   tame_tip_both={"Попробуйте лакомство получше или развивайте мастерство на других животных.","Try a better treat or build your taming skill with other animals."},
+   tame_tip_food={"Попробуйте лакомство более высокого класса.","Try a higher-tier treat."},
+   tame_tip_skill={"Повысьте мастерство приручения на других животных.","Build your taming skill with other animals."},
+   tame_tip_max={"Шанс уже максимальный. Попробуйте ещё раз.","Your chance is already at its maximum. Try again."},
    ambiguous={"Рядом несколько животных. Выбери одно в iFruit.","Several animals nearby. Select one in iFruit."},
    no_animal={"Подойди к животному ближе.","Move closer to an animal."},
    closer={"Подойди на 3 метра.","Move within 3 m."},
@@ -2921,7 +2949,7 @@ return function(C,M,A,V)
   local text=messages[code] or {"Приручение сейчас недоступно.","Taming is unavailable right now."}
   V.log("Wildlife taming result: "..tostring(code).." model="..tostring(A.lastTarget or "-").." revision="..s.revision)
   if code~="calming" then A.lastTarget=nil end
-  if V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",text[s.lang=="en" and 2 or 1],nil,3) end
+  if V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",text[s.lang=="en" and 2 or 1],nil,string.sub(code or "",1,9)=="tame_tip_" and 6 or 3) end
  end
  -- VISE 1.2.1: max_data_nodes=512 per event, including the phone-kit envelope.
  -- Return immutable pages from one state() call, never rerun the original action.
