@@ -1,4 +1,4 @@
--- Wildlife Companion 0.8.33 | original game logic; phone-kit dependency
+-- Wildlife Companion 0.8.34 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -172,7 +172,7 @@ return function(C,modelHash)
    entries+=1
   end
   if entries~=#s.pets then return false end
-  if s.journal~=nil and (type(s.journal)~="table" or not integer(s.journal.cost,1,999999999) or not integer(s.journal.before,0,999999999) or type(s.journal.op)~="string") then return false end
+  if s.journal~=nil and (type(s.journal)~="table" or not integer(s.journal.cost,1,999999999) or not integer(s.journal.before,0,1000000000000) or type(s.journal.op)~="string") then return false end
   return true
  end
  function M.pet(s,id) for _,p in ipairs(s.pets) do if p.id==id then return p end end end
@@ -320,7 +320,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 0.8.33 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 0.8.34 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -368,6 +368,19 @@ return function(C,M,V)
   if not N.available() or not has("VISE::_ADD_CASH") then return nil end
   local n=get("VISE::_ADD_CASH","u32,i64->i64",0x96F2DE61,delta)
   if type(n)=="number" and n>=0 then return n end
+ end
+ function A.bankDebit(amount)
+  return get("VISE::_BANK_DEBIT","i64->i64",amount)
+ end
+ function A.balance()
+  local wallet=A.money(0)
+  if wallet==nil then return nil end
+  local bank
+  if has("VISE::_GET_BANK_BALANCE") and has("VISE::_BANK_DEBIT") then
+   bank=get("VISE::_GET_BANK_BALANCE","u32->i64",0)
+   if type(bank)~="number" or bank<0 or bank%1~=0 then bank=nil end
+  end
+  return wallet+(bank or 0),wallet,bank
  end
  function A.blocked(species) return C.species[species].predator and not (C.allowPredators or A.predatorTest) end
  function A.count() local n=0; for _ in pairs(A.pending) do n=n+1 end; for _ in pairs(A.active) do n=n+1 end; return n end
@@ -2357,14 +2370,32 @@ return function(C,M,A,V)
   if s.journal then return false,"payment_locked" end
   -- Both the intent and result must fit schema bounds before invoking cash.
   if s.revision>999999998 or s.spent+cost>1000000000000 or not M.valid(nextState) then return false,"save_failed" end
-  local before=A.money(0)
+  local before,wallet,bank=A.balance()
   if before==nil then return false,"money_unavailable" end
   if before<cost then return false,"insufficient" end
   -- Save intent before spending. A crash/ambiguous native response locks further purchases rather than re-debiting.
-  local intent=M.copy(s); intent.journal={cost=cost,before=before,op=op}
+  local intent=M.copy(s); intent.journal={cost=cost,before=before,op=op,wallet=wallet,bank=bank}
   if not commit(intent) then return false,"save_failed" end
-  local after=A.money(-cost)
-  if after~=before-cost then V.log("Wildlife: debit uncertain; transaction locked"); return false,"payment_locked" end
+  local cash=math.min(cost,wallet)
+  local remainder=cost-cash
+  if cash>0 and A.money(-cash)~=wallet-cash then
+   V.log("Wildlife: wallet debit uncertain; transaction locked")
+   return false,"payment_locked"
+  end
+  if remainder>0 then
+   local taken=A.bankDebit(remainder)
+   -- Only a definitive refusal permits a refund. Never replay an ambiguous debit.
+   if taken==0 then
+    if cash>0 and A.money(cash)~=wallet then return false,"payment_locked" end
+    local cancelled=M.copy(s); cancelled.journal=nil
+    if not commit(cancelled) then return false,"payment_locked" end
+    return false,"insufficient"
+   end
+   if taken~=remainder then
+    V.log("Wildlife: BuckMe debit uncertain; transaction locked")
+    return false,"payment_locked"
+   end
+  end
   nextState.journal=nil; nextState.spent=s.spent+cost
   if not commit(nextState) then V.log("Wildlife: debit confirmed but save failed; transaction locked"); return false,"payment_locked" end
   return true
@@ -2458,7 +2489,7 @@ return function(C,M,A,V)
   result.handlers=nil
   result.skillsHero=M.progress(s,A.heroKey())
   result.walkId=walk and walk.id
-   result.cash=A.money(0); result.note=note; result.ready=A.ready>=C.minimumReady
+   result.cash,result.wallet,result.bank=A.balance(); result.note=note; result.ready=A.ready>=C.minimumReady
    result.handoverProbe=handoverProbe
   result.candidate=nil; result.scanInfo=A.scanInfo
   if A.candidate and A.elapsed<=A.candidate.untilTime then result.candidate={species=A.candidate.species,model=A.candidate.model} end
@@ -2583,7 +2614,7 @@ return function(C,M,A,V)
    local live=A.petHealth(old)
    if live~=old.condition then return false,"unavailable" end
    if edited.condition>live then
-    if cost>0 and (A.money(0) or 0)<cost then return false,"insufficient" end
+    if cost>0 and (A.balance() or 0)<cost then return false,"insufficient" end
     local actual=A.setPetHealth(old,edited.condition)
     if not actual or actual<=live then return false,"unavailable" end
     edited.condition=actual
@@ -2636,7 +2667,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.33: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.34: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -2644,7 +2675,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="0.8.33"
+  v.backend="0.8.34"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -2843,11 +2874,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 0.8.33: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 0.8.34: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 0.8.33 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 0.8.34 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
