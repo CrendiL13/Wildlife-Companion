@@ -756,8 +756,31 @@ return function(C,M,V)
     end
    end
   end
+  local treatLabels={
+   ordinary={"Обычные лакомства","Basic treats"},
+   premium={"Премиальные лакомства","Premium treats"},
+   elite={"VIP-лакомства","VIP treats"}
+  }
+  local treatNotice
+  function A.showTreatCount(item,remaining)
+   local ru=A.lang=="ru"
+   local label=treatLabels[item][ru and 1 or 2]
+   treatNotice={
+    text=label..(ru and " · Осталось: " or " · Left: ")..remaining,
+    expires=A.elapsed+3
+   }
+  end
+  local function drawTreatCount()
+   if not Draw.need_text(treatNotice.text) then return end
+   local x,y=Draw.width()/2,Draw.height()*.9
+   local size=math.min(23,Draw.width()*.88/math.max(1,Draw.measure(treatNotice.text,23))*23)
+   local width=Draw.measure(treatNotice.text,size)+40
+   Draw.round_rect(x-width/2,y-23,width,46,16,{9,21,31,.92})
+   Draw.text(treatNotice.text,x,y-size*.55,{size=size,align="center",color={235,252,248,1}})
+  end
   function A.presentation(dt,getPet,showNames,nameColor,dotColor)
-   if not drawNames or (not wheel.open and (nameDistance==0 or not next(A.active))) then return end
+   if treatNotice and A.elapsed>=treatNotice.expires then treatNotice=nil end
+   if not drawNames or (not treatNotice and not wheel.open and (nameDistance==0 or not next(A.active))) then return end
    if ui and ui.phone and optional(ui.phone.is_open)==true then return end
    local me=player(); if not me then return end
    local width,height=Projection.screen(); if not width or not height then return end
@@ -787,6 +810,7 @@ return function(C,M,V)
     end
    end
    if wheel.open then drawWheel() end
+   if treatNotice then drawTreatCount() end
    Draw.end_frame()
   end
   local function clearPresentation(reason)
@@ -2769,6 +2793,7 @@ return function(C,M,A,V)
     if (s.supplies[item] or 0)>0 and M.acceptsTreat(c.species,item,c.model) then
      local nextState=M.copy(s)
      if not M.take(nextState.supplies,item) or not commit(nextState) then return false,"save_failed" end
+     A.showTreatCount(item,nextState.supplies[item] or 0)
      local key=A.heroKey()
      A.trace("feed","used "..item.." species="..c.species)
      return tame(c,M.chance(c.species,item,M.progress(s,key).bonus),nil,key)
