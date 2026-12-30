@@ -1,4 +1,4 @@
--- Wildlife Companion 0.8.24 | original game logic; phone-kit dependency
+-- Wildlife Companion 0.8.26 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -108,6 +108,21 @@ return function(C,modelHash)
  end
  function M.used(b) local n=0; for _,v in pairs(b.items) do n=n+v end; return n end
  function M.capacity(b) if b.size==0 then return 0 end; return C.bags[b.size].capacity end
+ local xpThresholds={0,100,250,450,700}
+ local xpCosts={100,150,200,250}
+ local function skillXP(h,key)
+  if h.curve and h.curve[key]~=nil then return h.curve[key] end
+  local legacy=h[key] or 0
+  local rank=math.floor(legacy/100)
+  if rank>=4 then return xpThresholds[5] end
+  return xpThresholds[rank+1]+math.floor((legacy%100)*xpCosts[rank+1]/100)
+ end
+ local function skillProgress(xp)
+  for level=4,1,-1 do
+   if xp>=xpThresholds[level+1] then return level,xp-xpThresholds[level+1] end
+  end
+  return 0,xp
+ end
  local function validItems(inv)
   if type(inv)~="table" then return false end
   for k,v in pairs(inv) do if not M.item(k) or not integer(v,1,9999) then return false end end
@@ -133,6 +148,12 @@ return function(C,modelHash)
    if type(s.handlers)~="table" then return false end
    for key,h in pairs(s.handlers) do
     if type(key)~="string" or type(h)~="table" or not integer(h.taming,0,400) or not integer(h.affinity,0,400) or (h.pack~=nil and not integer(h.pack,0,400)) then return false end
+    if h.curve~=nil then
+     if type(h.curve)~="table" then return false end
+     for skill,xp in pairs(h.curve) do
+      if (skill~="taming" and skill~="affinity" and skill~="pack") or not integer(xp,0,xpThresholds[5]) then return false end
+     end
+    end
    end
   end
   local seen={}
@@ -170,18 +191,23 @@ return function(C,modelHash)
   if base then return base+75*level end
  end
  function M.progress(s,key)
-  local h=key and s.handlers and s.handlers[key] or {taming=0,affinity=0}
-  local t=math.floor(h.taming/100)
-  local a=math.floor(h.affinity/100)
-  local pack=math.floor((h.pack or 0)/100)
-  return {rank=1+t+a+pack,pack=pack+1,packXP=h.pack or 0,limit=C.maxActive+pack,taming=1+t,affinity=1+a,tameXP=h.taming,friendXP=h.affinity,
-   bonus=3*t,gain=25*a,loss=10*a,available=key~=nil}
+  local h=key and s.handlers and s.handlers[key] or {}
+  local t,tameXP=skillProgress(skillXP(h,"taming"))
+  local a,friendXP=skillProgress(skillXP(h,"affinity"))
+  local pack,packXP=skillProgress(skillXP(h,"pack"))
+  return {rank=1+t+a+pack,pack=pack+1,packXP=packXP,limit=C.maxActive+pack,taming=1+t,affinity=1+a,tameXP=tameXP,friendXP=friendXP,
+   xpCosts=xpCosts,bonus=3*t,gain=25*a,loss=10*a,available=key~=nil}
  end
  function M.earn(s,key,skill,xp)
   if not key then return end
   s.handlers=s.handlers or {}
   local h=s.handlers[key] or {taming=0,affinity=0}
-  h[skill]=math.min(400,(h[skill] or 0)+xp)
+  local total=math.min(xpThresholds[5],skillXP(h,skill)+xp)
+  h.curve=h.curve or {}
+  h.curve[skill]=total
+  -- Mirror the level and relative progress for older 0.8.24 readers.
+  local rank,progress=skillProgress(total)
+  h[skill]=rank==4 and 400 or rank*100+math.floor(progress*100/xpCosts[rank+1])
   s.handlers[key]=h
  end
  function M.bondGain(s,p,key,points,xp)
@@ -294,7 +320,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 0.8.24 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 0.8.26 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -795,7 +821,7 @@ return function(C,M,V)
   return true
  end
  local function fit(p,a,me)
-  return me and a and not a.pauseAt and not a.cleanup and not a.verifying and a.owner==me and a.mode~="attack"
+  return me and a and not a.ride and not a.pauseAt and not a.cleanup and not a.verifying and a.owner==me and a.mode~="attack"
    and same(a.h,p.model) and dist(me,a.h)<=25 and get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==false
    and get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)==false
  end
@@ -898,62 +924,8 @@ return function(C,M,V)
    end
   end
  end
- -- Inspect food samples from VISE's stock collection ring. Never use a wildcard filter.
- local vendor=V.shop
- local snack=0x98C9086D
- local food={}
- for _,item in ipairs({0x8C89F165,0xF7680B7A,0xEF98FD0E,0x24E8FFC5,0xB6332257,0x590FF684,0x016F1802,0x74D97430,0xAA685F49,0xC2AF49A0,0x2BEDA44A,0x140FB29A,0x65F8D66F,0x1BFBEE46,0xE4679774,0x69BC5388,0xF1141769,0x3F9C09B6}) do food[item]=true end
- local lastSeq,shopNext,registered,deadline=nil,0,nil,0
- local function unregister()
-  if not registered then return true end
-  local ok,removed=pcall(vendor.remove_item,snack)
-  if ok and removed==true then registered=nil; return true end
-  A.shopState="error"; return false
- end
- A.shopState="waiting"
- function A.shopTick()
-  if A.elapsed<shopNext then return end
-  shopNext=A.elapsed+.35
-  if not vendor or not vendor.add_item or not vendor.remove_item or not vendor.observed_collections then A.shopState="unsupported"; return end
-  if registered and A.elapsed>=deadline then if not unregister() then return end; A.shopState="waiting" end
-  local rows=vendor.observed_collections()
-  if type(rows)~="table" then A.shopState="unsupported"; return end
-  local initial=lastSeq==nil
-  lastSeq=lastSeq or -1
-  local match,already=false,false
-  local previous=lastSeq
-  for _,r in ipairs(rows) do
-   if type(r.sequence)=="number" and r.sequence>previous then
-    lastSeq=math.max(lastSeq,r.sequence)
-    if initial then continue end
-    local seen,n={},0
-    for _,item in ipairs(r.sample_hashes or {}) do
-     if item==snack then already=true end
-     if food[item] and not seen[item] then seen[item]=true; n+=1 end
-    end
-    if n>=2 then match=r.filter_hash end
-   end
-  end
-  if initial or lastSeq==previous then return end
-  if already then unregister(); A.shopState="stock"; return end
-  if registered then
-   if match and bit32.band(match,registered)==registered then
-    if unregister() then A.shopState="attempted" end
-   end
-   return
-  end
-  if not match then return end
-  if type(match)~="number" or match<1 or match>511 or match%1~=0 then A.shopState="unsupported"; return end
-  local ok=vendor.add_item({item_hash=snack,filter_mask_match=match,price_override=-1,force_unlock=false,category_hash=0})
-  if ok==true then
-   registered=match; deadline=A.elapsed+25; A.shopState="armed"
-   V.log("Wildlife: Pet Snacks registered for food filter "..match)
-   if V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",A.lang=="en" and "Reopen the grocery menu within 25 seconds." or "Открой меню продавца повторно в течение 25 секунд.",nil,4) end
-  else A.shopState="error" end
- end
-
  if V.on_unload then V.on_unload(function(reason)
-  unregister(); A.hideInteraction()
+  A.hideInteraction()
   pcall(clearPresentation,reason)
   if N.available() then for id in pairs(cargo) do drop(id) end end
   if reason~="shutdown" then
@@ -968,14 +940,6 @@ return function(C,M,V)
    end
   end
  end) end
- function A.canFeed() return has("PLAYER::GET_PLAYER_INTERACTION_TARGET_ENTITY") end
- function A.snacks()
-  local me=player(); if not me then return end
-  local inv=get("INVENTORY::_INVENTORY_GET_INVENTORY_ID_FROM_PED","h->i32",me)
-  if type(inv)~="number" or inv==-1 then return end
-  local q=get("INVENTORY::_INVENTORY_GET_ITEM_QUANTITY_WITH_ITEMID","i32,u32,b->i64",inv,0x98C9086D,false)
-  if type(q)=="number" and q>=0 then return q,inv,me end
- end
  local buf=buffer.create(16)
  function A.distance(c) return dist(c.h,player()) end
  function A.focus()
@@ -1531,6 +1495,7 @@ return function(C,M,V)
   if pending then pending.cancel=true; A.status[p.id]="returning"; return true,"returning" end
   local a=A.active[p.id]
   if not a then return false,"not_active" end
+  if a.ride then return false,"pet_in_car" end
   local me=player()
   lifecycle(p.id,a,"dismiss_before",me)
   if a.baseHP then A.applyVitality(p,true) end
@@ -1647,6 +1612,7 @@ return function(C,M,V)
  end
  function A.attack(p,target)
   local a=A.active[p.id]
+  if a and a.ride then return false,"pet_in_car" end
   if not a then return false,"attack_home" end
   if not target or A.aimTarget()~=target then return false,"aim_lost" end
   if a.temporary then return false,"attack_scripted" end
@@ -1790,6 +1756,7 @@ return function(C,M,V)
    a.enemy=nil
    a.mode="stay"
   end
+  if a.ride and (mode=="follow" or mode=="stay") then a.mode=mode; return true end
   if mode=="follow" then if not follow(a.h,me,p,a.temporary) then return false,"unavailable" end
   elseif mode=="stay" then if not a.temporary and not call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false) then return false,"unavailable" end
   else return false,"invalid" end
@@ -1862,6 +1829,64 @@ return function(C,M,V)
    local sent=supported and call("AUDIO::STOP_CURRENT_PLAYING_SPEECH","h,i32->",a.h,0)
    trace("dog","model="..a.model.." speech_stop="..(sent and "requested" or "unavailable"))
   end
+ end
+ -- Only ordinary passenger cars and pets small enough for a passenger seat.
+ local rideSpecies={dog=true,cat=true,rabbit=true,fox=true,raccoon=true,skunk=true,opossum=true,pig=true}
+ local function stopped(car)
+  local speed=get("ENTITY::GET_ENTITY_SPEED","h->f32",car)
+  return type(speed)=="number" and speed>=0 and speed<=1
+ end
+ local function rideWithOwner(a,p,me)
+  if not rideSpecies[p.species] or a.temporary then return false end
+  local ride=a.ride
+  if ride then
+   if not exists(ride.car) then
+    a.ride=nil
+    return false
+   end
+   local seatPed=get("0x8F49AC9944BF22DD","h,i32->h",ride.car,ride.seat)
+   if seatPed==nil then return true end
+   if seatPed~=a.h then
+    if A.elapsed<ride.checkAt then return true end
+    a.ride=nil
+    a.last=A.elapsed-7
+    a.retryRide=A.elapsed+3
+    return false
+   end
+   ride.confirmed=true
+   if A.elapsed>=ride.checkAt and stopped(ride.car) then
+    local heroCar=get("PED::GET_VEHICLE_PED_IS_IN","h,b->h",me,false)
+    if a.mode~="follow" or a.owner~=me or (heroCar~=nil and heroCar~=ride.car) then
+     ride.checkAt=A.elapsed+2
+     call("0xC090DDB8AFB2AB20","h,i32,i32->",a.h,0,0)
+    end
+   end
+   return true
+  end
+  if a.mode~="follow" or a.owner~=me or a.pauseAt or cargo[p.id] or A.fetching(p.id) then return false end
+  if A.elapsed<(a.retryRide or 0) then return false end
+  a.retryRide=A.elapsed+1
+  local car=get("PED::GET_VEHICLE_PED_IS_IN","h,b->h",me,false)
+  if not exists(car) or not stopped(car) or dist(a.h,car)>8 then return false end
+  local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",car)
+  if not model or get("0x6241EB3F464A92E9","u64->b",model)~=true then return false end
+  local current=get("PED::GET_VEHICLE_PED_IS_IN","h,b->h",a.h,false)
+  if current==nil or N.handle_valid(current) or get("ENTITY::GET_IS_ANIMAL","h->b",a.h)~=true
+    or get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)~=false then return false end
+  local seats=get("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS","h->i32",car)
+  if type(seats)~="number" or seats<1 or seats>15 then return false end
+  for seat=0,seats-1 do
+   local reserved=false
+   for _,other in pairs(A.active) do
+    local pending=other.ride
+    if pending and pending.car==car and pending.seat==seat then reserved=true;break end
+   end
+   if reserved or get("0x355B131B1FAD3E4E","h,i32->b",car,seat)~=true then continue end
+   if not call("0x61E3F9C208A4F29D","h,h,i32->",a.h,car,seat) then return false end
+   a.ride={car=car,seat=seat,checkAt=A.elapsed+1}
+   return true
+  end
+  return false
  end
  function A.tick(dt,findPet)
   A.elapsed=A.elapsed+math.max(0,math.min(1,dt or 0))
@@ -1977,6 +2002,8 @@ return function(C,M,V)
     else pause() end
    elseif get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==true then
     trace("inactive","dead id="..id); A.undoAdopt(id)
+   elseif rideWithOwner(a,p,me) then
+    A.status[id]="active"
    elseif a.temporary then
     if get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)~=false then
      A.undoAdopt(id)
@@ -2089,7 +2116,6 @@ return function(C,M,A,V)
   return true
  end
  local tameNotice
- local feeding
  local debugRoll=false
  local function tame(c,chance,profile,key)
   retryAt=A.elapsed+C.retrySeconds
@@ -2115,24 +2141,6 @@ return function(C,M,A,V)
   if not commit(n) then A.undoAdopt(p.id); return false,"save_failed" end
   return true,A.active[p.id].temporary and "tamed_managed" or "tamed"
  end
- local function settle()
-  local f=feeding
-  if not f then return end
-  if A.elapsed>f.deadline or s.journal or A.candidate~=f.c then feeding=nil; note="feed_cancel"; return end
-  local target=A.focus()
-  if target then f.focus=target==f.c.h and A.elapsed or nil end
-  if A.elapsed<f.poll then return end
-  f.poll=A.elapsed+.15
-  local qty,inv,me=A.snacks()
-  local c=A.candidateNow()
-  if not qty or inv~=f.inv or me~=f.me or c~=f.c then feeding=nil; note="feed_cancel"; return end
-  if qty==f.qty then return end
-  feeding=nil
-  if qty~=f.qty-1 or not f.focus or A.elapsed-f.focus>3 or (not f.profile and #s.pets>=C.maxPets) then note="feed_cancel"; return end
-  A.trace("feed","confirmed model="..c.model.." before="..f.qty.." after="..qty)
-  local key=A.heroKey()
-  local _,msg=tame(c,M.chance(c.species,"ordinary",M.progress(s,key).bonus),f.profile,key); note=msg; tameNotice(note)
- end
  -- Opt-in phone actions. No animation, task, item or cash natives.
  local affectionAt,walkAt,walk={},{},nil
  local function reward(p,points)
@@ -2145,7 +2153,7 @@ return function(C,M,A,V)
  end
  local function socialAction(op,id)
   if op=="walk_cancel" and walk and walk.id==id then walk=nil;return true,"walk_stopped" end
-  if s.socialEnabled==false or feeding or walk then return false,"unavailable" end
+  if s.socialEnabled==false or walk then return false,"unavailable" end
   local p=M.pet(s,id)
   if not p or p.bond>=100 then return false,"unavailable" end
   local sample,why=A.socialSample(p,op=="walk")
@@ -2211,9 +2219,8 @@ return function(C,M,A,V)
     result.nearby[i]={species=c.species,distance=c.distance,selected=c==A.candidate}
    end
   end
-  result.debugRoll=debugRoll; result.shopState=A.shopState;   result.calming=A.calming~=nil
+  result.debugRoll=debugRoll; result.calming=A.calming~=nil
   result.preferredTreat=s.preferredTreat or "ordinary"
-  result.snacks=A.snacks(); result.feeding=feeding~=nil
   result.retry=math.max(0,math.ceil(retryAt-A.elapsed))
   result.species={}; result.items={}; result.bags=C.bags; result.carrierPrices=M.carrierPrices; result.skills=C.skills; result.maxLevel=C.maxLevel; result.collarPrice=C.collarPrice
   for k,d in pairs(C.species) do
@@ -2229,6 +2236,7 @@ return function(C,M,A,V)
     if walk and walk.id==p.id then p.walkMeters=math.floor(walk.meters) end
    end
    p.guarded=A.guarded(p.id);p.waterOnly=A.waterOnly(p);p.temporary=A.active[p.id]~=nil and A.active[p.id].temporary==true; p.linked=A.home[p.id]~=nil; p.carrierEligible=M.carrierEligible(p);p.bagLimit=M.bagLimit(p);p.carrierLevel=M.carrierLevel(p);p.canCarry=A.canCarry(p);p.state=A.status[p.id] or "home"; p.used=M.used(p.bag); p.capacity=M.capacity(p.bag)
+   local active=A.active[p.id]; p.riding=active and active.ride and active.ride.confirmed or nil
    p.levels={damage=p.levels.damage,speed=p.levels.speed,vitality=p.levels.vitality}
    p.costs={}; for _,k in ipairs(C.skills) do p.costs[k]=M.cost(p,k) or 0 end
    p.vetCost=C.vetBase+math.floor(C.species[p.species].lo*.15)
@@ -2257,30 +2265,19 @@ return function(C,M,A,V)
   end
   local function tameInWorld()
    if s.journal then return false,"payment_locked" end
-   if feeding or A.calming then return false,"unavailable" end
+   if A.calming then return false,"unavailable" end
    if A.elapsed<retryAt then return false,"wait" end
    if #s.pets>=C.maxPets then return false,"pet_limit" end
    local c,msg=A.candidateNow()
    if not c then return false,msg end
    if A.distance(c)>3 then return false,"closer" end
-   local qty,inv,hero=A.snacks()
    local preferred=s.preferredTreat or "ordinary"
    local order={preferred}
    for _,item in ipairs({"ordinary","premium","elite"}) do
     if item~=preferred then table.insert(order,item) end
    end
    for _,item in ipairs(order) do
-    if item=="ordinary" and qty==nil and M.acceptsTreat(c.species,item,c.model) then return false,"unavailable" end
-    local stock=item=="ordinary" and (qty or 0) or (s.supplies[item] or 0)
-    if stock>0 and M.acceptsTreat(c.species,item,c.model) then
-     if item=="ordinary" then
-      if not inv or not hero or not A.canFeed() then return false,"unavailable" end
-      c.untilTime=A.elapsed+25
-      local focus=A.focus()==c.h and A.elapsed or nil
-      feeding={qty=qty,inv=inv,me=hero,c=c,deadline=c.untilTime,poll=A.elapsed,focus=focus}
-      A.lastTarget=c.model
-      return true,"feed_wait"
-     end
+    if (s.supplies[item] or 0)>0 and M.acceptsTreat(c.species,item,c.model) then
      local nextState=M.copy(s)
      if not M.take(nextState.supplies,item) or not commit(nextState) then return false,"save_failed" end
      local key=A.heroKey()
@@ -2304,7 +2301,7 @@ return function(C,M,A,V)
    end
   if A.calming and op~="walk_cancel" then return false,"calming" end
   if op=="collar" or op=="toggle_collar" then return false,"unavailable" end
-  if op=="upgrade" or (op=="buy" and a.item~="care" and a.item~="premium" and a.item~="elite") or (op=="transfer" and a.direction=="in" and a.item~="care") then return false,"invalid" end
+  if op=="upgrade" or (op=="buy" and a.item~="care" and a.item~="ordinary" and a.item~="premium" and a.item~="elite") or (op=="transfer" and a.direction=="in" and a.item~="care") then return false,"invalid" end
   if op=="handover_probe" then
     local pet=M.pet(s,a.id)
     handoverProbe=nil
@@ -2314,7 +2311,6 @@ return function(C,M,A,V)
     handoverProbe=result
     return true,"handover_checked"
    end
-  if op=="cancel_feed" then feeding=nil; return true,"feed_cancel" end
   if op=="summon" or op=="dismiss" or op=="follow" or op=="stay" then
    local p=M.pet(s,a.id); if not p then return false,"no_pet" end
    if op=="summon" then return A.summon(p)
@@ -2352,9 +2348,7 @@ return function(C,M,A,V)
    predator_locked={"Включи хищников в настройках Wildlife.","Enable predators in Wildlife settings."},
    tamed={"Питомец теперь с тобой","Companion joined"},
    tamed_managed={"Питомец сохранён. Сценарий игры может прервать следование.","Pet saved. Game scripts may interrupt following."},
-   feed_wait={"Покорми выбранное животное за 25 секунд.","Feed the selected animal within 25 seconds."},
-   feed_cancel={"Расход одной порции на выбранное животное не подтверждён.","One snack spent on the selected animal could not be confirmed."},
-   no_supply={"Нет лакомств. Запас можно проверить в Wildlife → Выбор лакомства.","No treats available. Check Wildlife → Choose treat."},
+   no_supply={"Нет лакомств. Купи их в Wildlife → Магазин.","No treats available. Buy them in Wildlife → Shop."},
    need_premium={"Для этого животного нужно премиальное или VIP-лакомство из магазина Wildlife.","This animal needs a Premium or VIP treat from the Wildlife shop."},
    need_vip={"Это животное приручается только VIP-лакомством из магазина Wildlife.","This animal needs a VIP treat from the Wildlife shop."},
    tame_failed={"Лакомство потрачено. Приручение не удалось.","Snack spent. Taming failed."},
@@ -2370,7 +2364,7 @@ return function(C,M,A,V)
   }
   local text=messages[code] or {"Приручение сейчас недоступно.","Taming is unavailable right now."}
   V.log("Wildlife taming result: "..tostring(code).." model="..tostring(A.lastTarget or "-").." revision="..s.revision)
-  if code~="calming" and code~="feed_wait" then A.lastTarget=nil end
+  if code~="calming" then A.lastTarget=nil end
   if V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",text[s.lang=="en" and 2 or 1],nil,3) end
  end
  -- VISE 1.2.1: max_data_nodes=512 per event, including the phone-kit envelope.
@@ -2386,7 +2380,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.24: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.26: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -2394,7 +2388,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="0.8.24"
+  v.backend="0.8.26"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -2478,11 +2472,7 @@ return function(C,M,A,V)
     end
    end
    A.lang=s.lang
-   if V.native.available() then
-    local shopOK=pcall(A.shopTick)
-    if not shopOK then A.shopState="error" end
-   end
-   local wheelOK,op,pet,enemy=pcall(A.wheelTick,s.pets,s.lang,A.calming~=nil or feeding~=nil or #queue>0)
+   local wheelOK,op,pet,enemy=pcall(A.wheelTick,s.pets,s.lang,A.calming~=nil or #queue>0)
    if not wheelOK then
     A.wheel.open=false
     if not A.wheelError then A.wheelError=true; V.log("Wildlife wheel: "..tostring(op)) end
@@ -2497,6 +2487,7 @@ return function(C,M,A,V)
     note=ran and (msg or (done and "done" or "unavailable")) or "error"
     A.trace("wheel","op="..op.." id="..pet.id.." result="..note)
     local messages={no_ground={"Надень сумку и сбрось рядом. Нужна свободная сумка.","Wear and drop a free bag nearby."},busy_fetch={"Передача уже идёт.","Transfer busy."},no_carrier={"Нужен спокойный питомец рядом.","Bring your pet closer, out of combat."},bag_error={"Проверь сумку рядом с питомцем.","Check the bag by your pet."},water_only={"Нужен исходный водный питомец рядом.","Original aquatic pet required."},recall_retry={"Проверяем питомца. Повтори через 2 с.","Checking pet. Retry in 2 s."}}
+    messages.pet_in_car={"Останови машину и выйди вместе с питомцем.","Stop the car and exit together."}
     messages.attack_home={"Питомец дома. Сначала G + 1.","Pet at home. Use G + 1 first."}
     messages.aim_lost={"Удерживай ПКМ на цели и нажми G + 4.","Hold aim on the target and press G + 4."}
     messages.aim_invalid={"Нужен доступный NPC в пределах 25 м.","Aim at a valid NPC within 25 m."}
@@ -2514,7 +2505,7 @@ return function(C,M,A,V)
    end
    local blocked
    if A.calming then blocked="calming"
-   elseif feeding or s.journal or A.wheel.open or op or #queue>0 then blocked="unavailable"
+   elseif s.journal or A.wheel.open or op or #queue>0 then blocked="unavailable"
    elseif A.elapsed<retryAt then blocked="wait"
    elseif A.count()>=(A.limit or C.maxActive) then blocked="active_limit"
    elseif #s.pets>=C.maxPets then blocked="pet_limit" end
@@ -2524,15 +2515,12 @@ return function(C,M,A,V)
     if not A.promptError then A.promptError=true; V.log("Wildlife interaction: "..tostring(pressed)) end
    elseif pressed then
     local success,_,message=pcall(tameInWorld)
-    if not feeding then A.candidate=nil end
+    A.candidate=nil
     note=success and message or "error"
     tameNotice(note)
    elseif rejection then
     note=rejection
     tameNotice(note)
-   end
-   if feeding and V.native.available() then
-    local ok,err=pcall(settle); if not ok then feeding=nil; note="feed_cancel"; V.log(tostring(err)) end
    end
 
   if not s.journal then
@@ -2600,11 +2588,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 0.8.24: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 0.8.26: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 0.8.24 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 0.8.26 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
