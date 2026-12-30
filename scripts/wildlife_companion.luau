@@ -1,4 +1,4 @@
--- Wildlife Companion 0.8.22 | original game logic; phone-kit dependency
+-- Wildlife Companion 0.8.23 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -126,6 +126,7 @@ return function(C,modelHash)
  end
  function M.valid(s)
   if type(s)~="table" or s.version~=2 or not integer(s.nextId,1,1000000000) or not integer(s.revision,0,1000000000) or not integer(s.spent,0,1000000000000) or (s.lang~="ru" and s.lang~="en") or not validItems(s.supplies) or type(s.pets)~="table" or #s.pets>C.maxPets then return false end
+  if s.preferredTreat~=nil and s.preferredTreat~="ordinary" and s.preferredTreat~="premium" and s.preferredTreat~="elite" then return false end
   if s.socialEnabled~=nil and type(s.socialEnabled)~="boolean" then return false end
   if (s.predatorChoice~=nil and type(s.predatorChoice)~="boolean") or type(s.predatorTest)~="boolean" then return false end
   if s.handlers~=nil then
@@ -240,6 +241,11 @@ return function(C,modelHash)
   end
   if op=="language" then if a.lang~="ru" and a.lang~="en" then return nil,"invalid" end; s.lang=a.lang; return 0 end
   if op=="predators" then if type(a.enabled)~="boolean" then return nil,"invalid" end; s.predatorTest=a.enabled; s.predatorChoice=true; return 0 end
+  if op=="choose_treat" then
+   if a.item~="ordinary" and a.item~="premium" and a.item~="elite" then return nil,"invalid" end
+   s.preferredTreat=a.item
+   return 0
+  end
   if op=="buy" then return M.buy(s,a.item,a.count) or nil,"invalid" end
   if op=="upgrade" then
    local from=a.item=="premium" and "ordinary" or a.item=="elite" and "premium" or type(a.item)=="string" and string.sub(a.item,1,5)=="spec:" and M.item(a.item) and "elite" or nil
@@ -288,7 +294,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 0.8.22 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 0.8.23 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -1137,20 +1143,10 @@ return function(C,M,V)
    end
    return
   end
-  local requirement=M.minimumTreat(entry.species,entry.model)
-  if requirement~="ordinary" then
-   A.hideInteraction()
-   if hotkey then
-    A.candidate={h=h,model=entry.model,species=entry.species,untilTime=A.elapsed+25}
-    A.nearby={}
-    return false,requirement=="elite" and "need_vip" or "need_premium"
-   end
-   return
-  end
   if target~=h then A.hideInteraction(); target=h; hintAt=0 end
   if aiming and A.elapsed>=hintAt and V.gameui and V.gameui.notice then
    hintAt=A.elapsed+5
-   pcall(V.gameui.notice,"toast","Wildlife",lang=="en" and "Ctrl+T: tame with Pet Snacks" or "Ctrl+T — приручить за Pet Snacks",nil,2)
+   pcall(V.gameui.notice,"toast","Wildlife",lang=="en" and "Ctrl+T: attempt to tame" or "Ctrl+T — попытка приручения",nil,2)
   end
   local nativePressed=false
   if promptOK and type(Prompt.on)=="function" then
@@ -2216,6 +2212,7 @@ return function(C,M,A,V)
    end
   end
   result.debugRoll=debugRoll; result.shopState=A.shopState;   result.calming=A.calming~=nil
+  result.preferredTreat=s.preferredTreat or "ordinary"
   result.snacks=A.snacks(); result.feeding=feeding~=nil
   result.retry=math.max(0,math.ceil(retryAt-A.elapsed))
   result.species={}; result.items={}; result.bags=C.bags; result.carrierPrices=M.carrierPrices; result.skills=C.skills; result.maxLevel=C.maxLevel; result.collarPrice=C.collarPrice
@@ -2258,8 +2255,45 @@ return function(C,M,A,V)
    end
    if n then commit(n) end
   end
+  local function tameInWorld()
+   if s.journal then return false,"payment_locked" end
+   if feeding or A.calming then return false,"unavailable" end
+   if A.elapsed<retryAt then return false,"wait" end
+   if #s.pets>=C.maxPets then return false,"pet_limit" end
+   local c,msg=A.candidateNow()
+   if not c then return false,msg end
+   if A.distance(c)>3 then return false,"closer" end
+   local qty,inv,hero=A.snacks()
+   local preferred=s.preferredTreat or "ordinary"
+   local order={preferred}
+   for _,item in ipairs({"ordinary","premium","elite"}) do
+    if item~=preferred then table.insert(order,item) end
+   end
+   for _,item in ipairs(order) do
+    if item=="ordinary" and qty==nil and M.acceptsTreat(c.species,item,c.model) then return false,"unavailable" end
+    local stock=item=="ordinary" and (qty or 0) or (s.supplies[item] or 0)
+    if stock>0 and M.acceptsTreat(c.species,item,c.model) then
+     if item=="ordinary" then
+      if not inv or not hero or not A.canFeed() then return false,"unavailable" end
+      c.untilTime=A.elapsed+25
+      local focus=A.focus()==c.h and A.elapsed or nil
+      feeding={qty=qty,inv=inv,me=hero,c=c,deadline=c.untilTime,poll=A.elapsed,focus=focus}
+      A.lastTarget=c.model
+      return true,"feed_wait"
+     end
+     local nextState=M.copy(s)
+     if not M.take(nextState.supplies,item) or not commit(nextState) then return false,"save_failed" end
+     local key=A.heroKey()
+     A.trace("feed","used "..item.." species="..c.species)
+     return tame(c,M.chance(c.species,item,M.progress(s,key).bonus),nil,key)
+    end
+   end
+   local minimum=M.minimumTreat(c.species,c.model)
+   return false,minimum=="elite" and "need_vip" or minimum=="premium" and "need_premium" or "no_supply"
+  end
   local function action(op,a)
    if op=="state" then return true,"ready" end
+   if op=="tame" then return false,"invalid" end
    if op=="debug_roll" and type(a.enabled)=="boolean" then
     debugRoll=a.enabled;A.trace("debug","DEBUG 100% enabled="..tostring(debugRoll));return true,"done"
    end
@@ -2281,16 +2315,6 @@ return function(C,M,A,V)
     return true,"handover_checked"
    end
   if op=="cancel_feed" then feeding=nil; return true,"feed_cancel" end
-  if feeding and (op=="scan" or op=="select_animal" or op=="tame") then return false,"feed_wait" end
-  if op=="select_animal" then
-   local c=A.nearby and A.nearby[a.index]
-   if not A.candidate or not c or c.untilTime<A.elapsed then return false,"no_animal" end
-   local prev=A.candidate; A.candidate=c
-   local valid,msg=A.candidateNow()
-   if not valid then A.candidate=prev; return false,msg end
-   return true,"animal_found"
-  end
-  if op=="scan" then local c,msg=A.scan(); if c then return true,"animal_found" end; A.candidate=nil; return false,msg end
   if op=="summon" or op=="dismiss" or op=="follow" or op=="stay" then
    local p=M.pet(s,a.id); if not p then return false,"no_pet" end
    if op=="summon" then return A.summon(p)
@@ -2299,42 +2323,6 @@ return function(C,M,A,V)
   end
   if s.journal then return false,"payment_locked" end
   if op=="attention" or op=="walk" or op=="walk_cancel" then return socialAction(op,a.id) end
-  if op=="tame" then
-   if A.elapsed<retryAt then return false,"wait" end
-   if not a.profile and #s.pets>=C.maxPets then return false,"pet_limit" end
-   local c,msg=A.candidateNow(); if not c then return false,msg end
-   if a.profile then
-    local old=M.pet(s,a.profile)
-    if not old or old.model~=c.model or A.pending[old.id] or A.home[old.id] or A.active[old.id] then return false,"invalid" end
-   end
-   local native=a.item=="native" or a.item=="quick_feed"
-   local item=native and "ordinary" or a.item
-   if not M.acceptsTreat(c.species,item,c.model) then
-    if item~="ordinary" and item~="premium" and item~="elite" then return false,"invalid" end
-    return false,M.minimumTreat(c.species,c.model)=="elite" and "need_vip" or "need_premium"
-   end
-   if not native then
-    if A.distance(c)>3 then return false,"closer" end
-    local nextState=M.copy(s)
-    if not M.take(nextState.supplies,item) then return false,"no_treat" end
-    local key=A.heroKey()
-    local chance=M.chance(c.species,item,M.progress(s,key).bonus)
-    if not commit(nextState) then return false,"save_failed" end
-    return tame(c,chance,a.profile,key)
-   end
-   if native then
-    if a.item=="quick_feed" and A.distance(c)>3 then return false,"closer" end
-    local qty,inv,me=A.snacks()
-    if not qty or qty<1 then return false,"no_supply" end
-    if not A.canFeed() then return false,"unavailable" end
-    c.untilTime=A.elapsed+25
-    local focus=A.focus()==c.h and A.elapsed or nil
-    feeding={profile=a.profile,qty=qty,inv=inv,me=me,c=c,deadline=c.untilTime,poll=A.elapsed,focus=focus}
-    A.lastTarget=c.model
-    return true,"feed_wait"
-   end
-   return false,"invalid"
-  end
   local n=M.copy(s); local cost,msg=M.apply(n,op,a,A.heroKey())
   if cost==nil then return false,msg end
   if (op=="vet" or op=="care") and A.active[a.id] then
@@ -2366,9 +2354,9 @@ return function(C,M,A,V)
    tamed_managed={"Питомец сохранён. Сценарий игры может прервать следование.","Pet saved. Game scripts may interrupt following."},
    feed_wait={"Покорми выбранное животное за 25 секунд.","Feed the selected animal within 25 seconds."},
    feed_cancel={"Расход одной порции на выбранное животное не подтверждён.","One snack spent on the selected animal could not be confirmed."},
-   no_supply={"Для приручения нужен Pet Snacks.","Taming requires Pet Snacks."},
-   need_premium={"Для этого животного выбери премиальное или VIP-лакомство в Wildlife → Приручить.","For this animal, choose Premium or VIP under Wildlife → Tame."},
-   need_vip={"Это животное приручается только VIP-лакомством. Открой Wildlife → Приручить.","This animal requires a VIP treat. Open Wildlife → Tame."},
+   no_supply={"Нет лакомств. Запас можно проверить в Wildlife → Выбор лакомства.","No treats available. Check Wildlife → Choose treat."},
+   need_premium={"Для этого животного нужно премиальное или VIP-лакомство из магазина Wildlife.","This animal needs a Premium or VIP treat from the Wildlife shop."},
+   need_vip={"Это животное приручается только VIP-лакомством из магазина Wildlife.","This animal needs a VIP treat from the Wildlife shop."},
    tame_failed={"Лакомство потрачено. Приручение не удалось.","Snack spent. Taming failed."},
    ambiguous={"Рядом несколько животных. Выбери одно в iFruit.","Several animals nearby. Select one in iFruit."},
    no_animal={"Подойди к животному ближе.","Move closer to an animal."},
@@ -2398,7 +2386,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.22: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.23: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -2406,7 +2394,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="0.8.22"
+  v.backend="0.8.23"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -2535,7 +2523,7 @@ return function(C,M,A,V)
     A.hideInteraction()
     if not A.promptError then A.promptError=true; V.log("Wildlife interaction: "..tostring(pressed)) end
    elseif pressed then
-    local success,_,message=pcall(action,"tame",{item="quick_feed"})
+    local success,_,message=pcall(tameInWorld)
     if not feeding then A.candidate=nil end
     note=success and message or "error"
     tameNotice(note)
@@ -2602,7 +2590,6 @@ return function(C,M,A,V)
   if not ok then V.log("Wildlife action failed: "..tostring(done)); note="error"
   elseif c.op~="state" then note=msg or (done and "done" or "unavailable") end
   if c.op~="state" then
-   if c.op=="tame" and c.args.item=="quick_feed" then tameNotice(note) end
    if c.op~="tame" then A.trace("action",c.op:sub(1,32).." id="..tostring(c.args.id or "-").." result="..note) end
    seen[nonce]=true; local count=0; for _ in pairs(seen) do count=count+1 end; if count>256 then seen={[nonce]=true} end
   end
@@ -2613,11 +2600,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 0.8.22: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 0.8.23: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 0.8.22 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 0.8.23 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
