@@ -1,4 +1,4 @@
--- Wildlife Companion 0.8.37 | original game logic; phone-kit dependency
+-- Wildlife Companion 0.8.38 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -325,7 +325,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 0.8.37 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 0.8.38 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -568,7 +568,12 @@ return function(C,M,V)
   local function textAt(t,x,y,size,c)
    if Draw.need_text(t) then Draw.text(t,x,y-size*.5,{size=size,align="center",color=c or white}) end
   end
+  local disc=Draw.picture and Draw.image and Draw.picture("wildlife_disc.png","wildlife_disc_1024")
   local function disk(x,y,radius,color)
+   if disc and radius>64 then
+    Draw.image(disc,x-radius,y-radius,2*radius,2*radius,color)
+    return
+   end
    Draw.round_rect(x-radius,y-radius,2*radius,2*radius,radius,color)
   end
   local mint={92,240,201,1}
@@ -577,28 +582,18 @@ return function(C,M,V)
   local function fit(t,x,y,size,limit,color)
    textAt(t,x,y,size*math.min(1,limit/math.max(1,Draw.measure(t,size))),color)
   end
-  disk(cx,cy+r*.016,r*1.037,{0,5,12,.35})
-  disk(cx,cy,r*1.012,{107,170,174,.77})
-  disk(cx,cy,r,{15,32,45,.98})
+  disk(cx,cy,r*1.006,{70,108,124,1})
+  disk(cx,cy,r,{15,32,45,1})
+  local blue={79,198,255,1}
   for i=1,8 do
    local angle=(i-1)*math.pi/4-math.pi/2
-   local dx,dy=math.cos(angle),math.sin(angle)
-   local edge=angle+math.pi/8
-   local ex,ey=math.cos(edge),math.sin(edge)
-   Draw.line(cx+ex*r*.425,cy+ey*r*.425,cx+ex*r*.982,cy+ey*r*.982,r*.005,{75,99,112,.88})
-   local selected=i==wheel.choice
+   local x,y=cx+math.cos(angle)*r*.714,cy+math.sin(angle)*r*.714
    local enabled=wheel.allowed[i]
-   local accent=enabled and (i==4 and {255,151,117,1} or mint) or {172,181,190,1}
-   local x,y=cx+dx*r*.72,cy+dy*r*.72
-   if selected then
-    disk(x,y,r*.233,enabled and {31,70,78,1} or {46,55,67,1})
-    local hx,hy=cx+dx*r*.99,cy+dy*r*.99
-    Draw.line(hx-dy*r*.135,hy+dx*r*.135,hx+dy*r*.135,hy-dx*r*.135,r*.022,accent)
-   end
-   local keySize=selected and .078 or .066
-   disk(x,y-r*.072,r*keySize,selected and accent or (enabled and {47,82,94,1} or {35,49,62,1}))
-   textAt(tostring(i),x,y-r*.072,r*.093,selected and dark or (enabled and mint or muted))
-   fit(labels[i],x,y+r*.087,r*.09,r*.405,selected and accent or (enabled and white or muted))
+   local selected=i==wheel.choice and enabled
+   local keyY=y-r*.072
+   disk(x,keyY,r*.082,selected and blue or (enabled and {44,75,92,1} or {32,49,63,1}))
+   textAt(tostring(i),x,keyY-r*.009,r*.095,selected and dark or (enabled and white or muted))
+   fit(labels[i],x,y+r*.092,r*.09,r*.405,enabled and white or muted)
   end
   disk(cx,cy,r*.432,{65,116,122,1})
   disk(cx,cy,r*.422,dark)
@@ -2800,7 +2795,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.37: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.38: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -2808,7 +2803,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="0.8.37"
+  v.backend="0.8.38"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -3010,11 +3005,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 0.8.37: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 0.8.38: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 0.8.37 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 0.8.38 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()

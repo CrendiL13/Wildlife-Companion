@@ -6,45 +6,45 @@ const t=(ru,en)=>lang==="ru"?ru:en;
 const labels={
  chicken:["Курица","Chicken","🐔"],
 
- turtle:["Черепаха","Turtle","🐾"],
- tortoise:["Сухопутная черепаха","Tortoise","🐾"],
- snake:["Змея","Snake","🐾"],
- monitor:["Варан","Monitor","🐾"],
- iguana:["Игуана","Iguana","🐾"],
- crocodile:["Крокодил","Crocodile","🐾"],
- caiman:["Кайман","Caiman","🐾"],
- whale:["Кит","Whale","🐾"],
- tiger:["Тигр","Tiger","🐾"],
- squirrel:["Белка","Squirrel","🐾"],
- skunk:["Скунс","Skunk","🐾"],
- sheep:["Овца","Sheep","🐾"],
- rat:["Крыса","Rat","🐾"],
- pig:["Свинья","Pig","🐾"],
- otter:["Выдра","Otter","🐾"],
- opossum:["Опоссум","Opossum","🐾"],
- nutria:["Нутрия","Nutria","🐾"],
- muskrat:["Ондатра","Muskrat","🐾"],
- mouse:["Мышь","Mouse","🐾"],
- monkey:["Обезьяна","Monkey","🐾"],
- manatee:["Ламантин","Manatee","🐾"],
- macaque:["Макака","Macaque","🐾"],
- horse:["Лошадь","Horse","🐾"],
- goat:["Коза","Goat","🐾"],
- dolphin:["Дельфин","Dolphin","🐾"],
- chimpanzee:["Шимпанзе","Chimpanzee","🐾"],
- cattle:["Корова","Cattle","🐾"],
- bobcat:["Рысь","Bobcat","🐾"],
- bear:["Медведь","Bear","🐾"],
- bat:["Летучая мышь","Bat","🐾"],
- armadillo:["Броненосец","Armadillo","🐾"],
- fly:["Муха","Fly","🐾"],
- tarantula:["Птицеед","Tarantula","🐾"],
- lobster:["Лангуст","Lobster","🐾"],
- crawfish:["Рак","Crawfish","🐾"],
- crab:["Краб","Crab","🐾"],
- toad:["Жаба","Toad","🐾"],
- frog:["Лягушка","Frog","🐾"],
- cat:["Кошка","Cat","🐈"],dog:["Собака","Dog","🐕"],rabbit:["Кролик","Rabbit","🐇"],raccoon:["Енот","Raccoon","🦝"],fox:["Лиса","Fox","🦊"],deer:["Олень","Deer","🦌"],boar:["Кабан","Boar","🐗"],coyote:["Койот","Coyote","🐺"],cougar:["Пума","Cougar","🐆"],alligator:["Аллигатор","Alligator","🐊"],
+ turtle:["Черепаха","Turtle","🐢🌊"],
+ tortoise:["Сухопутная черепаха","Tortoise","🐢"],
+ snake:["Змея","Snake","🐍"],
+ monitor:["Варан","Monitor","🦎🏜️"],
+ iguana:["Игуана","Iguana","🦎"],
+ crocodile:["Крокодил","Crocodile","🐊"],
+ caiman:["Кайман","Caiman","🐊🌿"],
+ whale:["Кит","Whale","🐋"],
+ tiger:["Тигр","Tiger","🐅"],
+ squirrel:["Белка","Squirrel","🐿️"],
+ skunk:["Скунс","Skunk","🦨"],
+ sheep:["Овца","Sheep","🐑"],
+ rat:["Крыса","Rat","🐀"],
+ pig:["Свинья","Pig","🐖"],
+ otter:["Выдра","Otter","🦦"],
+ opossum:["Опоссум","Opossum","🐭🌙"],
+ nutria:["Нутрия","Nutria","🐀🌿"],
+ muskrat:["Ондатра","Muskrat","🐀💧"],
+ mouse:["Мышь","Mouse","🐁"],
+ monkey:["Обезьяна","Monkey","🐒"],
+ manatee:["Ламантин","Manatee","🐋🌿"],
+ macaque:["Макака","Macaque","🐵"],
+ horse:["Лошадь","Horse","🐎"],
+ goat:["Коза","Goat","🐐"],
+ dolphin:["Дельфин","Dolphin","🐬"],
+ chimpanzee:["Шимпанзе","Chimpanzee","🐒🌿"],
+ cattle:["Корова","Cattle","🐄"],
+ bobcat:["Рысь","Bobcat","🐱"],
+ bear:["Медведь","Bear","🐻"],
+ bat:["Летучая мышь","Bat","🦇"],
+ armadillo:["Броненосец","Armadillo","🦔🛡️"],
+ fly:["Муха","Fly","🦟"],
+ tarantula:["Птицеед","Tarantula","🕷️"],
+ lobster:["Лангуст","Lobster","🦞"],
+ crawfish:["Рак","Crawfish","🦞💧"],
+ crab:["Краб","Crab","🦀"],
+ toad:["Жаба","Toad","🐸🍄"],
+ frog:["Лягушка","Frog","🐸"],
+ cat:["Кошка","Cat","🐈"],dog:["Собака","Dog","🐕"],rabbit:["Кролик","Rabbit","🐇"],raccoon:["Енот","Raccoon","🦝"],fox:["Лиса","Fox","🦊"],deer:["Олень","Deer","🦌"],boar:["Кабан","Boar","🐗"],coyote:["Койот","Coyote","🐺"],cougar:["Пума","Cougar","🐆"],alligator:["Аллигатор","Alligator","🐊🌊"],
  ordinary:["Обычное лакомство","Basic treat"],premium:["Премиальное лакомство","Premium treat"],elite:["VIP-лакомство","VIP treat"],care:["Набор ухода","Care kit"],
  damage:["Урон","Damage"],speed:["Скорость","Speed"],vitality:["Максимальное HP","Max HP"],
  calm:["Спокойный","Calm"],curious:["Любопытный","Curious"],loyal:["Преданный","Loyal"],shy:["Осторожный","Shy"],
@@ -197,7 +197,7 @@ function catalog(){
  const index=Math.min(page.offset||0,last);
  const turn=step=>{page.offset=index+step;render(true)};
  return heading(t("Животные","Animals"),(index+1)+" / "+(last+1))+
- species.slice(index*pageSize,(index+1)*pageSize).map(k=>'<div class="row"><strong>'+symbol(k)+' '+esc(label(k))+'</strong><span class="chip">'+(data.species[k].locked?'🔒':data.debugRoll?'100%':Math.round(data.species[k].chance*100)+'%')+'</span></div>').join("")+
+ species.slice(index*pageSize,(index+1)*pageSize).map(k=>'<div class="row"><strong><span class="species-icon">'+esc(symbol(k))+'</span> '+esc(label(k))+'</strong><span class="chip">'+(data.species[k].locked?'🔒':data.debugRoll?'100%':Math.round(data.species[k].chance*100)+'%')+'</span></div>').join("")+
  '<div class="pair">'+button(t("Назад по списку","Previous"),()=>turn(-1),{disabled:index===0,right:"‹",cls:"plain"})+
  button(t("Далее","Next"),()=>turn(1),{disabled:index===last,cls:"plain"})+'</div>';
 }
@@ -250,7 +250,7 @@ function transfer(p){
 }
 function care(p){return heading(t("Здоровье и уход","Health & care"),p.name)+meter(t("Здоровье, %","Health, %"),p.condition,100)+'<p>'+t("Каждые 25 баллов привязанности дают +1% здоровья за 3 минуты вне боя.","Every 25 bond points restore 1% health per 3 minutes out of combat.")+'</p>'+button(t("Набор ухода","Care kit"),()=>act("care",{id:p.id}),{icon:"+",right:"×"+counts("care"),disabled:!counts("care")||p.condition===100&&p.bond===100})+button(t("Приём ветеринара","Vet visit"),()=>act("vet",{id:p.id}),{icon:"+",right:money(p.vetCost),disabled:p.condition===100||data.cash==null||data.cash<p.vetCost||data.journal})+status()}
 function rename(p){return heading(t("Новое имя","New name"))+'<input id="petname" class="field" maxlength="24" value="'+esc(p.name)+'" aria-label="'+t("Имя","Name")+'">'+button(t("Сохранить","Save"),()=>act("rename",{id:p.id,name:document.querySelector("#petname").value.trim()}),{cls:"primary",right:"✓"})+status()}
-function settings(){return heading(t("Настройки","Settings"))+'<input id="testcode" class="field" autocomplete="off" maxlength="8" placeholder="'+t("Код","Code")+'">'+button(t("Язык","Language"),()=>push("language"),{icon:"◎",right:lang==="ru"?"Русский":"English"})+button(t("Имена над питомцами","Pet name tags"),()=>act("names_toggle",{enabled:data.showNames===false}),{right:data.showNames===false?t("Выкл.","Off"):t("Вкл.","On"),sub:t("Метки на карте остаются видны","Map markers stay visible")})+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 0.8.37 • Прототип. Видимость и AI требуют проверки в игре.","Version 0.8.37 • Prototype. Visibility and AI need in-game verification.")+'</p>'+status()}
+function settings(){return heading(t("Настройки","Settings"))+'<input id="testcode" class="field" autocomplete="off" maxlength="8" placeholder="'+t("Код","Code")+'">'+button(t("Язык","Language"),()=>push("language"),{icon:"◎",right:lang==="ru"?"Русский":"English"})+button(t("Имена над питомцами","Pet name tags"),()=>act("names_toggle",{enabled:data.showNames===false}),{right:data.showNames===false?t("Выкл.","Off"):t("Вкл.","On"),sub:t("Метки на карте остаются видны","Map markers stay visible")})+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 0.8.38 • Прототип. Видимость и AI требуют проверки в игре.","Version 0.8.38 • Prototype. Visibility and AI need in-game verification.")+'</p>'+status()}
 function language(){
  return heading(t("Язык","Language"))+
  button("English",()=>act("language",{lang:"en"}),{right:lang==="en"?"✓":"",disabled:lang==="en"})+
@@ -325,7 +325,7 @@ async function act(op,args={}){
   data=res; lang=res.lang==="ru"?"ru":"en";
  }catch(e){
   err=String(e?.message||e);
-  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 0.8.37 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 0.8.37 timed out. Check vise.log and scripts/wildlife_companion.luau.");
+  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 0.8.38 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 0.8.38 timed out. Check vise.log and scripts/wildlife_companion.luau.");
  }
  finally{busy=false;document.querySelector("#live").textContent="●";render(initial)}
 }
