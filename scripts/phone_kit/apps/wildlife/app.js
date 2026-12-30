@@ -62,8 +62,6 @@ const msgs={calming:["Животное успокаивается…","Animal ca
  need_vip:["Требуется VIP-лакомство.","A VIP treat is required."],
  bag_near:["Подойди с сумкой к питомцу на 3 м.","Bring the bag within 3 m of your companion."],done:["Готово","Done"],animal_found:["Выбери способ приручения.","Choose a taming method."],tamed:["Новый питомец!","New companion!"],tame_failed:["Животное пока не доверяет тебе.","The animal is still wary."],tame_api_failed:["Игра не приняла команду приручения.","Game refused taming."],no_animal:["Подойди к обычному видимому животному и повтори поиск.","Approach a visible ambient animal and scan again."],game_not_ready:["Мир ещё не готов или API отсутствует.","World not ready or native API missing."],scan_unavailable:["API поиска недоступен.","Scan API unavailable."],predator_locked:["Хищник заблокирован до проверки дружелюбного AI.","Predator locked pending AI validation."],already_owned:["Этот питомец уже с тобой.","Already your pet."],active_limit:["Лимит одновременно активных питомцев.","Active companion limit."],pet_limit:["Лимит питомцев.","Pet limit."],already_active:["Питомец уже активен или призывается.","Already active or pending."],model_unavailable:["Игра не подтвердила модель.","Model not validated by game."],not_active:["Сначала приручи животное рядом.","Tame a nearby animal first."],cleanup:["Удаление не подтверждено; повторная проверка.","Removal unconfirmed; retrying."],money_unavailable:["Кошелёк игры недоступен.","Game wallet unavailable."],insufficient:["Недостаточно игровых денег.","Not enough game cash."],payment_locked:["Операция оплаты не подтверждена. Новые покупки заблокированы; см. README.","Payment uncertain. Purchases locked; see README."],save_failed:["Не удалось сохранить.","Save failed."],wait:["Подожди немного.","Wait a moment."],no_supply:["Нет расходника.","Supply unavailable."],capacity:["Нет места или предмета.","No space or item."],max_level:["Максимальный уровень.","Maximum level."],unavailable:["Действие недоступно.","Action unavailable."],invalid:["Недопустимое действие.","Invalid action."],refresh:["Данные обновились. Повтори действие.","State changed. Try again."],error:["Ошибка; см. vise.log.","Error; see vise.log."]};
 Object.assign(msgs,{
- raptor_missing:["VISE не видит модель раптора. Проверь локальный импорт.","VISE cannot see the raptor model. Check the local import."],
- raptor_ground:["Для вызова встань на ровную открытую площадку.","Stand on open, level ground to summon."],
  physical_prompt:["Игра не показывает содержимое. Сумка пока у тебя.","Contents unavailable. You still have the bag."],
  physical_carried:["Сумка закреплена. Содержимое не проверено.","Bag attached. Contents unverified."],
  physical_drop:["Подбери сумку и проверь вещи.","Pick up the bag and check its contents."],
@@ -149,15 +147,7 @@ function home(){
  button(t("Рюкзак","Supplies"),()=>push("supplies"),{icon:"◆",right:String(sum())})+
  button(t("Настройки","Settings"),()=>push("settings"),{icon:"⚙"})+status()
 }
-function raptorLink(){
- return button(t("Раптор · эксперимент","Raptor · experiment"),()=>push("raptor"),{sub:t("Визуальная модель","Visual model")});
-}
-function pets(){
- const ordinary=data.pets.map(p=>button(p.name,()=>push("pet",p.id),{icon:symbol(p.species),sub:label(p.species)+" · "+label(p.state)})).join("");
- const raptor=data.raptor?.enabled?raptorLink():"";
- const empty='<div class="empty"><div class="big">♡</div><strong>'+t("Пока никого","No companions yet")+'</strong><p>'+t("Найди животное в мире.","Find an animal in the world.")+'</p></div>'+button(t("Искать животное","Find animal"),()=>push("tame"),{icon:"◎"});
- return heading(t("Моя стая","My companions"),t("Каждый питомец — отдельная история.","Each animal has its own story."))+(ordinary+raptor||empty);
-}
+function pets(){return heading(t("Моя стая","My companions"),t("Каждый питомец — отдельная история.","Each animal has its own story."))+(data.pets.length?data.pets.map(p=>button(p.name,()=>push("pet",p.id),{icon:symbol(p.species),sub:label(p.species)+" · "+label(p.state)})).join(""):'<div class="empty"><div class="big">♡</div><strong>'+t("Пока никого","No companions yet")+'</strong><p>'+t("Найди животное в мире.","Find an animal in the world.")+'</p></div>'+button(t("Искать животное","Find animal"),()=>push("tame"),{icon:"◎"}))}
 function together(p){
  if(data.socialEnabled===false||p.attentionWait==null)return "";
  const live=["active","stay"].includes(p.state);
@@ -207,7 +197,6 @@ function catalog(){
  const index=Math.min(page.offset||0,last);
  const turn=step=>{page.offset=index+step;render(true)};
  return heading(t("Животные","Animals"),(index+1)+" / "+(last+1))+
- (data.raptor?.enabled?raptorLink():"")+
  species.slice(index*pageSize,(index+1)*pageSize).map(k=>'<div class="row"><strong>'+symbol(k)+' '+esc(label(k))+'</strong><span class="chip">'+(data.species[k].locked?'🔒':data.debugRoll?'100%':Math.round(data.species[k].chance*100)+'%')+'</span></div>').join("")+
  '<div class="pair">'+button(t("Назад по списку","Previous"),()=>turn(-1),{disabled:index===0,right:"‹",cls:"plain"})+
  button(t("Далее","Next"),()=>turn(1),{disabled:index===last,cls:"plain"})+'</div>';
@@ -263,28 +252,8 @@ function transfer(p){
 }
 function care(p){return heading(t("Здоровье и уход","Health & care"),p.name)+meter(t("Здоровье, %","Health, %"),p.condition,100)+'<p>'+t("Каждые 25 баллов привязанности дают +1% здоровья за 3 минуты вне боя.","Every 25 bond points restore 1% health per 3 minutes out of combat.")+'</p>'+button(t("Набор ухода","Care kit"),()=>act("care",{id:p.id}),{icon:"+",right:"×"+counts("care"),disabled:!counts("care")||p.condition===100&&p.bond===100})+button(t("Приём ветеринара","Vet visit"),()=>act("vet",{id:p.id}),{icon:"+",right:money(p.vetCost),disabled:p.condition===100||data.cash==null||data.cash<p.vetCost||data.journal})+status()}
 function rename(p){return heading(t("Новое имя","New name"))+'<input id="petname" class="field" maxlength="24" value="'+esc(p.name)+'" aria-label="Name">'+button(t("Сохранить","Save"),()=>act("rename",{id:p.id,name:document.querySelector("#petname").value.trim()}),{cls:"primary",right:"✓"})+status()}
-function settings(){return heading(t("Настройки","Settings"))+'<input id="testcode" class="field" autocomplete="off" maxlength="8" placeholder="'+t("Код","Code")+'">'+button(t("English","Русский"),()=>act("language",{lang:lang==="ru"?"en":"ru"}),{icon:"◎"})+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+(data.raptor?raptorLink():"")+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 0.8.25 • Прототип. Видимость и AI требуют проверки в игре.","Version 0.8.25 • Prototype. Visibility and AI need in-game verification.")+'</p>'+status()}
+function settings(){return heading(t("Настройки","Settings"))+'<input id="testcode" class="field" autocomplete="off" maxlength="8" placeholder="'+t("Код","Code")+'">'+button(t("English","Русский"),()=>act("language",{lang:lang==="ru"?"en":"ru"}),{icon:"◎"})+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 0.8.24 • Прототип. Видимость и AI требуют проверки в игре.","Version 0.8.24 • Prototype. Visibility and AI need in-game verification.")+'</p>'+status()}
 function predators(){return heading(t("Экспериментальный режим","Experimental mode"),t("Даже с проверкой группы и видимости игра может оставить хищника агрессивным. Используй только тестовое сохранение.","Even with group and visibility checks, the game may leave predators hostile. Use a test save."))+button(data.predatorTest?t("Выключить тест","Disable test"):t("Я понимаю. Включить тест","I understand. Enable test"),()=>act("predators",{enabled:!data.predatorTest}),{icon:"!",right:data.predatorTest?"ON":"OFF"})+status()}
-function raptor(){
- const r=data.raptor;
- if(!r)return settings();
- const states={
-  home:t("Дома","Home"),pending:t("Загрузка модели…","Loading model…"),
-  placed:t("Рядом","Nearby"),following:t("Следует","Following"),
-  returning:t("Убираем модель…","Removing model…"),failed:t("Модель недоступна. См. vise.log.","Model unavailable. See vise.log.")
- };
- let html=heading(t("Раптор · эксперимент","Raptor · experiment"),t("Отдельная статичная модель. Следование перемещает её по земле.","A separate static model. Follow moves it across the ground."));
- html+='<p>PBR Velociraptor (Animated) · Ferocious Industries · CC BY 4.0</p>';
- html+=button(r.enabled?t("Выключить эксперимент","Disable experiment"):t("Включить и сохранить профиль","Enable and save profile"),()=>act("raptor_enable",{enabled:!r.enabled}),{right:r.enabled?"ON":"OFF"});
- if(r.enabled||r.state==="returning")html+='<p>'+esc(states[r.state]||states.home)+'</p>';
- if(r.enabled){
-  if(data.ready&&!r.ready&&r.state==="home")html+='<p>'+esc(t("Требуется локальная модель VISE.","The local VISE model is required."))+'</p>';
-  html+=button(t("Призвать","Summon"),()=>act("raptor_summon"),{disabled:!(r.ready&&["home","failed"].includes(r.state))});
-  html+=button(t("За мной","Follow"),()=>act("raptor_follow"),{disabled:r.state!=="placed"});
-  html+=button(t("Домой","Send home"),()=>act("raptor_home"),{disabled:!["placed","following","pending"].includes(r.state)});
- }
- return html+status();
-}
 let lastMarkup="";
 // Phone-kit tracks the focused element by identity. Keep it mounted on refresh.
 function syncChildren(parent,source){
@@ -309,7 +278,7 @@ function render(focus=false){
  let markup;
  actions.length=0;
  if(!data){markup=heading("Wildlife Companion",busy?t("Связь с модом…","Connecting…"):t("Нет связи с модом","Backend unavailable"))+status()+button(t("Повторить","Retry"),()=>act("state"),{icon:"↻",disabled:busy});}
- else{lang=data.lang||lang; const page=current().page,p=getPet();const pages={home,heroSkills,catalog,pets,pet:()=>pet(p),treatChoice,shop,supplies,training:()=>p?training(p):pets(),equipment:()=>p?equipment(p):pets(),transfer:()=>p?transfer(p):pets(),care:()=>p?care(p):pets(),rename:()=>p?rename(p):pets(),settings,predators,raptor};
+ else{lang=data.lang||lang; const page=current().page,p=getPet();const pages={home,heroSkills,catalog,pets,pet:()=>pet(p),treatChoice,shop,supplies,training:()=>p?training(p):pets(),equipment:()=>p?equipment(p):pets(),transfer:()=>p?transfer(p):pets(),care:()=>p?care(p):pets(),rename:()=>p?rename(p):pets(),settings,predators};
  markup=(page==="home"?"":button(t("Назад","Back"),back,{cls:"back",right:""}))+ (pages[page]||home)();
  }
  const badge=document.querySelector(".brand small");
@@ -353,7 +322,7 @@ async function act(op,args={}){
   data=res; lang=data.lang; 
  }catch(e){
   err=String(e?.message||e);
-  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 0.8.25 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 0.8.25 timed out. Check vise.log and scripts/wildlife_companion.luau.");
+  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 0.8.24 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 0.8.24 timed out. Check vise.log and scripts/wildlife_companion.luau.");
  }
  finally{busy=false;document.querySelector("#live").textContent="●";render(initial)}
 }
@@ -383,6 +352,6 @@ window.addEventListener("keydown",e=>{
  if(code.endsWith("krendel"))accept("krendel");else accept(code);
 });
 setInterval(()=>{if(!busy&&(data?.retry>0||data?.feeding||data?.calming)&&current().page==="treatChoice")act("state")},1000);
-setInterval(()=>{if(!busy&&data&&["heroSkills","home","care","pet","pets","equipment","transfer","shop","raptor"].includes(current().page))act("state")},1500);
+setInterval(()=>{if(!busy&&data&&["heroSkills","home","care","pet","pets","equipment","transfer","shop"].includes(current().page))act("state")},1500);
 act("state");
 })();
