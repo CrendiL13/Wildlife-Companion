@@ -36,3 +36,5 @@ Story missions and cutscenes send companions home. Carried bags are dropped near
 Nearby land pets in Follow mode respond to health loss attributed to a shooting or melee NPC. Stay disables automatic defense.
 
 An accepted companion command plays a distinct whistle for that command at the player’s location.
+
+Large land pets require a supported truck, cargo van or pickup, such as the Benson, Mule, Speedo or Bison. Small and medium pets can also travel in passenger cars.

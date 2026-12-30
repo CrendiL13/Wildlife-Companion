@@ -2074,7 +2074,22 @@ return function(C,M,V)
    trace("dog","model="..a.model.." speech_stop="..(sent and "requested" or "unavailable"))
   end
  end
- -- Only ordinary passenger cars and pets small enough for a passenger seat.
+ -- Vehicle model keys from the 1.0.2.1 catalog. No trunk slot count is exposed.
+ local cargoModels={}
+ for _,name in ipairs({
+  "benson","mule","boxville","burrito","rumpo","speedo","yougaxl","youga2",
+  "bison","bison1800","bison3800","bison900","bison4","bobcatxl","caracara4x4",
+  "contender","declasse500","montagnepu","rebel","sandking_4dr","sandkingxt",
+  "walton","yosemite","yosemite1500","guardiantx2","kamacho"
+ }) do
+  cargoModels[hashkey(V.mm3_64(name))]=true
+ end
+ local function requiresCargo(p)
+  return M.bagLimit(p)==2
+ end
+ local function cargoVehicle(model)
+  return cargoModels[hashkey(model)]==true
+ end
  local rideSpecies={dog=true,cat=true,rabbit=true,fox=true,raccoon=true,skunk=true,opossum=true,pig=true}
  local function vehicleOf(ped)
   -- VISE 1.2.1 registers this native as PED::GET_VEHICLE_PED_IS_USING.
@@ -2155,6 +2170,7 @@ return function(C,M,V)
   local carModel=get("ENTITY::GET_ENTITY_MODEL","h->u64",car)
   if not x or not carModel or not all({"ENTITY::SET_ENTITY_COORDS_NO_OFFSET","ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS",
    "ENTITY::SET_ENTITY_COLLISION","ENTITY::SET_ENTITY_VISIBLE","ENTITY::GET_ENTITY_COLLISION_DISABLED"}) then return false end
+  if requiresCargo(p) and not cargoVehicle(carModel) then return false end
   local ride={car=car,carModel=carModel,method="hidden",safe={x,y,z},nextMove=A.elapsed,nextGround=A.elapsed}
   a.ride=ride
   local stoppedTasks=call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false)
@@ -2320,7 +2336,20 @@ return function(C,M,V)
   if car~=a.rejectedRide and car~=nil then a.rejectedRide=nil end
   if car==a.rejectedRide or not readyToBoard(a,p,me,car) then return false end
   local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",car)
-  if not model or get("0x53852E42645E00E9","u64->b",model)~=true then return false end
+  if not model then return false end
+  local cargoCar=cargoVehicle(model)
+  if not cargoCar and get("0x53852E42645E00E9","u64->b",model)~=true then return false end
+  if requiresCargo(p) then
+   if cargoCar then return startHidden(a,p,car) end
+   a.rejectedRide=car
+   if A.elapsed>=(A.nextCargoNotice or 0) then
+    A.nextCargoNotice=A.elapsed+4
+    bagNotice("Для крупного питомца нужен грузовик, фургон или пикап.",
+     "Large pets need a truck, cargo van or pickup.")
+   end
+   trace("ride","id="..p.id.." cargo required model="..tostring(model))
+   return false
+  end
   if not rideSpecies[p.species] then return startHidden(a,p,car) end
   local seats=get("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS","h->i32",car)
   if type(seats)~="number" or seats<1 or seats>15 then return startHidden(a,p,car) end
