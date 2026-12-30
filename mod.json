@@ -4,7 +4,7 @@
   "name":"Wildlife Companion",
   "version":"1.0.0",
   "authors":["Wildlife Companion"],
-  "license":"Private",
+  "license":"MIT",
   "kind":"data",
   "framework":{"id":"vise","version":">=0.5.2"},
   "entry":"scripts/phone_kit/apps/wildlife/app.json",

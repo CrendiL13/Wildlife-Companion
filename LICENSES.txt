@@ -1,5 +1,5 @@
 Wildlife Companion
-License status declared in mod.json: Private.
+Released under the MIT License. See LICENSE for the full text.
 
 Required dependencies, distributed separately
 VISE (MIT)
