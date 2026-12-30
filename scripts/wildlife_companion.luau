@@ -1,4 +1,4 @@
--- Wildlife Companion 0.8.30 | original game logic; phone-kit dependency
+-- Wildlife Companion 0.8.31 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -320,7 +320,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 0.8.30 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 0.8.31 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -966,7 +966,7 @@ return function(C,M,V)
   if N.available() then for id in pairs(cargo) do drop(id) end end
   if reason~="shutdown" then
    A.cancelCalming()
-   for id in pairs(A.active) do A.undoAdopt(id) end
+   for id in pairs(A.active) do A.undoAdopt(id,true) end
    A.releaseHome()
    for id,r in pairs(A.pending) do
     local ok,state,h=call("VISE::_CREATE_RESULT","u32->i32,h",r.request)
@@ -1480,9 +1480,13 @@ return function(C,M,V)
   A.pending[p.id]={request=id,start=A.elapsed,model=p.model,owner=me}
   A.status[p.id]="pending"; return true
  end
- function A.undoAdopt(id)
+ function A.undoAdopt(id,unloading)
   clearMark(id)
   local current=A.active[id]
+  if current and current.ride and current.ride.method=="attach" and not A.releaseAttachedRide(current,unloading) then
+   current.cleanup=true; A.status[id]="cleanup"
+   return
+  end
   if cargo[id] and not drop(id) then
    if current then current.cleanup=true; A.status[id]="cleanup" end
    return
@@ -1895,10 +1899,107 @@ return function(C,M,V)
   trace("ride","id="..p.id.." seat="..ride.seat.." method="..method.." "..(sent and "requested" or "call failed"))
   return sent
  end
+ -- Passenger bones are optional. Never attach at a generic origin if a seat bone is missing.
+ local seatBones={[0]="seat_pside_f","seat_dside_r","seat_pside_r"}
+ local function attachedToCar(a,ride)
+  return get("ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY","h,h->b",a.h,ride.car)
+ end
+ local function exitPoint(car,seat)
+  local outZ,outNormal=buffer.create(4),buffer.create(16)
+  local side=seat==1 and -2.4 or 2.4
+  for _,offset in ipairs({side,-side}) do
+   local ok,x,y,z=call("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",car,offset,-1.25,0)
+   if ok and type(x)=="number" and type(y)=="number" and type(z)=="number"
+     and get("MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD","v3,buf,buf->b",x,y,z+2,outZ,outNormal)==true then
+    local ground=buffer.readf32(outZ,0)
+    if math.abs(z-ground)<=2 then return x,y,ground+.12 end
+   end
+  end
+ end
+ function A.releaseAttachedRide(a,unloading)
+  local ride=a.ride
+  if exists(a.h)==false or knownDifferent(a.h,a.model) then a.ride=nil;return true end
+  if not same(a.h,a.model) then return false end
+  if not exists(ride.car) then
+   if get("ENTITY::IS_ENTITY_ATTACHED_TO_ANY_VEHICLE","h->b",a.h)~=false then return false end
+   a.ride=nil;return true
+  end
+  local attached=attachedToCar(a,ride)
+  if attached==false then a.ride=nil;return true end
+  if attached~=true or (not unloading and not stopped(ride.car)) then return false end
+  local x,y,z=exitPoint(ride.car,ride.seat)
+  if not x and not unloading then return false end
+  if not call("ENTITY::DETACH_ENTITY","h,b,b->",a.h,true,true) or attachedToCar(a,ride)~=false then return false end
+  if x then
+   if not call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",a.h,x,y,z,false,false,false,0) then
+    trace("ride","seat="..ride.seat.." method=attach detached, ground placement failed")
+   end
+  end
+  a.ride=nil
+  a.last=A.elapsed-7
+  a.retryRide=A.elapsed+2
+  trace("ride","seat="..ride.seat.." method=attach detached")
+  return true
+ end
+ local function requestAttachedRide(a,p,ride)
+  if p.species~="dog" and p.species~="cat" then return false end
+  local name=seatBones[ride.seat]
+  if not name or not all({"ENTITY::ATTACH_ENTITY_TO_ENTITY","ENTITY::DETACH_ENTITY","ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY",
+    "ENTITY::SET_ENTITY_COORDS_NO_OFFSET","MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD"}) then return false end
+  for _,kind in ipairs({"PED","VEHICLE","OBJECT"}) do
+   if get("ENTITY::IS_ENTITY_ATTACHED_TO_ANY_"..kind,"h->b",a.h)~=false then return false end
+  end
+  local bone=get("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME","h,i32->i32",ride.car,V.joaat(name))
+  if type(bone)~="number" or bone<0 then
+   trace("ride","id="..p.id.." seat="..ride.seat.." method=attach anchor unavailable")
+   return false
+  end
+  if not exitPoint(ride.car,ride.seat) then
+   trace("ride","id="..p.id.." method=attach no ground beside car")
+   return false
+  end
+  if not call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false) then return false end
+  ride.method="attach"
+  ride.checkAt=A.elapsed+1.5
+  -- Radian rotation, collision off between parent and pet, child is a ped.
+  local sent=call("ENTITY::ATTACH_ENTITY_TO_ENTITY","h,h,i32,v3,v3,b,b,b,b,i32->",
+   a.h,ride.car,bone,0,0,.12,0,0,0,false,false,false,true,2)
+  trace("ride","id="..p.id.." seat="..ride.seat.." method=attach "..(sent and "requested" or "call failed"))
+  -- Keep tracking the relationship even after a call error, which may have side effects.
+  return true
+ end
  local function rideWithOwner(a,p,me)
   if not rideSpecies[p.species] or a.temporary then return false end
   local ride=a.ride
   if ride then
+   if ride.method=="attach" then
+    if not exists(ride.car) then return not A.releaseAttachedRide(a,false) end
+    local attached=attachedToCar(a,ride)
+    if not attached then
+     if A.elapsed<ride.checkAt and not ride.confirmed then return true end
+     if attached==nil then return true end
+     if not ride.confirmed then
+      a.rejectedRide=ride.car
+      trace("ride","id="..p.id.." seat="..ride.seat.." method=attach not confirmed")
+     end
+     a.ride=nil;a.last=A.elapsed-7
+     return false
+    end
+    if not ride.confirmed then
+     ride.confirmed=true
+     trace("ride","id="..p.id.." seat="..ride.seat.." method=attach confirmed")
+    end
+    local heroCar=vehicleOf(me)
+    if A.elapsed>=ride.checkAt and (a.mode~="follow" or a.owner~=me
+      or (heroCar~=nil and heroCar~=ride.car) or not passengerSeatFree(ride.car,ride.seat)) then
+     if A.releaseAttachedRide(a,false) then
+      if heroCar==ride.car then a.rejectedRide=ride.car end
+      return false
+     end
+     ride.checkAt=A.elapsed+1
+    end
+    return true
+   end
    if not exists(ride.car) then
     a.ride=nil
     return false
@@ -1925,6 +2026,8 @@ return function(C,M,V)
     if ride.method=="warp" and heroCar==ride.car and passengerSeatFree(ride.car,ride.seat)
       and readyToBoard(a,p,me,ride.car) and requestRide(a,p,ride,"set") then return true end
     trace("ride","id="..p.id.." seat="..ride.seat.." method="..ride.method.." not confirmed")
+    if heroCar==ride.car and passengerSeatFree(ride.car,ride.seat)
+      and readyToBoard(a,p,me,ride.car) and requestAttachedRide(a,p,ride) then return true end
     a.rejectedRide=ride.car
    end
    a.ride=nil
@@ -2312,6 +2415,7 @@ return function(C,M,A,V)
    end
    p.guarded=A.guarded(p.id);p.waterOnly=A.waterOnly(p);p.temporary=A.active[p.id]~=nil and A.active[p.id].temporary==true; p.linked=A.home[p.id]~=nil; p.carrierEligible=M.carrierEligible(p);p.bagLimit=M.bagLimit(p);p.carrierLevel=M.carrierLevel(p);p.canCarry=A.canCarry(p);p.state=A.status[p.id] or "home"; p.used=M.used(p.bag); p.capacity=M.capacity(p.bag)
    local active=A.active[p.id]; p.riding=active and active.ride and active.ride.confirmed or nil
+   p.rideVisual=p.riding and active.ride.method=="attach" or nil
    p.levels={damage=p.levels.damage,speed=p.levels.speed,vitality=p.levels.vitality}
    p.costs={}; for _,k in ipairs(C.skills) do p.costs[k]=M.cost(p,k) or 0 end
    p.vetCost=C.vetBase+math.floor(C.species[p.species].lo*.15)
@@ -2455,7 +2559,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.30: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.31: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -2463,7 +2567,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="0.8.30"
+  v.backend="0.8.31"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -2662,11 +2766,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 0.8.30: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 0.8.31: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 0.8.30 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 0.8.31 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()

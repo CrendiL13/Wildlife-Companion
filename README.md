@@ -1,4 +1,4 @@
-# Wildlife Companion 0.8.30
+# Wildlife Companion 0.8.31
 
 Test build for single-player GTA VI 1.0.2.1 with VODKA/VISE 1.2.1 and Phone-kit 0.3.0.
 
@@ -23,3 +23,5 @@ If the bag command fails, keep the bag visible on the ground and send the releva
 If a companion does not board, check the `ride` lines in `vise.log`. `requested` means the game was asked to place the pet in a free passenger seat. `confirmed` means the seat check found the pet there.
 
 For a boarding problem, send both `method=warp` and `method=set` log lines if present. The second method runs only when the first did not seat the pet and the seat is still free.
+
+If normal seating fails, a dog or cat can ride using a visual attachment at a free passenger seat with a usable vehicle bone. The game still sees the real seat as free. A stop with ground next to the car is required to detach and place the pet outside. Check `method=attach` in the ride log during testing.
