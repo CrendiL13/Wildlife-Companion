@@ -1,4 +1,4 @@
--- Wildlife Companion 0.8.34 | original game logic; phone-kit dependency
+-- Wildlife Companion 0.8.35 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -142,6 +142,7 @@ return function(C,modelHash)
  function M.valid(s)
   if type(s)~="table" or s.version~=2 or not integer(s.nextId,1,1000000000) or not integer(s.revision,0,1000000000) or not integer(s.spent,0,1000000000000) or (s.lang~="ru" and s.lang~="en") or not validItems(s.supplies) or type(s.pets)~="table" or #s.pets>C.maxPets then return false end
   if s.preferredTreat~=nil and s.preferredTreat~="ordinary" and s.preferredTreat~="premium" and s.preferredTreat~="elite" then return false end
+  if s.showNames~=nil and type(s.showNames)~="boolean" then return false end
   if s.socialEnabled~=nil and type(s.socialEnabled)~="boolean" then return false end
   if (s.predatorChoice~=nil and type(s.predatorChoice)~="boolean") or type(s.predatorTest)~="boolean" then return false end
   if s.handlers~=nil then
@@ -261,6 +262,10 @@ return function(C,modelHash)
   return math.max(.45,(1+.10*(p.levels.speed or p.levels.stamina))*(1-.32*load)*(0.65+.35*p.condition/100))
  end
  function M.apply(s,op,a,key)
+  if op=="names_toggle" then
+   if type(a.enabled)~="boolean" then return nil,"invalid" end
+   s.showNames=a.enabled;return 0
+  end
   if op=="social_toggle" then
    if type(a.enabled)~="boolean" then return nil,"invalid" end
    s.socialEnabled=a.enabled;return 0
@@ -320,7 +325,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 0.8.34 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 0.8.35 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -504,7 +509,7 @@ return function(C,M,V)
  local wheelRu={"Призвать","За мной","Ждать","Атаковать","Домой","Отмена","Взять","Вернуть"}
  local wheelEn={"Summon","Follow","Stay","Attack","Home","Cancel","Fetch","Return"}
  local function drawWheel()
-  if not wheel.open or not wheel.pet then return end
+  if not wheel.open or not wheel.pet or not wheel.allowed then return end
   local cx,cy=Draw.width()/2,Draw.height()/2
   local r=math.min(cx,cy)*.56
   local labels=wheel.lang=="en" and wheelEn or wheelRu
@@ -515,22 +520,48 @@ return function(C,M,V)
   local function disk(x,y,radius,color)
    Draw.round_rect(x-radius,y-radius,2*radius,2*radius,radius,color)
   end
-  disk(cx,cy,r*1.05,{7,18,29,.88})
+  local mint={92,240,201,1}
+  local muted={146,162,174,1}
+  local dark={9,21,31,1}
+  local function fit(t,x,y,size,limit,color)
+   textAt(t,x,y,size*math.min(1,limit/math.max(1,Draw.measure(t,size))),color)
+  end
+  disk(cx,cy+r*.016,r*1.037,{0,5,12,.35})
+  disk(cx,cy,r*1.012,{107,170,174,.77})
+  disk(cx,cy,r,{15,32,45,.98})
   for i=1,8 do
    local angle=(i-1)*math.pi/4-math.pi/2
-   local enabled=wheel.allowed[i]
+   local dx,dy=math.cos(angle),math.sin(angle)
+   local edge=angle+math.pi/8
+   local ex,ey=math.cos(edge),math.sin(edge)
+   Draw.line(cx+ex*r*.425,cy+ey*r*.425,cx+ex*r*.982,cy+ey*r*.982,r*.005,{75,99,112,.88})
    local selected=i==wheel.choice
-   local x,y=cx+math.cos(angle)*r*.71,cy+math.sin(angle)*r*.71
-   local ink=selected and enabled and {5,28,35,1} or (enabled and white or {145,154,167,1})
-   disk(x,y,r*.257,selected and {63,214,182,1} or {42,61,79,.96})
-   textAt(tostring(i),x,y-r*.085,r*.085,ink)
-   textAt(labels[i],x,y+r*.046,r*.079,ink)
+   local enabled=wheel.allowed[i]
+   local accent=enabled and (i==4 and {255,151,117,1} or mint) or {172,181,190,1}
+   local x,y=cx+dx*r*.72,cy+dy*r*.72
+   if selected then
+    disk(x,y,r*.233,enabled and {31,70,78,1} or {46,55,67,1})
+    local hx,hy=cx+dx*r*.99,cy+dy*r*.99
+    Draw.line(hx-dy*r*.135,hy+dx*r*.135,hx+dy*r*.135,hy-dx*r*.135,r*.022,accent)
+   end
+   local keySize=selected and .078 or .066
+   disk(x,y-r*.072,r*keySize,selected and accent or (enabled and {47,82,94,1} or {35,49,62,1}))
+   textAt(tostring(i),x,y-r*.072,r*.093,selected and dark or (enabled and mint or muted))
+   fit(labels[i],x,y+r*.087,r*.09,r*.405,selected and accent or (enabled and white or muted))
   end
-  local name=wheel.pet.name
-  local width=Draw.measure(name,r*.125)
-  textAt(name,cx,cy-r*.045,r*.125*math.min(1,r*.75/math.max(1,width)))
-  textAt(wheel.index.." / "..wheel.count,cx,cy+r*.105,r*.085,{92,230,197,1})
-  textAt(wheel.pad and "LB / RB   •   RS" or (wheel.lang=="en" and "PgUp / PgDn   •   1–8   •   Release G" or "PgUp / PgDn   •   1–8   •   Отпусти G"),cx,cy+r*1.16,r*.09)
+  disk(cx,cy,r*.432,{65,116,122,1})
+  disk(cx,cy,r*.422,dark)
+  -- Paw mark drawn using the same atlas as the wheel.
+  disk(cx,cy-r*.151,r*.047,mint)
+  for _,side in ipairs({-1,1}) do
+   disk(cx+side*r*.067,cy-r*.194,r*.022,mint)
+   disk(cx+side*r*.025,cy-r*.231,r*.023,mint)
+  end
+  fit(wheel.pet.name,cx,cy+r*.015,r*.132,r*.74,white)
+  textAt(wheel.index.." / "..wheel.count,cx,cy+r*.164,r*.085,mint)
+  local hint=wheel.pad and "LB / RB   •   RS" or (wheel.lang=="en" and "PgUp / PgDn   •   1–8   •   Release G" or "PgUp / PgDn   •   1–8   •   Отпусти G")
+  Draw.round_rect(cx-r,cy+r*1.083,2*r,r*.182,r*.091,{9,21,31,.94})
+  fit(hint,cx,cy+r*1.174,r*.087,r*1.84,white)
   wheel.drawn=true
  end
  function A.wheelTick(pets,lang,blocked)
@@ -638,7 +669,7 @@ return function(C,M,V)
     end
    end
   end
-  function A.presentation(dt,getPet)
+  function A.presentation(dt,getPet,showNames)
    if not drawNames or (not wheel.open and (nameDistance==0 or not next(A.active))) then return end
    if ui and ui.phone and optional(ui.phone.is_open)==true then return end
    local me=player(); if not me then return end
@@ -659,7 +690,7 @@ return function(C,M,V)
         if distance<=C.worldDotDistance and Draw.round_rect then
          Draw.round_rect(px-4,py-11,8,8,4,{66,153,255,1})
         end
-        if distance<=nameDistance and Draw.need_text(p.name) then
+        if showNames~=false and distance<=nameDistance and Draw.need_text(p.name) then
          Draw.text(p.name,px+1,py+1,{size=20,align="center",color={0,0,0,.9}})
          Draw.text(p.name,px,py,{size=20,align="center",color={120,204,255,1}})
         end
@@ -2667,7 +2698,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.34: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 0.8.35: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -2675,7 +2706,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="0.8.34"
+  v.backend="0.8.35"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -2842,7 +2873,7 @@ return function(C,M,A,V)
    if not ok then retryMap=A.elapsed+2;A.trace("map","retry "..tostring(err)) end
   end
   if A.elapsed>=retryDraw then
-   local ok,err=pcall(A.presentation,dt,profileFor)
+   local ok,err=pcall(A.presentation,dt,profileFor,s.showNames)
    if not ok then retryDraw=A.elapsed+2;A.trace("labels","retry "..tostring(err)) end
   end
  end)
@@ -2874,11 +2905,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 0.8.34: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 0.8.35: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 0.8.34 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 0.8.35 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()

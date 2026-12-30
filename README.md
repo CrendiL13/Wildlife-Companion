@@ -1,4 +1,4 @@
-# Wildlife Companion 0.8.34
+# Wildlife Companion 0.8.35
 
 Test build for single-player GTA VI 1.0.2.1 with VODKA/VISE 1.2.1 and Phone-kit 0.3.0.
 
@@ -28,3 +28,5 @@ If normal seating fails, a dog or cat can ride using a visual attachment at a fr
 Land companions can use experimental hidden transport when seating and visual attachment are unavailable. Board a stopped car with a nearby companion set to Follow. On exit, the companion reappears near the car or at the last usable ground position. Look for method=hidden in vise.log.
 
 Purchases use cash first, then BuckMe for the difference. If the bank is unavailable, only cash counts.
+
+Settings → Pet name tags hides or shows names above pets. Map markers and the G wheel stay visible.
