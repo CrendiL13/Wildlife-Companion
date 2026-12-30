@@ -1337,6 +1337,185 @@ return function(C,M,V)
   return ok and exists(h)==false
  end
  A.removeSpawn=remove
+ -- The experiment tracks a single add-on object and keeps its profile outside the v2 pet list.
+ do
+  local R={}
+  A.raptor=R
+  local key,model="wildlife_raptor_profile_v1","wildlife_raptor_preview"
+  local readOK,profile=pcall(V.storage.get,key)
+  readOK=readOK and (profile==nil or profile=="enabled" or profile=="disabled")
+  local enabled=readOK and profile=="enabled"
+  local state="home"
+  local object,nextTick
+  local required={
+   "VISE::_CREATE_OBJECT_TRACKED","VISE::_CREATE_RESULT","VISE::_CREATE_RELEASE",
+   "STREAMING::IS_MODEL_VALID","ENTITY::DOES_ENTITY_HAVE_DRAWABLE","ENTITY::IS_ENTITY_VISIBLE",
+   "ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","ENTITY::GET_ENTITY_HEADING",
+   "ENTITY::SET_ENTITY_COORDS_NO_OFFSET","ENTITY::SET_ENTITY_HEADING",
+   "ENTITY::SET_ENTITY_COLLISION","ENTITY::FREEZE_ENTITY_POSITION",
+   "ENTITY::IS_ENTITY_A_MISSION_ENTITY","ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT","ENTITY::DELETE_ENTITY",
+   "MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD","PED::IS_PED_IN_ANY_VEHICLE","ANIMSCENE::_IS_CUTSCENE_PLAYING"
+  }
+  local function setState(nextState)
+   if state~=nextState then trace("raptor",state.." -> "..nextState); state=nextState end
+  end
+  local function ready()
+   return A.ready>=C.minimumReady and N.available()
+  end
+  local function availableModel()
+   return get("STREAMING::IS_MODEL_VALID","u64->b",V.mm3_64(model))==true
+  end
+  function R.state()
+   return {enabled=enabled,state=state,ready=enabled and ready() and availableModel()}
+  end
+  local function onFoot(me)
+   return me and get("PED::IS_PED_IN_ANY_VEHICLE","h,b,b,b->b",me,false,false,false)==false
+    and get("ANIMSCENE::_IS_CUTSCENE_PLAYING","->b")==false
+  end
+  local function ground(x,y,z)
+   local outZ,outNormal=buffer.create(4),buffer.create(16)
+   if get("MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD","v3,buf,buf->b",x,y,z+2,outZ,outNormal)~=true then return end
+   local hit=buffer.readf32(outZ,0)
+   if math.abs(z-hit)<2 then return hit+.025 end
+  end
+  local function offset(me)
+   local ok,x,y,z=call("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",me,1.8,-2.8,0)
+   if ok and type(x)=="number" and type(y)=="number" and type(z)=="number" then return x,y,z end
+  end
+  local function home(finalState)
+   if object then
+    object.finish=object.finish or finalState
+    setState("returning")
+   else
+    setState(finalState)
+   end
+  end
+  function R.action(op,args)
+   if op=="raptor_enable" then
+    if type(args.enabled)~="boolean" then return false,"invalid" end
+    if not readOK then return false,"save_failed" end
+    if enabled~=args.enabled then
+     local ok,saved=pcall(V.storage.set,key,args.enabled and "enabled" or "disabled")
+     if not ok or saved~=true then return false,"save_failed" end
+     enabled=args.enabled
+     if not enabled then home("home") end
+    end
+    return true,"done"
+   end
+   if op=="raptor_home" then home("home");return true,"ready" end
+   if not enabled then return false,"unavailable" end
+   if op=="raptor_follow" then
+    if state~="placed" then return false,"unavailable" end
+    setState("following")
+    return true,"ready"
+   end
+   if op~="raptor_summon" then return false,"invalid" end
+   if object then return false,"already_active" end
+   if not ready() then return false,"game_not_ready" end
+   if not all(required) then
+    trace("raptor","required VISE native unavailable")
+    return false,"spawn_unavailable"
+   end
+   if not availableModel() then return false,"raptor_missing" end
+   local me=player()
+   if not onFoot(me) then return false,"raptor_ground" end
+   local x,y,z=offset(me)
+   z=x and ground(x,y,z)
+   if not z then return false,"raptor_ground" end
+   local request=get("VISE::_CREATE_OBJECT_TRACKED","u64,v3,b->u32",V.mm3_64(model),x,y,z,true)
+   if type(request)~="number" or request==0 then return false,"spawn_unavailable" end
+   object={request=request,owner=me,started=A.elapsed}
+   setState("pending")
+   return true,"ready"
+  end
+  local function finish(r,result)
+   if r.request then call("VISE::_CREATE_RELEASE","u32->",r.request) end
+   object=nil
+   setState(result)
+  end
+  local function poll(r)
+   -- Keep the tracked request until the returned entity can be identified.
+   local ok,result,h=call("VISE::_CREATE_RESULT","u32->i32,h",r.request)
+   if not ok then return end
+   if result==0 or result==3 then finish(r,r.finish or "failed");return end
+   if result~=2 then return end
+   if exists(h)==true and knownDifferent(h,model) then finish(r,"failed");return end
+   if not same(h,model) then
+    if A.elapsed-r.started>17 and exists(h)==false then finish(r,r.finish or "failed") end
+    return
+   end
+   call("VISE::_CREATE_RELEASE","u32->",r.request)
+   r.request=nil
+   r.h=h
+  end
+  local function position(r,me)
+   local tx,ty,tz=offset(me)
+   local x,y,z=coords(r.h)
+   if not tx or not x then return false end
+   local dx,dy=tx-x,ty-y
+   local distance=math.sqrt(dx*dx+dy*dy)
+   if distance>18 then return false end
+   if distance<.15 then return true end
+   local step=math.min(1,.55/distance)
+   x,y=x+dx*step,y+dy*step
+   z=ground(x,y,tz)
+   if not z then return end
+   return call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",r.h,x,y,z,false,false,false,0)
+    and call("ENTITY::SET_ENTITY_HEADING","h,f32->",r.h,math.deg(math.atan2(-dx,dy))%360)
+  end
+  function R.tick()
+   local r=object
+   if not r or A.elapsed<(nextTick or 0) then return end
+   nextTick=A.elapsed+.1
+   local me=player()
+   if me~=r.owner or not onFoot(me) then home("home") end
+   if r.request then
+    if A.elapsed-r.started>C.spawnTimeout then home("failed") end
+    poll(r)
+    return
+   end
+   if r.finish then
+    nextTick=A.elapsed+.5
+    if exists(r.h)==true and knownDifferent(r.h,model) then finish(r,"failed");return end
+    if A.removeSpawn(r.h,model) then finish(r,r.finish)
+    elseif not r.warned then trace("raptor","cleanup unconfirmed");r.warned=true end
+    return
+   end
+   if not same(r.h,model) then home("failed");return end
+   if state=="pending" then
+    if not r.configured then
+     local heading=get("ENTITY::GET_ENTITY_HEADING","h->f32",me)
+     if type(heading)~="number"
+      or not call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",r.h,false,false,false)
+      or not call("ENTITY::FREEZE_ENTITY_POSITION","h,b->",r.h,true)
+      or not call("ENTITY::SET_ENTITY_HEADING","h,f32->",r.h,heading) then home("failed");return end
+     r.configured=true
+    end
+    if A.visible(r.h) then setState("placed")
+    elseif A.elapsed-r.started>C.spawnTimeout then home("failed") end
+   elseif state=="following" then
+    local moved=position(r,me)
+    if moved==true then r.groundLost=nil
+    elseif moved==false then home("failed")
+    else
+     r.groundLost=r.groundLost or A.elapsed
+     if A.elapsed-r.groundLost>2 then home("failed") end
+    end
+   end
+  end
+  function R.unload()
+   if not object or not N.available() then return end
+   local r=object
+   if r.request then poll(r) end
+   if r.h and not A.removeSpawn(r.h,model) then trace("raptor","unload cleanup unconfirmed; restart Runner") end
+   if r.request and object then
+    trace("raptor","unload during pending spawn; restart Runner")
+    call("VISE::_CREATE_RELEASE","u32->",r.request)
+   end
+  end
+  V.on_tick(function() if object and N.available() then R.tick() end end)
+  if V.on_unload then V.on_unload(R.unload) end
+ end
  local aquatic={dolphin=true,whale=true,manatee=true,lobster=true,crawfish=true}
  function A.waterOnly(p) return aquatic[p.species]==true or p.model=="crr_turtle_seagreen_m_00" or p.model=="crc_crab_stoneflorida_m_00" end
  -- "Home" ends following without returning a nearby predator to its wild AI.
@@ -2197,6 +2376,7 @@ return function(C,M,A,V)
  end
  local function state()
   local result=M.copy(s); result.journal=s.journal~=nil
+  result.raptor=A.raptor.state()
   result.handlers=nil
   result.skillsHero=M.progress(s,A.heroKey())
   result.walkId=walk and walk.id
@@ -2260,6 +2440,7 @@ return function(C,M,A,V)
   end
   local function action(op,a)
    if op=="state" then return true,"ready" end
+   if string.sub(op,1,7)=="raptor_" then return A.raptor.action(op,a) end
    if op=="debug_roll" and type(a.enabled)=="boolean" then
     debugRoll=a.enabled;A.trace("debug","DEBUG 100% enabled="..tostring(debugRoll));return true,"done"
    end
@@ -2596,7 +2777,7 @@ return function(C,M,A,V)
   if c.op~="state" then
    if type(nonce)~="string" or #nonce>80 or #nonce<1 then reply(c.id,false,"invalid"); return end
    if seen[nonce] then sendState(c.id); return end
-   if c.args.revision~=s.revision and c.op~="dismiss" and c.op~="scan" then note="refresh"; sendState(c.id); return end
+   if c.args.revision~=s.revision and c.op~="dismiss" and c.op~="raptor_home" and c.op~="scan" then note="refresh"; sendState(c.id); return end
   end
   local ok,done,msg=pcall(action,c.op,c.args)
   if not ok then V.log("Wildlife action failed: "..tostring(done)); note="error"
