@@ -13,3 +13,16 @@ button{cursor:pointer;color:var(--paper);border:1px solid var(--line);background
 #screen[data-page="settings"]>* ,#screen[data-page="colorPicker"]>*{scroll-margin-block:10px}
 #screen[data-page="settings"] .back,#screen[data-page="colorPicker"] .back{width:100%;text-align:left}
 .tint-blue .symbol{color:#5cbeff}.tint-red .symbol{color:#ff5353}.tint-yellow .symbol{color:#ffdc41}.tint-white .symbol{color:white}.tint-purple .symbol{color:#bb7eff}
+
+#cheat-notice{
+ position:fixed;
+ inset:8px 10px auto;
+ z-index:100;
+ padding:12px 8px;
+ border-radius:14px;
+ background:var(--green);
+ color:var(--dark);
+ text-align:center;
+ font-weight:800;
+ pointer-events:none;
+}

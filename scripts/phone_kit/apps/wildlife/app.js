@@ -319,7 +319,7 @@ function render(focus=false){
  markup=(page==="home"?"":button(t("Назад","Back"),back,{cls:"back",right:""}))+ (pages[page]||home)();
  }
  const badge=document.querySelector(".brand small");
- if(badge)badge.textContent=data?.debugRoll?"DEBUG 100%":"COMPANION";
+ if(badge)badge.textContent=data?.debugRoll?t("ПРИРУЧЕНИЕ 100%","TAMING 100%"):"COMPANION";
  if(!focus&&markup===lastMarkup)return;
  lastMarkup=markup;
  root.dataset.page=current().page;
@@ -336,6 +336,21 @@ function render(focus=false){
  }
  root.querySelectorAll("[data-action]").forEach(b=>b.onclick=()=>{if(!busy&&!b.disabled)actions[+b.dataset.action]?.()});
  document.documentElement.lang=lang;
+}
+let cheatTimer;
+function showCheatNotice(enabled){
+ let notice=document.getElementById("cheat-notice");
+ if(!notice){
+  notice=document.createElement("div");
+  notice.id="cheat-notice";
+  notice.setAttribute("role","status");
+  document.body.appendChild(notice);
+ }
+ notice.textContent=enabled
+  ?t("Чит включён · Приручение 100%","Cheat enabled · 100% taming")
+  :t("Чит выключен · Обычные шансы","Cheat disabled · Normal odds");
+ clearTimeout(cheatTimer);
+ cheatTimer=setTimeout(()=>notice.remove(),3000);
 }
 async function act(op,args={}){
  if(busy)return; const initial=!data; busy=true;err="";document.querySelector("#live").textContent="◌";
@@ -358,6 +373,7 @@ async function act(op,args={}){
   if(!res||!Array.isArray(res.pets)||!res.species)throw Error(t("Неверный ответ мода","Invalid backend response"));
   res.supplies=res.supplies||{}; for(const p of res.pets)p.bag.items=p.bag.items||{};
   data=res; lang=res.lang==="ru"?"ru":"en";
+  if(op==="debug_roll" && res.debugRoll===args.enabled)showCheatNotice(res.debugRoll);
  }catch(e){
   err=String(e?.message||e);
   if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 1.0.1 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 1.0.1 timed out. Check vise.log and scripts/wildlife_companion.luau.");
@@ -371,7 +387,7 @@ let code="",lastKey=0,closed=false;
 const reset=()=>{code="";lastKey=0};
 function accept(value){
  if(!data||busy||closed||document.hidden||!document.hasFocus())return;
- if(!["крендель","krendel"].includes(value.toLowerCase()))return;
+ if(!["tame100","крендель","krendel"].includes(value.toLowerCase()))return;
  reset();
  const field=document.querySelector("#testcode");if(field)field.value="";
  act("debug_roll",{enabled:!data.debugRoll});
@@ -384,10 +400,11 @@ document.addEventListener("input",e=>{if(e.target.id==="testcode")accept(e.targe
 window.addEventListener("keydown",e=>{
  if(closed||document.hidden||!document.hasFocus()||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.target.closest?.("input,textarea,[contenteditable]"))return reset();
  if(e.repeat)return;
- if(!/^[a-zа-яё]$/i.test(e.key))return reset();
+ if(!/^[a-zа-яё0-9]$/i.test(e.key))return reset();
  const now=Date.now();
  code=((now-lastKey>3000?"":code)+e.key.toLowerCase()).slice(-8);lastKey=now;
- if(code.endsWith("krendel"))accept("krendel");else accept(code);
+ accept(code.slice(-7));
+ if(code.length===8)accept(code);
 });
 setInterval(()=>{if(!busy&&(data?.retry>0||data?.calming)&&current().page==="treatChoice")act("state")},1000);
 setInterval(()=>{if(!busy&&data&&["heroSkills","home","care","pet","pets","equipment","transfer","shop"].includes(current().page))act("state")},1500);
