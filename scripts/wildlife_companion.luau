@@ -1,4 +1,4 @@
--- Wildlife Companion 1.0.2a | original game logic; phone-kit dependency
+-- Wildlife Companion 1.0.2b | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -345,7 +345,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 1.0.2a t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 1.0.2b t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -1329,7 +1329,7 @@ return function(C,M,V)
   local function inInventory(me)
    return get("WEAPON::HAS_PED_GOT_WEAPON","h,u32,i32,b->b",me,custom,0,false)
   end
-  function A.rifleState(licenses)
+  function A.rifleState(licenses,displayOnly)
    local hero=A.heroKey()
    local me=player()
    local status={price=storePrice,hero=hero,paid=hero and licenses and licenses[hero]==true or false}
@@ -1343,12 +1343,14 @@ return function(C,M,V)
    status.pending=pending[hero]~=nil and A.elapsed<pending[hero]
    status.available=owned==false and not status.pending and not A.storyBusy and safeDart
     and get("ENTITY::IS_ENTITY_DEAD","h->b",me)==false
-    and has("VISE::_GIVE_ITEM_TO_PED") and has("PLAYER::DISABLE_PLAYER_FIRING")
-    and has("PAD::DISABLE_CONTROL_ACTION") and zeroDamage()
+    and (displayOnly or (has("VISE::_GIVE_ITEM_TO_PED") and has("PLAYER::DISABLE_PLAYER_FIRING")
+     and has("PAD::DISABLE_CONTROL_ACTION") and zeroDamage()))
    return status
   end
   function A.issueRifle(licenses,hero)
-   local status=A.rifleState(licenses)
+   -- The purchase handler just verified the live zero-damage field.
+   -- Recheck the holder and inventory after saving without walking the catalog again.
+   local status=A.rifleState(licenses,true)
    if hero~=status.hero or not status.paid then return false,"refresh" end
    if status.owned then return true,"rifle_owned" end
    if status.pending then return true,"rifle_pending" end
@@ -4246,17 +4248,17 @@ return function(C,M,A,V)
   end
   A.trace("walk","id="..w.id.." result="..note)
  end
- local function state()
+ local function state(view)
   local result=M.copy(s); result.journal=s.journal~=nil
   result.handlers=nil
   result.rifleLicenses=nil
-  result.rifle=A.rifleState(s.rifleLicenses)
+  if view=="shop" or view=="supplies" then result.rifle=A.rifleState(s.rifleLicenses,true) end
   result.skillsHero=M.progress(s,A.heroKey())
   result.walkId=walk and walk.id
    result.cash,result.wallet,result.bank=A.balance(); result.note=note; result.ready=A.ready>=C.minimumReady
    if result.note=="rifle_pending" or result.note=="rifle_retry" or result.note=="rifle_owned" then
     local r=result.rifle
-    result.note=r.owned and "rifle_owned" or r.pending and "rifle_pending" or r.paid and "rifle_retry" or "ready"
+    result.note=r and (r.owned and "rifle_owned" or r.pending and "rifle_pending" or r.paid and "rifle_retry") or "ready"
    end
    result.handoverProbe=handoverProbe
   result.candidate=nil; result.scanInfo=A.scanInfo
@@ -4464,15 +4466,55 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.2a: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.2b: reply failed. See vise.log"})
   end
  end
+ local function sendHome(id)
+  -- A single small response, independent of how many profiles the save has.
+  local active,speciesCount=0,0
+  for _ in pairs(C.species) do speciesCount+=1 end
+  for _,p in ipairs(s.pets) do
+   local mode=A.status[p.id]
+   if mode=="active" or mode=="stay" or mode=="pending" or mode=="verifying" then active+=1 end
+  end
+  local cash,wallet,bank=A.balance()
+  local home={brief=true,lang=s.lang,revision=s.revision,journal=s.journal~=nil,
+   petCount=#s.pets,activeCount=active,speciesCount=speciesCount,debugRoll=debugRoll,
+   supplies=s.supplies,rank=M.progress(s,A.heroKey()).rank,cash=cash,wallet=wallet,bank=bank}
+  A.trace("phone","home profiles="..#s.pets.." values="..weight(home))
+  reply(id,true,home)
+ end
+
+ -- Read only transient fields while a detail view is open. No model,
+ -- weapon, inventory, balance or catalog queries on an idle refresh.
+ local function viewKey(view,id)
+  local key={tostring(s.revision),tostring(A.ready>=C.minimumReady)}
+  if view=="pet" or view=="pets" or view=="care" or view=="equipment" or view=="transfer" then
+   for _,p in ipairs(s.pets) do
+    if view=="pets" or id==p.id then
+     local a=A.active[p.id]
+     local ride=a and a.ride
+     local mode=ride and (ride.exiting and "exit" or ride.confirmed and ride.method or "boarding") or "-"
+     key[#key+1]=(A.status[p.id] or "home").."/"..mode.."/"..A.bagState(p.id)
+     if view=="pet" then
+      key[#key+1]=tostring(walk and walk.id==p.id and math.floor(walk.meters) or 0)
+      key[#key+1]=tostring(math.max(0,math.ceil((affectionAt[p.id] or 0)-A.elapsed)))
+      key[#key+1]=tostring(math.max(0,math.ceil((walkAt[p.id] or 0)-A.elapsed)))
+     end
+    end
+   end
+  elseif view=="treatChoice" then
+   key[#key+1]=tostring(A.calming~=nil).."/"..math.max(0,math.ceil(retryAt-A.elapsed))
+  end
+  return table.concat(key,"|")
+ end
  local firstReply=true
- local function sendState(id)
-  local v=state()
+ local function sendState(id,view,petId)
+  local v=state(view)
+  v.viewKey=viewKey(view,petId)
   local pets=v.pets
   v.pets={}
-  v.backend="1.0.2a"
+  v.backend="1.0.2b"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -4665,11 +4707,21 @@ return function(C,M,A,V)
    return
   end
   if A.elapsed-c.at>4 then reply(c.id,false,"expired"); return end
+  local view=c.args.view
+  if c.op=="home" then sendHome(c.id);return end
+  if c.op=="pulse" then
+   local v={key=viewKey(view,c.args.petId),revision=s.revision,ready=A.ready>=C.minimumReady}
+   if (view=="shop" or view=="supplies") and c.args.delivery==true then
+    v.rifle=A.rifleState(s.rifleLicenses,true)
+   end
+   reply(c.id,true,v)
+   return
+  end
   local nonce=c.args.nonce
   if c.op~="state" then
    if type(nonce)~="string" or #nonce>80 or #nonce<1 then reply(c.id,false,"invalid"); return end
-   if seen[nonce] then sendState(c.id); return end
-   if c.args.revision~=s.revision and c.op~="dismiss" and c.op~="scan" then note="refresh"; sendState(c.id); return end
+   if seen[nonce] then sendState(c.id,view,c.args.petId); return end
+   if c.args.revision~=s.revision and c.op~="dismiss" and c.op~="scan" then note="refresh"; sendState(c.id,view,c.args.petId); return end
   end
   local ok,done,msg=pcall(action,c.op,c.args)
   if ok and done and (c.op=="summon" or c.op=="dismiss" or c.op=="follow" or c.op=="stay") then
@@ -4681,18 +4733,26 @@ return function(C,M,A,V)
    if c.op~="tame" then A.trace("action",c.op:sub(1,32).." id="..tostring(c.args.id or "-").." result="..note) end
    seen[nonce]=true; local count=0; for _ in pairs(seen) do count=count+1 end; if count>256 then seen={[nonce]=true} end
   end
-  sendState(c.id)
+  sendState(c.id,view,c.args.petId)
  end
  V.on_tick(function()
   local c=table.remove(queue,1);if not c then return end
+  local clock=os and os.clock
+  local started=clock and clock()
   local ok,err=pcall(serve,c)
+  if started then
+   local ms=(clock()-started)*1000
+   if ms>=50 then
+    A.trace("phone",string.format("slow op=%s view=%s ms=%.1f",tostring(c.op):sub(1,24),tostring(c.args.view or "-"):sub(1,24),ms))
+   end
+  end
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 1.0.2a: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 1.0.2b: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 1.0.2a phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 1.0.2b phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()

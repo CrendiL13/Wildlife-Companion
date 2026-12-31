@@ -1,6 +1,8 @@
-# Wildlife Companion 1.0.2a
+# Wildlife Companion 1.0.2b
 
 Release for single-player GTA VI 1.0.2.1 with VODKA/VISE 1.2.1 and Phone-kit 0.3.0.
+
+The phone home screen loads counts and balance in one request. Open a section to load profiles. Idle home screens no longer poll. For performance reports, include the lines containing `phone home`, `phone slow` and `perf hitch` from vise.log.
 
 ## Wildlife Laird 350
 
@@ -10,7 +12,7 @@ Select the custom Wildlife rifle with standard Laird 350 ammunition. Aim with RM
 
 ## Install or update
 
-**1.0.2a** uses numeric build **1.0.8** for update comparisons and Keystone. It upgrades the 1.0.6 and 1.0.7 branches. Start UPDATE.bat and any new WATCH-UPDATES session from the new extracted folder. Future lettered releases must increase the numeric `updateVersion` in mod.json.
+**1.0.2b** uses numeric build **1.0.9** for update comparisons and Keystone. It upgrades 1.0.2a and the 1.0.6 and 1.0.7 branches. Start UPDATE.bat and any new WATCH-UPDATES session from the new extracted folder. Future lettered releases must increase the numeric `updateVersion` in mod.json.
 
 1. Close GTA, the Runner, and WATCH-UPDATES. Back up the installed version and `scripts/.data/wildlife_companion.json`.
 2. Extract the ZIP outside the Runner. For an existing installation, run `UPDATE.bat` from the extracted folder. For a first installation, run `INSTALL.bat`. Add `-CheckOnly` to either command for a dry run. Select the Runner folder that contains `vise.ini` and `vise_core.dll`.

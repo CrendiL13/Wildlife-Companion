@@ -141,6 +141,7 @@ try {
             if ($header -match '^-- Wildlife Companion (\d+\.\d+\.\d+[a-z]?) \| .*phone-kit dependency') {
                 $headerVersion = $Matches[1]
                 if ($headerVersion -eq '1.0.2a') { $headerVersion = '1.0.8' }
+                if ($headerVersion -eq '1.0.2b') { $headerVersion = '1.0.9' }
                 $installed = [version]$headerVersion
                 $owned = $shared
                 $legacyPackage = Assert-LocalPath ($keystone + 'mod.json')

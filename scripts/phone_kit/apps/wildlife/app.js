@@ -103,7 +103,15 @@ function button(title,fn,{sub="",icon="",right="›",disabled=false,cls="row"}={
  const id=actions.push(fn)-1;
  return '<button class="'+cls+'" data-action="'+id+'" '+(disabled?"disabled":"")+'><span class="left">'+(icon?'<span class="symbol">'+esc(icon)+'</span>':"")+'<span><strong>'+esc(title)+'</strong>'+(sub?'<small>'+esc(sub)+'</small>':"")+'</span></span>'+(right?'<span class="price">'+esc(right)+'</span>':"")+'</button>';
 }
-function push(page,id){stack.push({page,id,offset:0});render(true)}
+async function push(page,id){
+ const from=current();
+ if(data?.brief||page==="shop"||page==="supplies"||from.page==="home"){
+  await act("state",{view:page,petId:id});
+  if(err||!data||data.brief||closed||current()!==from)return;
+ }
+ stack.push({page,id,offset:0});
+ render(true);
+}
 function back(){if(stack.length>1){stack.pop();render(true);return true}return false}
 function close(){closed=true;reset();if(window.phone?.close)phone.close()}
 function heading(title,body){return '<h1>'+esc(title)+'</h1>'+(body?'<p>'+esc(body)+'</p>':"")}
@@ -136,12 +144,12 @@ function heroSkills(){
   button(t("Далее","Next"),()=>turn(1),{disabled:index===2,cls:"plain"})+'</div>'+panels[index];
 }
 function home(){
- const active=data.pets.filter(p=>["active","stay","pending","verifying"].includes(p.state)).length;
- return '<div class="hero"><div class="eyebrow">'+t("ТВОЯ ПРИРОДА","YOUR WILDLIFE")+'</div><h1>'+t("Мир ближе, когда вдвоём.","Every trail is better together.")+'</h1><div class="balance">'+money(data.cash)+'</div><div class="count"><span>'+t("Наличные ","Cash ")+money(data.wallet)+" · BuckMe "+money(data.bank) +'</span></div><div class="count"><span>'+t("Всего","Total")+'</span><span>'+data.pets.length+' '+t("питомцев","pets")+' · '+active+' '+t("в мире","out")+'</span></div></div>'+
- button(t("Мои питомцы","My companions"),()=>push("pets"),{icon:"♥",sub:t("Команды и уход","Commands and care"),right:String(data.pets.length)})+
+ const active=data.activeCount??data.pets.filter(p=>["active","stay","pending","verifying"].includes(p.state)).length;
+ return '<div class="hero"><div class="eyebrow">'+t("ТВОЯ ПРИРОДА","YOUR WILDLIFE")+'</div><h1>'+t("Мир ближе, когда вдвоём.","Every trail is better together.")+'</h1><div class="balance">'+money(data.cash)+'</div><div class="count"><span>'+t("Наличные ","Cash ")+money(data.wallet)+" · BuckMe "+money(data.bank) +'</span></div><div class="count"><span>'+t("Всего","Total")+'</span><span>'+(data.petCount??data.pets.length)+' '+t("питомцев","pets")+' · '+active+' '+t("в мире","out")+'</span></div></div>'+
+ button(t("Мои питомцы","My companions"),()=>push("pets"),{icon:"♥",sub:t("Команды и уход","Commands and care"),right:String(data.petCount??data.pets.length)})+
  button(t("Навыки персонажа","Character skills"),()=>push("heroSkills"),{icon:"★",right:t("Ранг ","Rank ")+(data.skillsHero?.rank||1)})+
  button(t("Выбор лакомства","Choose treat"),()=>push("treatChoice"),{icon:"◎",sub:t("Приоритет для Ctrl+T","Priority for Ctrl+T")})+
- button(t("Каталог животных","Animal catalog"),()=>push("catalog"),{icon:"🐾",right:String(Object.keys(data.species).length)})+
+ button(t("Каталог животных","Animal catalog"),()=>push("catalog"),{icon:"🐾",right:String(data.speciesCount??Object.keys(data.species).length)})+
  button(t("Магазин","Shop"),()=>push("shop"),{icon:"▣",sub:t("Винтовка, лакомства и уход","Rifle, treats and care")})+
  button(t("Рюкзак","Inventory"),()=>push("supplies"),{icon:"◆",right:String(sum()+(data.rifle?.owned?1:0))})+
  button(t("Настройки","Settings"),()=>push("settings"),{icon:"⚙"})+status()
@@ -315,7 +323,7 @@ function markerToggle(field,title){
 function settings(){return heading(t("Настройки","Settings"))+button(t("Язык","Language"),()=>push("language"),{icon:"◎",right:lang==="ru"?"Русский":"English"})+button(t("Имена над питомцами","Pet name tags"),()=>act("names_toggle",{enabled:data.showNames===false}),{right:data.showNames===false?t("Выкл.","Off"):t("Вкл.","On")})+
  markerToggle("showMapDots",t("Метки на карте","Map markers"))+
  markerToggle("showWorldDots",t("Кружки над питомцами","Dots above pets"))+
- ["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Отметить точку в кузове","Mark pickup bed"),()=>act("calibrate_bed"),{sub:t("Встань по центру кузова припаркованного пикапа","Stand in the center of the parked pickup bed")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 1.0.2a","Version 1.0.2a")+'</p>'+cheatControls()}
+ ["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Отметить точку в кузове","Mark pickup bed"),()=>act("calibrate_bed"),{sub:t("Встань по центру кузова припаркованного пикапа","Stand in the center of the parked pickup bed")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 1.0.2b","Version 1.0.2b")+'</p>'+cheatControls()}
 function cheatControls(){
  const placeholder=t("Код","Code");
  return '<input id="testcode" class="field" autocomplete="off" spellcheck="false" maxlength="8" aria-label="'+placeholder+'" placeholder="'+placeholder+'">'+
@@ -367,7 +375,7 @@ root.addEventListener("keydown",e=>{
 function render(focus=false){
  let markup;
  actions.length=0;
- if(!data){markup=heading("Wildlife Companion",busy?t("Связь с модом…","Connecting…"):t("Нет связи с модом","Backend unavailable"))+status()+button(t("Повторить","Retry"),()=>act("state"),{icon:"↻",disabled:busy});}
+ if(!data){markup=heading("Wildlife Companion",busy?t("Связь с модом…","Connecting…"):t("Нет связи с модом","Backend unavailable"))+status()+button(t("Повторить","Retry"),()=>act("home"),{icon:"↻",disabled:busy});}
  else{lang=data.lang||lang; const page=current().page,p=getPet();const pages={home,heroSkills,catalog,pets,pet:()=>pet(p),treatChoice,shop,supplies,training:()=>p?training(p):pets(),equipment:()=>p?equipment(p):pets(),transfer:()=>p?transfer(p):pets(),care:()=>p?care(p):pets(),rename:()=>p?rename(p):pets(),settings,colorPicker,language,predators};
  markup=(page==="home"?"":button(t("Назад","Back"),back,{cls:"back",right:""}))+ (pages[page]||home)();
  }
@@ -409,7 +417,12 @@ async function act(op,args={},submittedCode=null){
  if(busy)return; const initial=!data; busy=true;err="";document.querySelector("#live").textContent="◌";
  try{
   if(!window.phone||typeof phone.call!=="function")throw Error(t("Нужен phone-kit","phone-kit required"));
-  const res=await phone.call("wildlife.action",op,{...args,nonce:session+":"+(++serial),revision:data?.revision??0});
+  const res=await phone.call("wildlife.action",op,{view:current().page,petId:current().id,...args,nonce:session+":"+(++serial),revision:data?.revision??0});
+  if(op==="home"&&res?.brief){
+   data={...res,pets:[],species:{},skillsHero:{rank:res.rank},supplies:res.supplies||{}};
+   lang=res.lang==="ru"?"ru":"en";
+   return;
+  }
   if(res&&res.pets&&typeof res.pets==="object"&&!Array.isArray(res.pets)&&!Object.keys(res.pets).length)res.pets=[];
   if(res?.more){
    const pages=new Set();
@@ -434,7 +447,7 @@ async function act(op,args={},submittedCode=null){
   }
  }catch(e){
   err=String(e?.message||e);
-  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 1.0.2a не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 1.0.2a timed out. Check vise.log and scripts/wildlife_companion.luau.");
+  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 1.0.2b не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 1.0.2b timed out. Check vise.log and scripts/wildlife_companion.luau.");
  }
  finally{busy=false;document.querySelector("#live").textContent="●";render(initial)}
 }
@@ -475,7 +488,33 @@ window.addEventListener("keydown",e=>{
  accept(code.slice(-7));
  if(code.length===8)accept(code);
 });
-setInterval(()=>{if(!busy&&(data?.retry>0||data?.calming)&&current().page==="treatChoice")act("state")},1000);
-setInterval(()=>{if(!busy&&data&&["heroSkills","home","care","pet","pets","equipment","transfer","shop","supplies"].includes(current().page))act("state")},1500);
-act("state");
+// No background work on the home screen. Do not mark the UI busy or
+// toggle its indicator for a read-only probe. A user action takes priority.
+let probing=false;
+async function pulse(){
+ if(!data||data.brief||busy||probing||closed||document.hidden||err)return;
+ const page=current(),view=page.page;
+ const inventory=view==="shop"||view==="supplies";
+ const delivery=inventory&&!!data.rifle?.pending;
+ if(inventory&&!delivery&&data.ready)return;
+ if(view==="treatChoice"&&!(data.retry>0||data.calming))return;
+ if(!inventory&&!["pet","pets","equipment","care","transfer","heroSkills","treatChoice"].includes(view))return;
+ const request=serial;
+ probing=true;
+ try{
+  const v=await phone.call("wildlife.action","pulse",{view,pet:page.id,delivery});
+  if(request!==serial||busy||closed||document.hidden||current()!==page||!v)return;
+  if(v.rifle&&delivery){
+   data.rifle=v.rifle;
+   data.note=v.rifle.owned?"rifle_owned":v.rifle.pending?"rifle_pending":"rifle_retry";
+   if(!v.rifle.pending)render();
+  }
+  if(v.revision!==data.revision||v.ready!==data.ready||v.key!==data.viewKey){
+   await act("state");
+  }
+ }catch(_){ /* A missed probe must not replace the current page with an error. */ }
+ finally{probing=false}
+}
+setInterval(pulse,2500);
+act("home");
 })();
