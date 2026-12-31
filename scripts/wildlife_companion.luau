@@ -1,4 +1,4 @@
--- Wildlife Companion 1.0.6 | original game logic; phone-kit dependency
+-- Wildlife Companion 1.0.7 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -339,7 +339,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 1.0.6 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 1.0.7 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -2182,7 +2182,7 @@ return function(C,M,V)
   return cargoModels[hashkey(model)]==true
  end
 
- -- Cabin hitch and carry adapted from gta6-companion-pets v1.0.6 (MIT).
+ -- Cabin hitch and carry adapted from gta6-companion-pets v1.0.4 (MIT).
  -- See LICENSES.txt for the source and full notice.
  local openBeds={}
  for _,name in ipairs({"bison","bobcatxl","caracara4x4","sandking_4dr","sandkingxt"}) do
@@ -2501,7 +2501,13 @@ return function(C,M,V)
      local _,_,z=localPoint(ride.parent,boneWorld(rig.ped,head.index))
      if z then
       local cushionZ=ride.target[3]+rig.cushion
-      transportLog(ride,"dog check",string.format("head_margin=%.3f",ride.headLimit-(z-cushionZ)))
+      local errors={}
+      for i,leg in ipairs(rig.contacts) do
+       local _,_,paw=localPoint(ride.parent,boneWorld(rig.ped,leg.contact.index))
+       errors[i]=paw and string.format("%.3f",paw-cushionZ-leg.pad) or "?"
+      end
+      transportLog(ride,"dog check",string.format("head_margin=%.3f paw_error=%s",
+       ride.headLimit-(z-cushionZ),table.concat(errors,",")))
      end
     end
     transportLog(ride,"seat check",string.format("back_angle=%.1f front_z=%.3f,%.3f head_z=%.3f",
@@ -2520,10 +2526,17 @@ return function(C,M,V)
    end
    local ok,sent=pcall(pose.set_many,rig.ped,rig.rows,{additive=not rig.absolute,weight=1,ttl_ms=650})
    if not ok or sent~=true then
+    -- A streamed-out dog may briefly reject a batch. Keep the existing
+    -- bones under their original TTL and retry without detaching the pet.
+    if rig.contacts and (rig.refused or 0)<2 then
+     rig.refused=(rig.refused or 0)+1
+     return
+    end
     transportLog(ride,"pose unavailable","batch refused")
     P.clear(ride)
     return
    end
+   rig.refused=nil
    if not rig.live then
     transportLog(ride,"pose applied","bones="..#rig.rows.." absolute="..tostring(rig.absolute==true))
     rig.live=true
@@ -2588,6 +2601,76 @@ return function(C,M,V)
    end
    return off
   end
+  local function pitchRotation(rad)
+   return {math.sin(rad*.5),0,0,math.cos(rad*.5)}
+  end
+
+  -- A dog's carpus/hock can be well above the pad. Only use a distal
+  -- landmark when it is on the expected side of a verified wrist/ankle.
+  -- No toe override is needed; it follows the rotation of its parent.
+  local function footContact(h,leg,size)
+   leg.contact=leg.tip
+   leg.pad=math.clamp(size*.07,.018,.042)
+   leg.forward,leg.drop=0,0
+   if not frame(h,leg.tip) then return end
+   local prefix=leg.side<0 and "L_" or "R_"
+   local names=leg.rear and {"Toe0","Toe"} or {"Finger10","Finger20","Finger00"}
+   for _,name in ipairs(names) do
+    local toe=joint(h,prefix..name)
+    if toe and toe.index~=leg.upper.index and toe.index~=leg.lower.index then
+     local d=sub(toe.pos,leg.tip.pos)
+     local span=math.sqrt(d[2]^2+d[3]^2)
+     if span>.018 and span<math.min(.24,size*.55) and math.abs(d[1])<span*.52
+      and d[2]>-.01 and d[3]<.02 and d[3]<span*.25 then
+      local slope=math.rad(leg.rear and 24 or 48)
+      leg.contact=toe
+      leg.pad=math.clamp(size*.036,.009,.023)
+      leg.drop=span*math.sin(slope)
+      leg.forward=span*math.cos(slope)
+      leg.footRot=pitchRotation(-slope-math.atan2(d[3],d[2]))
+      return
+     end
+    end
+   end
+  end
+
+  -- Intersect the permitted reach of both links with the cushion plane.
+  -- Moving a target along the seat avoids hyperextending the elbow or
+  -- crushing a folded knee against the hock on unequal-length limbs.
+  local function pawGoal(leg,base,height,hipY)
+   local dz=leg.pad+leg.drop+(leg.trim or 0)-height-base[3]
+   local a,b=length(leg.a),length(leg.b)
+   local reach=leg.reach
+   local minimum=math.max(math.abs(a-b)+.01,math.sqrt(a*a+b*b-2*a*b*math.cos(math.rad(33))))
+   local width=math.sqrt(math.max(0,reach*reach-dz*dz))
+   local dx=leg.side*math.min(width*.35,leg.rear and .025 or .008)
+   local near=math.sqrt(math.max(0,minimum^2-dz*dz-dx*dx))
+   local far=math.sqrt(math.max(0,width*width-dx*dx))
+   local dy=leg.pawY-leg.forward-base[2]
+   if math.abs(dy)<near then
+    -- Fold the hocks back; forefeet prefer the forward solution if it fits.
+    local frontEdge=hipY+base[2]+near+leg.forward
+    dy=(leg.rear and base[2]-near+leg.forward>-.025 or frontEdge>.29) and -near or near
+   end
+   return {dx,math.clamp(dy,-far,far),math.clamp(dz,-reach,reach)}
+  end
+
+  local function alignPaw(rows,h,leg,total)
+   if leg.level==false then return true end
+   local inverse={-total[1],-total[2],-total[3],total[4]}
+   local up={0,0,1}
+   local level
+   if leg.footRot then
+    -- Preserve the measured digit length and put the pad below the hock.
+    level=combine(inverse,leg.footRot)
+   else
+    level=aim(up,turn(inverse,up))
+   end
+   local applied=level and math.abs(level[4])>.32 and rotate(rows,h,leg.tip,level)
+   if not applied and (leg.level or leg.footRot) then return false end
+   leg.level=applied==true
+   return true
+  end
   function P.seat(a,p,ride)
    local h=a.h
    if not ready() then ride.poseIssue="VISE pose service";return false end
@@ -2597,33 +2680,24 @@ return function(C,M,V)
    local back=sub(neck.pos,pelvis.pos)
    if back[2]<.085 or back[2]>1.1 then return false end
    local small=A.portable(p)
-   local height=math.clamp(length(back)*.22,.055,.14)
+   local dog=p.species=="dog"
+   local size=length(back)
+   local height=math.clamp(size*.22,.055,.14)
    local hipY=small and -.055 or -.155
-   local angle=math.clamp(math.rad(small and 45 or 42)-math.atan2(back[3],back[2]),0,math.rad(40))
-   -- Counter-rotate the neck below. Its world-space offset to the head
-   -- stays fixed, so reserve that much space above the rotated back.
+   local slope=math.atan2(back[3],back[2])
+   local angle=math.clamp(math.rad(small and 45 or 42)-slope,0,math.rad(40))
    local head=joint(h,"Head",31086)
    local rise=head and math.clamp(head.pos[3]-neck.pos[3],0,.32) or .12
-   local dog=p.species=="dog"
    local budget,nod=.59,0
    if dog then
-    local size=length(back)
-    -- Reserve space above the head joint for ears and the roof lining.
+    -- Bounds include roof accessories. Keep a margin for lining and ears.
     budget=math.clamp((ride.room or .76)-math.clamp(size*.27,.085,.19)-.075,.26,.61)
     ride.headLimit=budget
     height=math.clamp(size*.19,.05,.125)
     hipY=-math.clamp(size*.28,.055,.17)
-    local slope=math.atan2(back[3],back[2])
-    local excess=height+size*math.sin(slope+angle)+rise-budget
-    if excess>0 and head and head.index~=neck.index and head.pos[2]>neck.pos[2]+.025 then
-     local dy=head.pos[2]-neck.pos[2]
-     nod=math.min(math.rad(16),excess/dy)
-     rise=rise*math.cos(nod)-dy*math.sin(nod)
-    end
    end
-   local limit=math.asin(math.clamp((budget-height-rise)/length(back),0,1))
-   angle=math.min(angle,math.max(0,limit-math.atan2(back[3],back[2])))
    local legs={}
+   local contacts=0
    for _,side in ipairs({-1,1}) do
     for _,rear in ipairs({false,true}) do
      local leg=limb(h,side,rear)
@@ -2635,20 +2709,55 @@ return function(C,M,V)
      leg.side=side
      leg.origin=sub(leg.upper.pos,pelvis.pos)
      leg.reach=length(leg.a)+length(leg.b)-.009
+     if dog then
+      footContact(h,leg,size)
+      if leg.footRot then contacts=contacts+1 end
+     end
      legs[#legs+1]=leg
     end
    end
-   -- Limit the slope to the reach of the shorter foreleg. Avoid stretching
-   -- either front paw away from the cushion on long-bodied dogs.
-   local pawZ=-height+.035
+   -- Limit the chest pitch by both forelegs BEFORE choosing the neck
+   -- angle. A short-legged dog need not bow its head in a tall cabin.
    for _,leg in ipairs(legs) do
     if not leg.rear then
      local y,z=leg.origin[2],leg.origin[3]
      local radius=math.sqrt(y*y+z*z)
      if radius>.01 then
-      local maxSlope=math.asin(math.clamp((leg.reach+pawZ)/radius,-1,1))
+      local tipZ=dog and leg.pad+leg.drop or .035
+      local maxSlope=math.asin(math.clamp((leg.reach+tipZ-height)/radius,-1,1))
       angle=math.min(angle,math.max(0,maxSlope-math.atan2(z,y)))
      end
+    end
+   end
+   if dog then
+    local rotated=turn(pitchRotation(angle),back)
+    local room=budget-height-rotated[3]
+    if rise>room and head and head.index~=neck.index and head.pos[2]>neck.pos[2]+.025 then
+     local dy=head.pos[2]-neck.pos[2]
+     local span=math.sqrt(dy*dy+rise*rise)
+     nod=math.clamp(math.atan2(rise,dy)-math.asin(math.clamp(room/span,-1,1)),0,math.rad(16))
+     rise=rise*math.cos(nod)-dy*math.sin(nod)
+    end
+   end
+   local radius=dog and math.sqrt(back[2]^2+back[3]^2) or size
+   if dog then
+    -- In a shallow cabin the original spine can already exceed the
+    -- available height. Lower the hips before allowing a small crouch.
+    local excess=height+back[3]+rise-budget
+    if excess>0 then height=math.max(height*.72,height-excess) end
+   end
+   local limit=math.asin(math.clamp((budget-height-rise)/radius,-1,1))
+   local minPitch=dog and math.max(-math.rad(10),math.min(0,-slope)) or 0
+   angle=math.min(angle,math.max(minPitch,limit-slope))
+   if dog then
+    -- Both sides share a forefoot line. Don't copy the stride phase at pickup.
+    local front=0
+    for _,leg in ipairs(legs) do
+     if not leg.rear then front=front+turn(pitchRotation(angle),leg.origin)[2]*.5 end
+    end
+    local fore=math.clamp(front+.024,.12,.29-hipY)
+    for _,leg in ipairs(legs) do
+     leg.pawY=leg.rear and math.min(fore*.48,height*.95) or fore
     end
    end
    -- Rebuild from the original bone frames, never from an already bent pose.
@@ -2663,36 +2772,38 @@ return function(C,M,V)
     end
     for _,leg in ipairs(legs) do
      local base=turn(sit,leg.origin)
-     local pawY=leg.rear and height*.55 or math.clamp(back[2]*.74,.16,.41)
+     local goal
      if dog then
-      -- Tuck the hocks forward and keep front feet behind the cushion edge.
-      pawY=leg.rear and height*.85 or math.clamp(base[2]+.018,.12,.29-hipY)
+      goal=pawGoal(leg,base,height,hipY)
+     else
+      local pawY=leg.rear and height*.55 or math.clamp(back[2]*.74,.16,.41)
+      local dz=.035-height-base[3]
+      local lateral=math.sqrt(math.max(0,leg.reach^2-dz^2))
+      goal={0,math.clamp(pawY-base[2],-lateral,lateral),dz}
      end
-     local dz=pawZ+(leg.trim or 0)-base[3]
-     local lateral=math.sqrt(math.max(0,leg.reach^2-dz^2))
-     local goal={0,math.clamp(pawY-base[2],-lateral,lateral),dz}
      local pole=leg.rear and {leg.side*.2,1,.25} or {leg.side*.1,-1,0}
      local folded=solve(rows,h,leg,goal,pole,undo)
      if not folded then
       ride.poseIssue="joint frame side="..leg.side.." rear="..tostring(leg.rear)
       return false
      end
-     if dog then
-      -- Cancel the pitch/roll inherited from the bent leg at the paw.
-      -- Keep its original heading and skip unresolved end joints.
-      local total=combine(sit,folded)
-      local up={0,0,1}
-      local level=aim(up,turn({-total[1],-total[2],-total[3],total[4]},up))
-      if leg.level~=false then
-       local applied=level and level[4]>.45 and rotate(rows,h,leg.tip,level)
-       if leg.level and not applied then return false end
-       leg.level=applied==true
-      end
+     if dog and not alignPaw(rows,h,leg,combine(sit,folded)) then
+      -- A bad optional toe must not disable the four primary limb chains.
+      if not leg.footRot or ride.rig then return false end
+      leg.contact,leg.footRot=leg.tip,nil
+      leg.pad,leg.forward,leg.drop=math.clamp(size*.07,.018,.042),0,0
+      contacts=contacts-1
+      return nil
      end
     end
     return rows
    end
    local rows=fit(angle)
+   -- Each retry removes exactly one unusable distal landmark.
+   for _=1,4 do
+    if rows~=nil then break end
+    rows=fit(angle)
+   end
    if not rows then return false end
    if not bind(ride,h,rows) then return false end
    ride.rig.cushion=pelvis.pos[3]-height
@@ -2701,6 +2812,7 @@ return function(C,M,V)
     -- Sample only the five contact/clearance points in the vehicle frame.
     local rig=ride.rig
     local floorZ=ride.target[3]
+    rig.contacts=legs
     local lean,previous=0,nil
     local function aboveSeat(j)
      local _,_,z=localPoint(ride.parent,boneWorld(h,j.index))
@@ -2714,7 +2826,7 @@ return function(C,M,V)
       local nextLean=lean
       if previous then
        if gap<-.012 and previous<-.012 then
-        nextLean=math.min(angle,math.rad(13),lean+math.min(math.rad(2),-gap/length(back)*.45))
+        nextLean=math.min(angle-minPitch,math.rad(13),lean+math.min(math.rad(2),-gap/length(back)*.45))
        elseif gap>.055 and previous>.055 then
         nextLean=math.max(0,lean-math.rad(1))
        end
@@ -2723,8 +2835,8 @@ return function(C,M,V)
       if nextLean~=lean then lean=nextLean;changed=true end
      else previous=nil end
      for _,leg in ipairs(legs) do
-      local z=aboveSeat(leg.tip)
-      local err=z and .035-z
+      local z=aboveSeat(leg.contact)
+      local err=z and leg.pad-z
       -- Require two samples in the same direction. Ignore a missing
       -- skeleton, large jumps and short motions such as breathing.
       if err and math.abs(err)>.014 and math.abs(err)<.13 then
@@ -2749,8 +2861,8 @@ return function(C,M,V)
      end
     end
    end
-   transportLog(ride,"seat fit",string.format("pitch=%.1f hip=%.3f nod=%.1f room=%.3f head_limit=%.3f",
-    math.deg(angle),height,math.deg(nod),ride.room or -1,budget))
+   transportLog(ride,"seat fit",string.format("pitch=%.1f hip=%.3f nod=%.1f room=%.3f head_limit=%.3f toes=%d",
+    math.deg(angle),height,math.deg(nod),ride.room or -1,budget,contacts))
    local target=ride.target
    target[2]=target[2]+hipY-pelvis.pos[2]
    target[3]=target[3]+height-pelvis.pos[3]
@@ -3679,7 +3791,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.6: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.7: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -3687,7 +3799,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="1.0.6"
+  v.backend="1.0.7"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -3902,11 +4014,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 1.0.6: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 1.0.7: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 1.0.6 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 1.0.7 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
