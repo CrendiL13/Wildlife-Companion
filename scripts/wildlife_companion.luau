@@ -3457,7 +3457,8 @@ return function(C,M,V)
     rig.checkAt=A.elapsed+1
     rig.sampleAt=A.elapsed+.5
    elseif rig.checkAt and A.elapsed>=rig.checkAt then
-    rig.checkAt=nil
+    rig.checkCount=(rig.checkCount or 0)+1
+    rig.checkAt=rig.contacts and rig.checkCount<3 and A.elapsed+3 or nil
     measure(ride,rig)
    end
   end
@@ -3606,9 +3607,13 @@ return function(C,M,V)
    if dog then
     -- Bounds include roof accessories. Keep a margin for lining and ears.
     budget=math.clamp((ride.room or .76)-math.clamp(size*.27,.085,.19)-.075,.26,.61)
+    -- Large dogs need room for the crown above the Head joint.
+    local large=math.clamp((size-.47)/.18,0,1)
+    budget=math.max(.26,budget-.055*large)
+    angle=math.min(angle,math.rad(35-10*large))
     ride.headLimit=budget
-    height=math.clamp(size*.19,.05,.125)
-    hipY=-math.clamp(size*.28,.055,.17)
+    height=math.clamp(size*.19,.05,.125)-.024*large
+    hipY=-math.clamp(size*.28,.055,.17)-.035*large
    end
    local legs={}
    local contacts=0
@@ -3663,6 +3668,7 @@ return function(C,M,V)
    local limit=math.asin(math.clamp((budget-height-rise)/radius,-1,1))
    local minPitch=dog and math.max(-math.rad(10),math.min(0,-slope)) or 0
    angle=math.min(angle,math.max(minPitch,limit-slope))
+   if dog then angle=math.min(angle,math.rad(27)-nod) end
    if dog then
     -- Both sides share a forefoot line. Don't copy the stride phase at pickup.
     local front=0
@@ -3680,7 +3686,8 @@ return function(C,M,V)
     local sit={math.sin(angle/2),0,0,math.cos(angle/2)}
     local undo={-sit[1],0,0,sit[4]}
     local rows={}
-    local neckRot={-math.sin((angle+nod)/2),0,0,math.cos((angle+nod)/2)}
+    local neckPitch=dog and math.clamp(angle+nod,-.18,math.rad(27)) or angle+nod
+    local neckRot=pitchRotation(-neckPitch)
     if not rotate(rows,h,pelvis,sit) or not rotate(rows,h,neck,neckRot) then
      ride.poseIssue="pelvis or neck frame";return false
     end
@@ -3766,7 +3773,7 @@ return function(C,M,V)
       else leg.lastSlip=nil end
       -- Require two samples in the same direction. Ignore a missing
       -- skeleton, large jumps and short motions such as breathing.
-      if err and math.abs(err)>.014 and math.abs(err)<.13 then
+      if err and math.abs(err)>.014 and math.abs(err)<.19 then
        if leg.lastErr and err*leg.lastErr>0 then
         local old=leg.trim or 0
         leg.trim=math.clamp(old+math.clamp(err*.4,-.009,.009),-.045,.045)
@@ -3804,6 +3811,11 @@ return function(C,M,V)
   Posture.clear(ride)
   if exists(a.h)==false or knownDifferent(a.h,a.model) then a.ride=nil;return true end
   if not same(a.h,a.model) then return false end
+  if ride.dogIdle then
+   call("PED::SET_PED_CAN_PLAY_AMBIENT_BASE_ANIMS","h,b->",a.h,true)
+   call("PED::SET_PED_CAN_PLAY_AMBIENT_ANIMS","h,b->",a.h,true)
+   ride.dogIdle=nil
+  end
   ride.exiting=ride.exiting or reason or "cleanup"
   local valid=parentMatches(ride)
   local matches
@@ -3845,6 +3857,12 @@ return function(C,M,V)
   if not sx or not all({"ENTITY::SET_ENTITY_COLLISION","ENTITY::SET_ENTITY_VISIBLE","ENTITY::SET_ENTITY_COORDS_NO_OFFSET"}) then return false end
   if ride.method~="hidden" and not all({"ENTITY::ATTACH_ENTITY_TO_ENTITY","ENTITY::DETACH_ENTITY","ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY"}) then return false end
   if not call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false) then return false end
+  if ride.method=="seat" and ride.rig and ride.rig.contacts then
+   ride.dogIdle=true
+   call("TASK::TASK_CLEAR_LOOK_AT","h->",a.h)
+   call("PED::SET_PED_CAN_PLAY_AMBIENT_ANIMS","h,b->",a.h,false)
+   call("PED::SET_PED_CAN_PLAY_AMBIENT_BASE_ANIMS","h,b->",a.h,false)
+  end
   ride.safe={sx,sy,sz}
   ride.deadline=A.elapsed+1
   ride.nextGround=A.elapsed
@@ -4070,6 +4088,11 @@ return function(C,M,V)
    end
    return true
   end
+  if a.seatPrep then
+   if car~=a.seatPrep.car or a.mode~="follow" or A.elapsed>a.seatPrep.at+1 then
+    a.seatPrep=nil
+   elseif A.elapsed<a.seatPrep.at then return true end
+  end
   if a.mode~="follow" or A.waterOnly(p) or A.elapsed<(a.retryRide or 0) then return false end
   a.retryRide=A.elapsed+1
   if car==nil then return false end
@@ -4100,9 +4123,15 @@ return function(C,M,V)
      local failed=a.failedSeat
      if failed and failed.car==car and failed.seat==seat and A.elapsed<failed.untilTime then continue end
      if reserved(car,"seat",seat) or not passengerSeatFree(car,seat) then continue end
+     -- Sample a settled skeleton rather than a running stride.
+     if p.species=="dog" and not a.seatPrep and call("TASK::TASK_STAND_STILL","h,i32->",a.h,800) then
+      a.seatPrep={car=car,at=A.elapsed+.38}
+      a.retryRide=a.seatPrep.at
+      return true
+     end
      local name=seatBones[seat]
      local x,y,z=seatTarget(p,car,name,seat)
-     if x and requestAttachedRide(a,p,car,model,"seat",seat,name,x,y,z) then a.waitingSeat=nil;return true end
+     if x and requestAttachedRide(a,p,car,model,"seat",seat,name,x,y,z) then a.seatPrep=nil;a.waitingSeat=nil;return true end
      trace("ride","id="..p.id.." seat unavailable seat="..seat.." model="..tostring(model).." anchor="..name)
     end
    end

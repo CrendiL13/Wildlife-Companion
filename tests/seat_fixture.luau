@@ -215,6 +215,13 @@ release(ride)
 skeleton(1,true,0)
 print("PASS hip centering and forepaw slide recovery")
 
+skeleton(1.35,true,.03)
+ride=seat(.794)
+local high,padError=evaluate(ride)
+assert(high<=ride.headLimit+.001 and padError<.003)
+assert(math.abs(batch[ids.SKEL_Neck_1][4])>=math.cos(math.rad(27)/2)-.0001)
+release(ride)
+skeleton(1,true,0)
 -- Drive the real seat target, attach and release entry points. Stubs model
 -- ownership and native state only. The production code owns all transitions.
 local attached,solid,shown,placed=false,true,true,false
@@ -236,7 +243,10 @@ local function vehicleBone(car,name)
 end
 local function unattached()return not attached end
 local function visibleAndSolid()return solid and shown end
+local idle,baseIdle=true,true
 local function call(name,sig,h,a,b,x,y,z)
+ if name=="PED::SET_PED_CAN_PLAY_AMBIENT_ANIMS" then idle=a end
+ if name=="PED::SET_PED_CAN_PLAY_AMBIENT_BASE_ANIMS" then baseIdle=a end
  if name=="MISC::GET_MODEL_DIMENSIONS" then
   a[0],a[4],a[8]=-1,-2,-.4
   b[0],b[4],b[8]=1,2,1.02
@@ -264,12 +274,12 @@ for _,index in ipairs({0,1,2}) do
  assert(x and (index==1)==(x<0))
  observed={};clears={}
  assert(requestAttachedRide(pet,dog,"car","model","seat",index,name,x,y,z))
- assert(attached and shown and not solid and pet.ride.rig)
+ assert(attached and shown and not solid and pet.ride.rig and not idle and not baseIdle)
  tick()
  assert(math.abs(pet.ride.room-.695)<.001 and pet.ride.rig.live)
  placed=false
  assert(A.releaseAttachedRide(pet,false,"exit"))
- assert(not attached and shown and solid and placed and not pet.ride)
+ assert(not attached and shown and solid and placed and not pet.ride and idle and baseIdle)
  for id in pairs(batch) do assert(clears[id]==1) end
 end
 print("PASS three seats, attach, visible ride and exit")
