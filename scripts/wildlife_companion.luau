@@ -1,4 +1,4 @@
--- Wildlife Companion 1.0.1 | original game logic; phone-kit dependency
+-- Wildlife Companion 1.0.2a | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -148,6 +148,12 @@ return function(C,modelHash)
   if s.showNames~=nil and type(s.showNames)~="boolean" then return false end
   if s.socialEnabled~=nil and type(s.socialEnabled)~="boolean" then return false end
   if (s.predatorChoice~=nil and type(s.predatorChoice)~="boolean") or type(s.predatorTest)~="boolean" then return false end
+  if s.rifleLicenses~=nil then
+   if type(s.rifleLicenses)~="table" then return false end
+   for hero,paid in pairs(s.rifleLicenses) do
+    if type(hero)~="string" or not string.match(hero,"^hero_[%w_]+$") or paid~=true then return false end
+   end
+  end
   if s.handlers~=nil then
    if type(s.handlers)~="table" then return false end
    for key,h in pairs(s.handlers) do
@@ -339,7 +345,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 1.0.1 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 1.0.2a t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -373,6 +379,11 @@ return function(C,M,V)
  local function knownDifferent(h,model)
   local actual=get("ENTITY::GET_ENTITY_MODEL","h->u64",h)
   return actual~=nil and hashkey(actual)~=hashkey(V.mm3_64(model))
+ end
+ local function boneIndex(h,name)
+  local hash=V.joaat(name)
+  if hash>=0x80000000 then hash-=0x100000000 end
+  return get("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME","h,i32->i32",h,hash)
  end
  local function dist(a,b)
   local x,y,z=coords(a); local u,v,w=coords(b); if not x or not u then return math.huge end
@@ -500,7 +511,7 @@ return function(C,M,V)
   local boundsByModel={}
   local function nameAnchor(a)
    -- Animal rigs need not expose the same head bone as human peds.
-   local bone=get("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME","h,u32->i32",a.h,V.joaat("SKEL_Head"))
+   local bone=boneIndex(a.h,"SKEL_Head")
    if type(bone)=="number" and bone>=0 then
     local ok,x,y,z=call("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",a.h,bone)
     if ok and type(x)=="number" and type(y)=="number" and type(z)=="number" then return x,y,z+.25 end
@@ -521,9 +532,9 @@ return function(C,M,V)
   end
  local wheel={index=1,choice=0,open=false}
  A.wheel=wheel
- local wheelOps={"summon","follow","stay","attack","dismiss","cancel","fetch_bag","drop_bag"}
- local wheelRu={"Призвать","За мной","Ждать","Атаковать","Домой","Отмена","Взять","Вернуть"}
- local wheelEn={"Summon","Follow","Stay","Attack","Home","Cancel","Fetch","Return"}
+ local wheelOps={"summon","follow","stay","attack","dismiss","cancel","fetch_bag","drop_bag","carry_pet"}
+ local wheelRu={"Призвать","За мной","Ждать","Атаковать","Домой","Отмена","Взять","Вернуть","На руки"}
+ local wheelEn={"Summon","Follow","Stay","Attack","Home","Cancel","Fetch","Return","Pick up"}
  local petMarks={
   dog={-1.5,-4.5,3,1,-4.5,-3.5,9,1,-5.5,-2.5,11,1,-5.5,-1.5,2,4,-2.5,-1.5,5,1,3.5,-1.5,2,4,-2.5,-0.5,1,1,-0.5,-0.5,1,1,1.5,-0.5,1,1,-2.5,0.5,5,1,-2.5,1.5,2,1,0.5,1.5,2,1,-2.5,2.5,1,1,1.5,2.5,1,1,-1.5,3.5,3,1},
   pig={-5.5,-5,2,1,3.5,-5,2,1,-5.5,-4,11,1,-4.5,-3,9,1,-5.5,-2,11,1,-5.5,-1,2,1,-2.5,-1,5,1,3.5,-1,2,1,-5.5,0,4,1,1.5,0,4,1,-5.5,1,3,2,-1.5,1,3,1,2.5,1,3,2,-1.5,2,1,1,0.5,2,1,1,-4.5,3,2,1,-1.5,3,3,1,2.5,3,2,1,-3.5,4,2,1,1.5,4,2,1},
@@ -601,15 +612,16 @@ return function(C,M,V)
   disk(cx,cy,r*1.006,{70,108,124,1})
   disk(cx,cy,r,{15,32,45,1})
   local blue={79,198,255,1}
-  for i=1,8 do
-   local angle=(i-1)*math.pi/4-math.pi/2
+  for i=1,#wheelOps do
+   local angle=(i-1)*2*math.pi/#wheelOps-math.pi/2
    local x,y=cx+math.cos(angle)*r*.714,cy+math.sin(angle)*r*.714
    local enabled=wheel.allowed[i]
    local selected=i==wheel.choice and enabled
    local keyY=y-r*.072
    disk(x,keyY,r*.082,selected and blue or (enabled and {44,75,92,1} or {32,49,63,1}))
    textAt(tostring(i),x,keyY-r*.009,r*.095,selected and dark or (enabled and white or muted))
-   fit(labels[i],x,y+r*.092,r*.09,r*.405,enabled and white or muted)
+   local label=i==9 and wheel.putDown and (wheel.lang=="en" and "Put down" or "Опустить") or labels[i]
+   fit(label,x,y+r*.092,r*.09,r*.405,enabled and white or muted)
   end
   disk(cx,cy,r*.432,{65,116,122,1})
   disk(cx,cy,r*.422,dark)
@@ -622,7 +634,7 @@ return function(C,M,V)
   end
   fit(wheel.pet.name,cx,cy+r*.015,r*.132,r*.74,white)
   textAt(wheel.index.." / "..wheel.count,cx,cy+r*.164,r*.085,mint)
-  local hint=wheel.pad and "LB / RB   •   RS" or (wheel.lang=="en" and "PgUp / PgDn   •   1–8   •   Release G" or "PgUp / PgDn   •   1–8   •   Отпусти G")
+  local hint=wheel.pad and "LB / RB   •   RS" or (wheel.lang=="en" and "PgUp / PgDn   •   1–9   •   Release G" or "PgUp / PgDn   •   1–9   •   Отпусти G")
   Draw.round_rect(cx-r,cy+r*1.083,2*r,r*.182,r*.091,{9,21,31,.94})
   fit(hint,cx,cy+r*1.174,r*.087,r*1.84,white)
   wheel.drawn=true
@@ -665,7 +677,9 @@ return function(C,M,V)
    if wheel.open then
     wheel.open=false
     local i=wheel.choice
-    if (wheel.drawn or i==4 or i==7 or i==8) and i>=1 and i<=8 and i~=6 and wheel.allowed[i] then return wheelOps[i],wheel.pet,wheel.target end
+    if (wheel.drawn or i==4 or i==7 or i==8 or i==9) and i>=1 and i<=#wheelOps and i~=6 and wheel.allowed[i] then
+     return i==9 and wheel.putDown and "put_down" or wheelOps[i],wheel.pet,wheel.target
+    end
    end
    return
   end
@@ -695,13 +709,17 @@ return function(C,M,V)
   wheel.allowed={not A.pending[id] and not A.active[id] and not A.blocked(wheel.pet.species),active,active,active and A.active[id]~=nil and not A.active[id].temporary and A.canAttack(aimed), (active or (A.active[id] and A.active[id].pauseAt~=nil and not A.active[id].cleanup) or A.pending[id]~=nil) and A.bagState(id)~="carried" and A.bagState(id)~="release_pending",true}
   wheel.allowed[7]=active and A.hasBagSpace(wheel.pet) and not A.fetching(id)
   wheel.allowed[8]=A.bagState(id)=="carried" or A.bagState(id)=="release_pending"
+  local petState=A.active[id]
+  local ride=petState and petState.ride
+  wheel.putDown=ride and ride.method=="carry" and not ride.exiting
+  wheel.allowed[9]=wheel.putDown or (active and petState and not petState.temporary and not ride and A.portable(wheel.pet))
   if step~=0 then wheel.choice=0 end
-  if key.just_pressed(0x25) then wheel.choice=wheel.choice<=1 and 8 or wheel.choice-1 end
-  if key.just_pressed(0x27) then wheel.choice=wheel.choice%8+1 end
-  for i=1,8 do if key.just_pressed(0x30+i) then wheel.choice=i end end
+  if key.just_pressed(0x25) then wheel.choice=wheel.choice<=1 and #wheelOps or wheel.choice-1 end
+  if key.just_pressed(0x27) then wheel.choice=wheel.choice%#wheelOps+1 end
+  for i=1,#wheelOps do if key.just_pressed(0x30+i) then wheel.choice=i end end
   if pad then
    local x,y=optional(key.pad_axis,"RX") or 0,optional(key.pad_axis,"RY") or 0
-   if x*x+y*y>.32 then wheel.choice=math.floor(math.atan2(x,y)*4/math.pi+.5)%8+1 end
+   if x*x+y*y>.32 then wheel.choice=math.floor(math.atan2(x,y)*#wheelOps/(2*math.pi)+.5)%#wheelOps+1 end
   end
   if wheel.choice~=4 then
    wheel.target=nil
@@ -1050,7 +1068,7 @@ return function(C,M,V)
     local length=buffer.readf32(high,4)-buffer.readf32(low,4)
     if length>1 and length<12 then b.reach=math.clamp(length*.5+1,2.6,4.2) end
    end
-   b.head=get("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME","h,u32->i32",a.h,V.joaat("SKEL_Head"))
+   b.head=boneIndex(a.h,"SKEL_Head")
   end
   if type(b.head)=="number" and b.head>=0 then
    local ok,x,y,z=call("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",a.h,b.head)
@@ -1141,7 +1159,11 @@ return function(C,M,V)
   A.hideInteraction()
   pcall(clearPresentation,reason)
   if N.available() then for id in pairs(cargo) do drop(id) end end
+  if N.available() then
+   for _,a in pairs(A.active) do if a.ride then A.releaseAttachedRide(a,true,"unload") end end
+  end
   if reason~="shutdown" then
+   A.stopRifle()
    A.cancelCalming()
    for id in pairs(A.active) do A.undoAdopt(id,true) end
    A.releaseHome()
@@ -1234,18 +1256,655 @@ return function(C,M,V)
   if not ok then V.log("Wildlife itemset scan: "..tostring(success)) end
   return ok and success==true
  end
- local function eligibility(h,me,entry)
+ local function eligibility(h,me,entry,radius)
   if not exists(h) or h==me or not entry then return "no_animal" end
   if restoring[h] then return "cleanup" end
   local dead=get("ENTITY::IS_ENTITY_DEAD","h->b",h)
   if dead==true then return "animal_dead" elseif dead~=false then return "game_not_ready" end
-  if dist(h,me)>C.tameRadius then return "animal_outside" end
+  if dist(h,me)>(radius or C.tameRadius) then return "animal_outside" end
   
   for _,original in pairs(A.home) do if original==h then return "already_owned" end end
   for _,v in pairs(A.active) do if v.h==h then return "already_owned" end end
   if not A.visible(h) then return "animal_not_visible" end
   if A.blocked(entry.species) then return "predator_locked" end
   if get("PED::IS_PED_IN_COMBAT","h,h->b",h,me)==nil then return "combat_unknown" end
+ end
+ -- Laird 350 in the 1.0.2.1 live weapon catalog.
+ do
+  local base,standard=0x13A8DC79,0x4C98087B
+  local name="weaponspec_wildlife_laird_350"
+  local custom=V.joaat(name)
+  local attackKey,reloadKey=V.joaat("INPUT_ATTACK"),V.joaat("INPUT_RELOAD")
+  local sleeping={}
+  local weapon,aim,guid=buffer.create(4),buffer.create(16),buffer.create(16)
+  local registered=false
+  local storePrice=500
+  local nextTry=0
+  local loaded=buffer.create(4)
+  local reloadAt,nextClipCheck=0,0
+  local equipped=false
+  local ray,pendingAmmo=nil,nil
+  local tunedClip,tunedDamage,safeDart=false,false,false
+  local hit,point,normal,entity=buffer.create(16),buffer.create(32),buffer.create(32),buffer.create(16)
+  local function clipCount(me)
+   if get("WEAPON::GET_AMMO_IN_CLIP_BY_INVENTORY_UID","h,buf,buf->b",me,loaded,guid)==true then
+    return buffer.readi32(loaded,0)
+   end
+  end
+  -- Registration creates a private item. Nothing is published to a shop,
+  -- shop collection, item set or price table. Standard Laird stays untouched.
+  local function zeroDamage()
+   local tuning=V.weapon and V.weapon.tuning
+   local actual=tuning and optional(tuning.get_field,custom,"damage")
+   return type(actual)=="table" and actual.value==0
+  end
+  local function register()
+   if registered and safeDart or A.elapsed<nextTry then return end
+   nextTry=A.elapsed+5
+   if not V.weapon or not V.weapon.can_register or not V.weapon.can_register() then return end
+   local source=V.weapon.find(base)
+   if not source or source.default_ammo~=standard or source.group~="GROUP_SNIPER" then return end
+   if custom==base or custom==0 then return end
+   if not registered then
+    local ok,info=V.weapon.register({name=name,spec=name,template=base,label="Wildlife Laird 350",droppable=true})
+    if not ok or type(info)~="table" or info.weapon_hash~=custom
+     or (info.item_hash or info.spec_hash)~=custom or (info.template_weapon_hash~=base and info.template_spec_hash~=base) then
+     trace("rifle","registration unavailable")
+     return
+    end
+    registered=true
+   end
+   local tuning=V.weapon.tuning
+   if tuning and tuning.set_field and tuning.reset_field then
+    tunedDamage=optional(tuning.set_field,custom,"damage",0)==true or tunedDamage
+    safeDart=zeroDamage()
+    tunedClip=optional(tuning.set_field,custom,"clip_size",1)==true or tunedClip
+    trace("rifle","private registration zero_damage="..tostring(safeDart).." single_clip="..tostring(tunedClip))
+   end
+  end
+
+  -- A receipt and a physical inventory entry are different. The game
+  -- completes grants asynchronously. Never grant from a poll or a save load.
+  local pending={}
+  local function inInventory(me)
+   return get("WEAPON::HAS_PED_GOT_WEAPON","h,u32,i32,b->b",me,custom,0,false)
+  end
+  function A.rifleState(licenses)
+   local hero=A.heroKey()
+   local me=player()
+   local status={price=storePrice,hero=hero,paid=hero and licenses and licenses[hero]==true or false}
+   if not me or not hero or not registered then return status end
+   local owned=inInventory(me)
+   status.owned=owned==true
+   if status.owned and pending[hero] then
+    trace("rifle","inventory confirmed hero="..hero)
+    pending[hero]=nil
+   end
+   status.pending=pending[hero]~=nil and A.elapsed<pending[hero]
+   status.available=owned==false and not status.pending and not A.storyBusy and safeDart
+    and get("ENTITY::IS_ENTITY_DEAD","h->b",me)==false
+    and has("VISE::_GIVE_ITEM_TO_PED") and has("PLAYER::DISABLE_PLAYER_FIRING")
+    and has("PAD::DISABLE_CONTROL_ACTION") and zeroDamage()
+   return status
+  end
+  function A.issueRifle(licenses,hero)
+   local status=A.rifleState(licenses)
+   if hero~=status.hero or not status.paid then return false,"refresh" end
+   if status.owned then return true,"rifle_owned" end
+   if status.pending then return true,"rifle_pending" end
+   local me=player()
+   if not me or not status.available then return false,"rifle_retry" end
+   -- fit 0 keeps existing equipment. Never swap, drop or remove another gun.
+   pending[hero]=A.elapsed+10
+   local accepted=get("VISE::_GIVE_ITEM_TO_PED","h,u32,i32,i32->i32",me,custom,1,0)
+   trace("rifle","grant hero="..hero.." accepted="..tostring(accepted))
+   if inInventory(me)==true then
+    pending[hero]=nil
+    trace("rifle","inventory confirmed hero="..hero)
+    return true,"rifle_owned"
+   end
+   if accepted==0 then pending[hero]=nil;return false,"rifle_retry" end
+   return true,"rifle_pending"
+  end
+  local function animalTarget(me,h)
+   return h~=me and exists(h)==true
+    and get("ENTITY::IS_ENTITY_A_PED","h->b",h)==true
+    and get("PED::IS_PED_A_PLAYER","h->b",h)==false
+    and get("ENTITY::GET_IS_ANIMAL","h->b",h)==true
+    and models[hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",h))]~=nil
+  end
+  -- Track the impact in the local frame of the nearest animal bone.
+  local flight=nil
+  local pins={}
+  local function vec(x,y,z)
+   if type(x)=="number" and type(y)=="number" and type(z)=="number"
+    and math.abs(x)<32768 and math.abs(y)<32768 and math.abs(z)<32768 then return {x,y,z} end
+  end
+  local function vcall(n,s,...)
+   local ok,x,y,z=call(n,s,...)
+   if ok then return vec(x,y,z) end
+  end
+  local function add(p,v,t)
+   return {p[1]+v[1]*t,p[2]+v[2]*t,p[3]+v[3]*t}
+  end
+  local function delta(p,q)
+   local v=add(p,q,-1)
+   return v,math.sqrt(v[1]^2+v[2]^2+v[3]^2)
+  end
+  local function bone(h,i)
+   if type(i)=="number" and i>=0 then
+    return vcall("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",h,i)
+   end
+  end
+  local function muzzle(me,x,y,z,offset)
+   local gun=get("WEAPON::GET_CURRENT_PED_WEAPON_ENTITY_INDEX","h,i32->h",me,0)
+   local center=vec(coords(me))
+   if center then
+    for _,pair in ipairs({{gun,"gun_muzzle"},{gun,"Gun_Muzzle"},{me,"SKEL_R_Hand"}}) do
+     local h=pair[1]
+     if exists(h) then
+      local p=bone(h,boneIndex(h,pair[2]))
+      if p then
+       local _,d=delta(p,center)
+       if d<2.8 and d>.02 then return h==me and add(p,offset,.72) or p end
+      end
+     end
+    end
+   end
+   return add({x,y,z},offset,.75)
+  end
+  local function toLocal(h,p)
+   return vcall("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS","h,v3->v3",h,p[1],p[2],p[3])
+  end
+  local function toWorld(h,p)
+   return vcall("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",h,p[1],p[2],p[3])
+  end
+  local function pin(f)
+   local h=f.h
+   if not exists(h) or get("ENTITY::GET_IS_ANIMAL","h->b",h)~=true then return end
+   f.model=get("ENTITY::GET_ENTITY_MODEL","h->u64",h)
+   local at=toLocal(h,f.dest)
+   if not at then return end
+   f.at=at
+   f.rear=toLocal(h,add(f.dest,f.axis,.12))
+   local best=.8
+   for _,name in ipairs({"SKEL_Head","SKEL_Neck_1","SKEL_Spine2","SKEL_Spine0","SKEL_Pelvis","SKEL_L_UpperArm","SKEL_R_UpperArm","SKEL_L_Thigh","SKEL_R_Thigh","SKEL_Tail1"}) do
+    local i=boneIndex(h,name)
+    local p=bone(h,i)
+    if p then
+     local _,d=delta(p,f.dest)
+     if d<best then
+      local b=toLocal(h,p)
+      if b then best=d;f.index=i;f.shift=delta(at,b) end
+     end
+    end
+   end
+  end
+  local function position(f)
+   if not f.at then return f.dest,f.axis end
+   local p=toWorld(f.h,f.at)
+   if not p then return f.dest,f.axis end
+   local axis=f.axis
+   if f.rear then
+    local rear=toWorld(f.h,f.rear)
+    if rear then
+     local diff,len=delta(rear,p)
+     if len>.01 then axis={diff[1]/len,diff[2]/len,diff[3]/len} end
+    end
+   end
+   local b=bone(f.h,f.index)
+   if b then
+    local localBone=toLocal(f.h,b)
+    if localBone then p=toWorld(f.h,add(localBone,f.shift,1)) or p end
+   end
+   return p,axis
+  end
+  -- World props only. No UI primitives or manual visibility tests.
+  local spare,layout,nextSpare=nil,nil,0
+  local pending={}
+  local failedModels={}
+  local function dartSpec(name)
+   local spec={name=name,axis=2,offset=0}
+   if name=="wildlife_dart" then return spec end
+   local low,high=buffer.create(16),buffer.create(16)
+   if not call("MISC::GET_MODEL_DIMENSIONS","u64,buf,buf->",V.mm3_64(name),low,high) then return spec end
+   local length=0
+   for axis=1,3 do
+    local i=(axis-1)*4
+    local minPos=buffer.readf32(low,i)
+    local maxPos=buffer.readf32(high,i)
+    local span=maxPos-minPos
+    if span>length and span<1 then
+     length=span
+     spec.axis=axis
+     -- Point the nearest end at the hit if the prop pivots around its tip.
+     spec.reverse=math.abs(minPos)<span*.15 and math.abs(maxPos)>span*.75
+     spec.offset=(spec.reverse and -minPos or maxPos)-math.min(.025,span*.16)
+    end
+   end
+   trace("dart3d",string.format("%s axis=%d reverse=%s length=%.3f offset=%.3f",
+    name,spec.axis,tostring(spec.reverse),length,spec.offset))
+   return spec
+  end
+  local function rejectModel(name)
+   failedModels[name]=A.elapsed+60
+   layout=nil
+   nextSpare=A.elapsed+.2
+   trace("dart3d","trying next model after "..name)
+  end
+  local function chooseParts()
+   if layout then return layout end
+   if not all({"VISE::_CREATE_OBJECT_TRACKED","VISE::_CREATE_RESULT","VISE::_CREATE_RELEASE",
+    "ENTITY::SET_ENTITY_ROTATION","ENTITY::SET_ENTITY_COORDS_NO_OFFSET","ENTITY::SET_ENTITY_COLLISION",
+    "ENTITY::FREEZE_ENTITY_POSITION","OBJECT::DELETE_OBJECT","ENTITY::SET_ENTITY_VISIBLE"}) then return end
+   for _,name in ipairs({"prop_am_cs_tranqdart_01a","wildlife_dart","prop_am_cs_dart_01a"}) do
+    if A.elapsed>=(failedModels[name] or 0) and get("STREAMING::IS_MODEL_VALID","u64->b",V.mm3_64(name))==true then
+     layout={dartSpec(name)}
+     return layout
+    end
+   end
+  end
+  local function removePart(part)
+   if part.obj and same(part.obj,part.spec.name) then
+    call("ENTITY::SET_ENTITY_VISIBLE","h,b->",part.obj,false)
+    call("OBJECT::DELETE_OBJECT","buf->",buffer.fromstring(part.obj))
+   end
+   part.obj=nil
+  end
+  local function discard(f)
+   if not f or not f.parts then return end
+   for _,part in ipairs(f.parts) do
+    part.retired=true
+    removePart(part)
+   end
+   f.parts=nil
+  end
+  local function pollParts(stop)
+   for id,part in pairs(pending) do
+    local ok,state,h=call("VISE::_CREATE_RESULT","u32->i32,h",id)
+    if ok and state==2 and same(h,part.spec.name) then
+     part.obj=h
+     call("ENTITY::SET_ENTITY_VISIBLE","h,b->",h,false)
+     call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",h,false,false,false)
+     call("ENTITY::FREEZE_ENTITY_POSITION","h,b->",h,true)
+     if part.retired or stop then removePart(part) end
+    elseif state==1 and not stop and A.elapsed<part.deadline then
+     continue
+    else
+     part.failed=true
+     if not stop and not part.retired then rejectModel(part.spec.name) end
+     trace("dart3d","spawn failed "..part.spec.name.." state="..tostring(state))
+    end
+    call("VISE::_CREATE_RELEASE","u32->b",id)
+    pending[id]=nil
+   end
+  end
+  local function prepare(me)
+   if spare and spare.parts then
+    for _,part in ipairs(spare.parts) do
+     if part.failed or (part.obj and not same(part.obj,part.spec.name)) then discard(spare);spare=nil;break end
+    end
+   end
+   if spare or A.elapsed<nextSpare then return end
+   nextSpare=A.elapsed+2
+   local specs=chooseParts()
+   if not specs then trace("dart3d","no usable model");nextSpare=A.elapsed+15;return end
+   local x,y,z=coords(me)
+   if not x then return end
+   spare={parts={}}
+   for _,spec in ipairs(specs) do
+    local id=get("VISE::_CREATE_OBJECT_TRACKED","u64,v3,b->u32",V.mm3_64(spec.name),x,y,z-8,false)
+    if type(id)~="number" or id<=0 then
+     rejectModel(spec.name)
+     discard(spare)
+     spare=nil
+     return
+    end
+    local part={spec=spec,deadline=A.elapsed+12}
+    pending[id]=part
+    table.insert(spare.parts,part)
+   end
+  end
+  local function place(f,p,a)
+   if not f.parts then return end
+   for _,part in ipairs(f.parts) do
+    if part.failed then discard(f);return end
+    if not part.obj then return end
+    if not same(part.obj,part.spec.name) then discard(f);return end
+   end
+   local yaw=math.atan2(a[1],-a[2])
+   local pitch=math.asin(math.clamp(-a[3],-1,1))
+   for _,part in ipairs(f.parts) do
+    local spec,h=part.spec,part.obj
+    local q=add(p,a,spec.offset)
+    local angle,roll,heading=pitch,0,yaw
+    if spec.reverse then angle=-angle;heading+=math.pi end
+    if spec.axis==1 then
+     roll=-angle
+     angle=0
+     heading+=math.pi/2
+    elseif spec.axis==3 then
+     angle-=math.pi/2
+    end
+    call("ENTITY::SET_ENTITY_ROTATION","h,v3,i32,b->",h,angle,roll,heading,2,true)
+    call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",h,q[1],q[2],q[3],false,false,false,0)
+    if not part.shown then
+     call("ENTITY::SET_ENTITY_VISIBLE","h,b->",h,true)
+     part.shown=true
+     trace("dart3d","placed "..spec.name)
+    end
+   end
+  end
+  local function wake(h,r)
+   sleeping[h]=nil
+   if same(h,r.model) then restore(h,r.old,r.blocked,r.model,true) end
+  end
+  function A.wakeDarts()
+   discard(flight);flight=nil
+   discard(spare);spare=nil
+   for _,f in pairs(pins) do discard(f) end
+   pins={}
+   for h,r in pairs(sleeping) do wake(h,r) end
+  end
+  function A.endDart(h)
+   local r=sleeping[h]
+   if r then wake(h,r) end
+  end
+  function A.nearSleeper(me)
+   local best,range=nil,3.01
+   for h,r in pairs(sleeping) do
+    if same(h,r.model) then
+     local gap=dist(me,h)
+     if gap<range then best=h;range=gap end
+    end
+   end
+   return best
+  end
+  local function sedate(me,h,direct)
+   if not animalTarget(me,h) then return false,"not_animal" end
+   if sleeping[h] then return false,"sleeping" end
+   local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",h)
+   local entry=models[hashkey(model)]
+   if not entry then return false,"unknown_model="..tostring(model) end
+   local reason=eligibility(h,me,entry,math.huge)
+   if reason then return false,reason end
+   if A.storyBusy or A.calming and A.calming.h==h then return false,"busy" end
+   if get("ENTITY::GET_IS_ANIMAL","h->b",h)~=true then return false,"not_animal" end
+   local managed=get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",h)
+   if managed==nil then return false,"ownership_unknown" end
+   -- The ray already hit this animal first. Only indirect aim needs another visibility test.
+   if not direct and get("ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY","h,h,b,b->b",me,h,true,false)~=true then
+    return false,"blocked"
+   end
+   trace("dart","target="..entry.model.." managed="..tostring(managed).." direct="..tostring(direct))
+   local old=get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",h)
+   local blocked=get("PED::_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h->b",h)
+   if type(old)~="number" or type(blocked)~="boolean" then return false,"ai_unknown" end
+   local r={model=entry.model,old=old,blocked=blocked,owner=me,expires=A.elapsed+60,check=A.elapsed+.5}
+   r.hitHealth=get("ENTITY::GET_ENTITY_HEALTH","h->i32",h)
+   sleeping[h]=r
+   if not friendly(h,me) then wake(h,r);return false,"calm_failed" end
+   local ko=has("TASK::TASK_KNOCKED_OUT") and call("TASK::TASK_KNOCKED_OUT","h,i32,b->",h,60000,false)
+   if ko and has("TASK::_TASK_KNOCKED_OUT_SET_DURATION") then
+    call("TASK::_TASK_KNOCKED_OUT_SET_DURATION","h,i32->",h,60000)
+   elseif not ko and not call("TASK::TASK_STAND_STILL","h,i32->",h,60000) then
+    wake(h,r)
+    return false
+   end
+   -- Scripted dart hit: bypass weapon headshot multipliers and leave the last HP.
+   local hp=r.hitHealth
+   if type(hp)=="number" and hp>1 and get("ENTITY::IS_ENTITY_DEAD","h->b",h)==false
+    and get("ENTITY::GET_ENTITY_HEALTH","h->i32",h)==hp then
+    local zero="0x0000000000000000"
+    call("ENTITY::SET_ENTITY_HEALTH","h,i32,u64,u64,b,b->",h,hp-1,zero,zero,false,false)
+   end
+   trace("dart","model="..entry.model.." knockout="..tostring(ko))
+   return true
+  end
+  local function updateSleep()
+   if not N.available() then return end
+   if A.storyBusy then A.wakeDarts();return end
+   for h,r in pairs(sleeping) do
+    if A.elapsed>=r.check then
+     r.check=A.elapsed+.5
+     if r.hitHealth~=nil and same(h,r.model) then
+      trace("dart","health at hit="..tostring(r.hitHealth).." after="..tostring(get("ENTITY::GET_ENTITY_HEALTH","h->i32",h)))
+      r.hitHealth=nil
+     end
+     if not same(h,r.model) then sleeping[h]=nil
+     elseif A.elapsed>=r.expires or player()~=r.owner or get("ENTITY::IS_ENTITY_DEAD","h->b",h)~=false then wake(h,r)
+     elseif get("PED::IS_PED_IN_COMBAT","h,h->b",h,r.owner)==true then
+      friendly(h,r.owner)
+      call("TASK::TASK_STAND_STILL","h,i32->",h,math.ceil((r.expires-A.elapsed)*1000))
+     end
+    end
+   end
+  end
+  function A.stopRifle()
+   if tunedDamage then
+    optional(V.weapon.tuning.reset_field,custom,"damage")
+    tunedDamage=false
+    safeDart=false
+   end
+   if tunedClip then
+    optional(V.weapon.tuning.reset_field,custom,"clip_size")
+    tunedClip=false
+   end
+   ray=nil
+   A.wakeDarts()
+   pollParts(true)
+  end
+  -- Resolve the first object under the reticle without blocking the render thread.
+  local function finishShot(me,h,direct)
+   local asleep,reason=sedate(me,h,direct)
+   trace("rifle","shot target="..tostring(exists(h)).." sedated="..tostring(asleep).." reason="..tostring(reason or "-"))
+   if asleep then
+    bagNotice("60 с на приручение · Ctrl+T","60 s to tame · Ctrl+T")
+   else
+    if reason=="sleeping" then
+     bagNotice("Уже усыплено · Ctrl+T","Already sedated · Ctrl+T")
+    elseif reason=="animal_dead" then
+     bagNotice("Животное погибло","Animal is dead")
+    else
+     bagNotice("Дротик не подействовал","Dart missed or target unavailable")
+    end
+   end
+  end
+  local function launch(r,h,dest,direct)
+   if h and not animalTarget(r.owner,h) then h=nil end
+   if not dest or not r.src then finishShot(r.owner,h,direct);return end
+   local diff,len=delta(r.src,dest)
+   if len<.01 then finishShot(r.owner,h,direct);return end
+   local f={src=r.src,dest=dest,axis={diff[1]/len,diff[2]/len,diff[3]/len},
+    start=A.elapsed,duration=math.clamp(len/80,.105,.48),owner=r.owner,h=h,direct=direct}
+   if h then pin(f) end
+   flight=f
+   if spare then f.parts=spare.parts;spare=nil;nextSpare=0 end
+   place(f,f.src,f.axis)
+  end
+  local function checkRay()
+   pollParts(false)
+   for h,f in pairs(pins) do
+    if A.elapsed>=f.expires or not same(h,f.speciesModel) or f.owner~=player() then discard(f);pins[h]=nil
+    elseif f.parts then place(f,position(f)) end
+   end
+   if flight then
+    local f=flight
+    if A.storyBusy or f.owner~=player() or (f.model and (not exists(f.h) or get("ENTITY::GET_ENTITY_MODEL","h->u64",f.h)~=f.model)) then
+     discard(f);flight=nil;return
+    end
+    local t=math.clamp((A.elapsed-f.start)/f.duration,0,1)
+    local dest=position(f)
+    place(f,add(f.src,delta(dest,f.src),t),f.axis)
+    if t<1 then return end
+    flight=nil
+    local old=f.h and sleeping[f.h]
+    finishShot(f.owner,f.h,f.direct)
+    if f.h and not old and sleeping[f.h] then
+     f.expires=sleeping[f.h].expires
+     f.speciesModel=sleeping[f.h].model
+     discard(pins[f.h]);pins[f.h]=f
+    else discard(f) end
+    return
+   end
+   if not ray then return end
+   local r=ray
+   if A.storyBusy or r.owner~=player() then ray=nil;return end
+   local status=get("SHAPETEST::GET_SHAPE_TEST_RESULT","i32,buf,buf,buf,buf,b->i32",
+    r.id,hit,point,normal,entity,false)
+   if status==1 and A.elapsed<r.timeout then return end
+   ray=nil
+   if status==2 then
+    local h=buffer.readi32(hit,0)~=0 and buffer.readstring(entity,0,16) or nil
+    local dest=buffer.readi32(hit,0)~=0 and vec(buffer.readf32(point,0),buffer.readf32(point,4),buffer.readf32(point,8)) or r.far
+    launch(r,h,dest,true)
+   else
+    launch(r,r.target,exists(r.target) and vec(coords(r.target)) or r.far,false)
+   end
+  end
+  local function fire(me)
+   if V.audio and V.audio.play then optional(V.audio.play,"wildlife_dart.wav")
+   elseif V.gameui then optional(V.gameui.sound,"wildlife_dart.wav") end
+   local target
+   for _,native in ipairs({"PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT","PLAYER::GET_PLAYER_TARGET_ENTITY"}) do
+    if get(native,"i32,buf->b",0,aim)==true then
+     local h=buffer.readstring(aim,0,16)
+     if exists(h) then target=h;break end
+    end
+   end
+   local ok,x,y,z=call("CAMERA::GET_GAMEPLAY_CAM_COORD","->v3")
+   local rot,pitch,_,yaw=call("CAMERA::GET_GAMEPLAY_CAM_ROT","i32->v3",2)
+   if ok and rot and type(x)=="number" and type(pitch)=="number" and type(yaw)=="number" then
+    local horizontal=math.cos(pitch)*1000
+    local id=get("SHAPETEST::START_SHAPE_TEST_LOS_PROBE","v3,v3,i32,h,i32->i32",
+     x,y,z,x-math.sin(yaw)*horizontal,y+math.cos(yaw)*horizontal,z+math.sin(pitch)*1000,-1,me,4)
+    if type(id)=="number" and id~=0 then
+     local dir={-math.sin(yaw)*horizontal*.001,math.cos(yaw)*horizontal*.001,math.sin(pitch)}
+     ray={id=id,owner=me,target=target,timeout=A.elapsed+.4,src=muzzle(me,x,y,z,dir),far=add({x,y,z},dir,40)}
+     return
+    end
+   end
+   finishShot(me,target)
+  end
+  local function setClip(me,count)
+   get("WEAPON::SET_AMMO_IN_CLIP","h,buf,i32->b",me,guid,count)
+   return clipCount(me)==count
+  end
+  local function reserve(me)
+   return get("WEAPON::GET_PED_AMMO_BY_TYPE","h,u32->i32",me,standard)
+  end
+  local function rifleTick(heldBy)
+   if not N.available() then return end
+   if pendingAmmo and A.elapsed>=pendingAmmo.at then
+    local debit=pendingAmmo
+    pendingAmmo=nil
+    if player()==debit.owner then
+     local remaining=reserve(debit.owner)
+     trace("rifle","ammo before="..debit.before.." after="..tostring(remaining))
+     if remaining==debit.before then
+      bagNotice("Игра не подтвердила расход патрона","Ammo use unconfirmed")
+     end
+    end
+   end
+   register()
+   updateSleep()
+   checkRay()
+   local me=player()
+   if not me or me~=heldBy then
+    if spare then discard(spare);spare=nil;nextSpare=0 end
+    equipped=false;return
+   end
+   if not registered or A.storyBusy or not V.input then return end
+   local pressed=optional(V.input.just_pressed,0x01)==true and optional(V.input.is_down,0x02)==true
+   if pressed and safeDart and not zeroDamage() then safeDart=false end
+   if not safeDart then
+    if pressed then bagNotice("Дротик отключён: урон не обнулён","Dart disabled: zero damage unconfirmed") end
+    return
+   end
+   if not spare or not equipped or A.elapsed>=nextClipCheck then prepare(me) end
+   if equipped and not pressed and A.elapsed<nextClipCheck then return end
+   if A.elapsed<reloadAt then return end
+   nextClipCheck=A.elapsed+.25
+   if get("WEAPON::_GET_CURRENT_PED_WEAPON_GUID","h,buf->b",me,guid)~=true then return end
+   if get("WEAPON::_GET_CURRENT_AMMO_TYPE_FROM_GUID","h,buf->u32",me,guid)~=standard then
+    if pressed then bagNotice("Выбери обычные патроны Laird 350","Select standard Laird 350 ammo") end
+    return
+   end
+   local count=clipCount(me)
+   if not count then return end
+   if not equipped then
+    equipped=true
+    trace("rifle","dart mode · scripted trigger · loaded="..count)
+    bagNotice("Дротики · ПКМ + ЛКМ","Darts · RMB + LMB")
+   end
+   if count~=1 then
+    local stock=reserve(me)
+    if count==0 and (not stock or stock<=0) then
+     if pressed then bagNotice("Нет патронов","Out of ammo") end
+     return
+    end
+    if not stock or stock<0 or count<0 then return end
+    if not setClip(me,1) then return end
+    local after=reserve(me)
+    trace("rifle","clip "..count.." -> 1 ammo "..stock.." -> "..tostring(after))
+    -- Restore only a loss measured across this exact clip change.
+    if count>1 and after and after>=0 and after==stock-(count-1) then
+     call("WEAPON::SET_PED_AMMO_BY_TYPE","h,u32,i32,u32->",me,standard,stock,0xE5191663)
+     trace("rifle","clip restore requested="..stock)
+     reloadAt=A.elapsed+.5
+     nextClipCheck=reloadAt
+     return
+    end
+   end
+   if not pressed or ray or flight or wheel.open then return end
+   local phone=V.gameui and V.gameui.phone
+   if phone and phone.is_open and phone.is_open() then return end
+   -- Don't spend a dart on a person under the reticle. The first ray hit
+   -- and final target are checked independently, including after a switch.
+   if get("PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT","i32,buf->b",0,aim)==true then
+    local target=buffer.readstring(aim,0,16)
+    if exists(target) and get("ENTITY::IS_ENTITY_A_PED","h->b",target)==true and not animalTarget(me,target) then
+     bagNotice("Дротики действуют только на животных","Darts only work on animals")
+     return
+    end
+   end
+   -- Emptying the live clip triggers the game's five-round automatic reload.
+   -- Debit the shared ammo pool once and let the inventory update asynchronously.
+   local before=reserve(me)
+   if not before or before<1 then
+    bagNotice("Нет патронов","Out of ammo")
+    return
+   end
+   if not call("WEAPON::SET_PED_AMMO_BY_TYPE","h,u32,i32,u32->",me,standard,before-1,0xE5191663) then
+    bagNotice("Ошибка списания патрона","Ammo unavailable")
+    return
+   end
+   pendingAmmo={before=before,owner=me,at=A.elapsed+.5}
+   reloadAt=A.elapsed+1.6
+   nextClipCheck=reloadAt
+   fire(me)
+  end
+  local function guardedTick()
+   if not N.available() then return end
+   -- Suppress stock gunfire before any streaming, audio or dart work.
+   local me=player()
+   local holder
+   if me and get("WEAPON::GET_CURRENT_PED_WEAPON","h,buf,i32,b->b",me,weapon,0,false)==true
+    and buffer.readu32(weapon,0)==custom then
+    local blocked=call("PLAYER::DISABLE_PLAYER_FIRING","i32,b->",0,true)
+    local attack=call("PAD::DISABLE_CONTROL_ACTION","i32,u32,b->",0,attackKey,true)
+    call("PAD::DISABLE_CONTROL_ACTION","i32,u32,b->",0,reloadKey,true)
+    if blocked and attack then holder=me end
+   end
+   rifleTick(holder)
+  end
+  function A.updateRifle()
+   local ok,err=pcall(guardedTick)
+   if not ok and A.rifleError~=err then
+    trace("rifle",tostring(err))
+    A.rifleError=err
+   end
+  end
  end
  local promptOK,Prompt=pcall(require,"prompt_helpers")
  local target,prompt,checkAt,hintAt=nil,nil,0,0
@@ -1290,6 +1949,10 @@ return function(C,M,V)
   local aiming=input and optional(input.is_down,0x02)==true
   local nearbyReason
   local h=A.focus()
+  if hotkey and not exists(h) then
+   local me=player()
+   if me then h=A.nearSleeper(me) end
+  end
   if h and not exists(h) then h=nil end
   if hotkey and h and not models[hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",h))] and get("ENTITY::GET_IS_ANIMAL","h->b",h)~=true then h=nil end
   if not h and (aiming or hotkey) then
@@ -1661,7 +2324,7 @@ return function(C,M,V)
  function A.undoAdopt(id,unloading)
   clearMark(id)
   local current=A.active[id]
-  if current and current.ride and (current.ride.method=="attach" or current.ride.method=="hidden") and not A.releaseAttachedRide(current,unloading) then
+  if current and current.ride and not A.releaseAttachedRide(current,true,unloading and "unload" or "cleanup") then
    current.cleanup=true; A.status[id]="cleanup"
    return
   end
@@ -1713,7 +2376,7 @@ return function(C,M,V)
   if pending then pending.cancel=true; A.status[p.id]="returning"; return true,"returning" end
   local a=A.active[p.id]
   if not a then return false,"not_active" end
-  if a.ride then return false,"pet_in_car" end
+  if a.ride then return false,a.ride.method=="carry" and "put_down_first" or "pet_in_car" end
   local me=player()
   lifecycle(p.id,a,"dismiss_before",me)
   if a.baseHP then A.applyVitality(p,true) end
@@ -1767,7 +2430,7 @@ return function(C,M,V)
   if not N.available() or not p or not social[p.species] then return nil,"unavailable" end
   local a=A.active[p.id]
   local me=player()
-  if not a or not me or a.owner~=me or a.cleanup or a.verifying or a.pauseAt or not same(a.h,p.model)
+  if not a or not me or a.owner~=me or a.ride or a.cleanup or a.verifying or a.pauseAt or not same(a.h,p.model)
    or not A.visible(a.h) or get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)~=false
    or get("ENTITY::IS_ENTITY_DEAD","h->b",me)~=false or a.mode=="attack"
    or get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)~=false
@@ -1844,7 +2507,7 @@ return function(C,M,V)
  end
  local function startAttack(p,target,guard)
   local a=A.active[p.id]
-  if a and a.ride then return false,"pet_in_car" end
+  if a and a.ride then return false,a.ride.method=="carry" and "put_down_first" or "pet_in_car" end
   if not a then return false,"attack_home" end
   if not target then return false,"aim_lost" end
   if a.temporary then return false,"attack_scripted" end
@@ -2163,294 +2826,1023 @@ return function(C,M,V)
  }) do
   cargoModels[hashkey(V.mm3_64(name))]=true
  end
- local function requiresCargo(p)
-  return M.bagLimit(p)==2
- end
  local function cargoVehicle(model)
   return cargoModels[hashkey(model)]==true
  end
- local rideSpecies={dog=true,cat=true,rabbit=true,fox=true,raccoon=true,skunk=true,opossum=true,pig=true}
+
+ -- Cabin hitch and carry adapted from gta6-companion-pets v1.0.4 (MIT).
+ -- See LICENSES.txt for the source and full notice.
+ local openBeds={}
+ for _,name in ipairs({"bison","bobcatxl","caracara4x4","sandking_4dr","sandkingxt"}) do
+  openBeds[hashkey(V.mm3_64(name))]=true
+ end
+ local largeRide={bear=true,cattle=true,horse=true,deer=true,goat=true,pig=true,sheep=true,boar=true,tiger=true,cougar=true}
+ local carrySpecies={cat=true,rabbit=true,raccoon=true,skunk=true,opossum=true,armadillo=true}
+ local cabinSpecies={dog=true,cat=true,rabbit=true,fox=true,raccoon=true,skunk=true,opossum=true,armadillo=true,otter=true}
+ function A.portable(p)
+  return carrySpecies[p.species]==true or (p.species=="dog" and not M.carrierEligible(p))
+ end
  local function vehicleOf(ped)
-  -- VISE 1.2.1 registers this native as PED::GET_VEHICLE_PED_IS_USING.
-  return get("0xE5D157829F6B52FE","h,b->h",ped,false)
+  return get("PED::GET_VEHICLE_PED_IS_USING","h,b->h",ped,false)
  end
- local function stopped(car)
-  local speed=get("ENTITY::GET_ENTITY_SPEED","h->f32",car)
-  return type(speed)=="number" and speed>=0 and speed<=1
+ local function slow(vehicle,limit)
+  local speed=get("ENTITY::GET_ENTITY_SPEED","h->f32",vehicle)
+  return type(speed)=="number" and speed>=0 and speed<=limit
  end
- local function readyToBoard(a,p,me,car)
-  if a.mode~="follow" or a.owner~=me or a.pauseAt or cargo[p.id] or A.fetching(p.id) then return false end
-  if not exists(car) or not stopped(car) or dist(a.h,car)>8 then return false end
-  local current=vehicleOf(a.h)
-  return current~=nil and not N.handle_valid(current) and get("ENTITY::GET_IS_ANIMAL","h->b",a.h)==true
-   and get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)==false
+ local function onFoot(ped)
+  local vehicle=vehicleOf(ped)
+  return vehicle~=nil and not N.handle_valid(vehicle) and get("PED::IS_PED_ON_FOOT","h->b",ped)==true
+ end
+ local function parentMatches(ride)
+  return exists(ride.parent)==true and hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",ride.parent))==ride.parentModel
  end
  local function passengerSeatFree(car,seat)
   return get("0x355B131B1FAD3E4E","h,i32->b",car,seat)==true
  end
- local function requestRide(a,p,ride,method)
-  local native=method=="warp" and "0xEE3A097B6582F6EB" or "0x61E3F9C208A4F29D"
-  local sent=call(native,"h,h,i32->",a.h,ride.car,ride.seat)
-  ride.method=method
-  ride.checkAt=A.elapsed+1.5
-  trace("ride","id="..p.id.." seat="..ride.seat.." method="..method.." "..(sent and "requested" or "call failed"))
-  return sent
+ local function boneValid(b)
+  return type(b)=="number" and b>=0 and b<1024
  end
- -- Passenger bones are optional. Never attach at a generic origin if a seat bone is missing.
- local seatBones={[0]="seat_pside_f","seat_dside_r","seat_pside_r"}
- local function attachedToCar(a,ride)
-  return get("ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY","h,h->b",a.h,ride.car)
+ local function vector(name,sig,...)
+  local ok,x,y,z=call(name,sig,...)
+  if ok and type(x)=="number" and type(y)=="number" and type(z)=="number"
+   and math.abs(x)<32768 and math.abs(y)<32768 and math.abs(z)<32768 then return x,y,z end
+ end
+ local function boneWorld(h,index)
+  if boneValid(index) then return vector("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",h,index) end
+ end
+ local function localPoint(h,x,y,z)
+  if x then return vector("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS","h,v3->v3",h,x,y,z) end
+ end
+ local function worldPoint(h,x,y,z)
+  return vector("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",h,x,y,z)
+ end
+ local function vehicleBone(car,name)
+  local index=boneIndex(car,name)
+  local x,y,z=localPoint(car,boneWorld(car,index))
+  if x and math.abs(x)<1.8 and math.abs(y)<4 and math.abs(z)<2 then return index,x,y,z end
+ end
+ local function groundNear(parent,dx,dy,maxDrop)
+  local x,y,z=worldPoint(parent,dx,dy,0)
+  if not x then return end
+  local outZ,outNormal=buffer.create(4),buffer.create(16)
+  if get("MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD","v3,buf,buf->b",x,y,z+2,outZ,outNormal)~=true then return end
+  local ground=buffer.readf32(outZ,0)
+  if math.abs(z-ground)<=maxDrop then return {x,y,ground+.12} end
  end
  local function exitPoint(car,seat)
-  local outZ,outNormal=buffer.create(4),buffer.create(16)
-  local side=seat==1 and -2.4 or 2.4
-  for _,offset in ipairs({side,-side}) do
-   local ok,x,y,z=call("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",car,offset,-1.25,0)
-   if ok and type(x)=="number" and type(y)=="number" and type(z)=="number"
-     and get("MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD","v3,buf,buf->b",x,y,z+2,outZ,outNormal)==true then
-    local ground=buffer.readf32(outZ,0)
-    if math.abs(z-ground)<=2 then return x,y,ground+.12 end
+  local side=seat==1 and -2.6 or 2.6
+  return groundNear(car,side,-1.25,2) or groundNear(car,-side,-1.25,2)
+ end
+ local function unattached(h)
+  return get("ENTITY::IS_ENTITY_ATTACHED","h->b",h)==false
+ end
+ local function visibleAndSolid(h)
+  return get("ENTITY::IS_ENTITY_VISIBLE","h->b",h)==true
+   and get("ENTITY::GET_ENTITY_COLLISION_DISABLED","h->b",h)==false
+ end
+ local function transportReady(a,p,me)
+  if a.temporary or a.cleanup or a.verifying or a.recalling or a.storyReturn or a.pauseAt or a.owner~=me
+    or a.mode~="follow" and a.mode~="stay" or cargo[p.id] or A.fetching(p.id) then return false end
+  local current=vehicleOf(a.h)
+  return current~=nil and not N.handle_valid(current) and visibleAndSolid(a.h) and unattached(a.h)
+   and get("ENTITY::IS_ENTITY_DEAD","h->b",me)==false
+   and get("ENTITY::GET_IS_ANIMAL","h->b",a.h)==true
+   and get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==false
+   and get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)==false
+ end
+ local function movePet(h,x,y,z)
+  return call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",h,x,y,z,false,false,false,0)
+ end
+ local function attachedToParent(a,ride)
+  return get("ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY","h,h->b",a.h,ride.parent)
+ end
+ local function transportLog(ride,event,extra)
+  trace(ride.method=="carry" and "carry" or "ride",
+   "id="..ride.id.." method="..ride.method.." "..event..(extra and " "..extra or ""))
+ end
+ -- Pose writes are scoped to this script and expire if the update loop stops.
+ -- All calculations below use entity-local metres (right, forward, up).
+ local Posture=(function()
+  local pose=V.anim and V.anim.pose
+  local P={}
+  local function add(a,b) return {a[1]+b[1],a[2]+b[2],a[3]+b[3]} end
+  local function sub(a,b) return {a[1]-b[1],a[2]-b[2],a[3]-b[3]} end
+  local function mul(a,k) return {a[1]*k,a[2]*k,a[3]*k} end
+  local function dot(a,b) return a[1]*b[1]+a[2]*b[2]+a[3]*b[3] end
+  local function cross(a,b)
+   return {a[2]*b[3]-a[3]*b[2],a[3]*b[1]-a[1]*b[3],a[1]*b[2]-a[2]*b[1]}
+  end
+  local function length(a) return math.sqrt(dot(a,a)) end
+  local function unit(a)
+   local size=length(a)
+   if size>.0001 then return mul(a,1/size) end
+  end
+  local function turn(q,v)
+   local t=mul(cross(q,v),2)
+   return add(v,add(mul(t,q[4]),cross(q,t)))
+  end
+  local function combine(a,b)
+   local v=add(add(mul(a,b[4]),mul(b,a[4])),cross(a,b))
+   return {v[1],v[2],v[3],a[4]*b[4]-dot(a,b)}
+  end
+  local function aim(a,b)
+   local u,v=unit(a),unit(b)
+   if not u or not v then return end
+   local w=1+math.clamp(dot(u,v),-1,1)
+   if w<.005 then return end
+   local axis=mul(cross(u,v),1/math.sqrt(2*w))
+   return {axis[1],axis[2],axis[3],math.sqrt(w/2)}
+  end
+  local function point(h,index)
+   local x,y,z=localPoint(h,boneWorld(h,index))
+   if x and math.abs(x)<2 and math.abs(y)<2 and math.abs(z)<2 then return {x,y,z} end
+  end
+  local function tagOf(name)
+   local hash=V.joaat("SKEL_"..name)
+   return hash>=0x80000000 and hash-0x100000000 or hash
+  end
+  local function joint(h,name,legacy)
+   local tag=tagOf(name)
+   local index=boneIndex(h,"SKEL_"..name)
+   if not boneValid(index) or index==0 then
+    index=get("PED::GET_PED_BONE_INDEX","h,i32->i32",h,tag)
+   end
+   if legacy and (not boneValid(index) or index==0) then
+    index=get("PED::GET_PED_BONE_INDEX","h,i32->i32",h,legacy)
+   end
+   if not boneValid(index) or index==0 then return end
+   local pos=point(h,index)
+   if pos then return {index=index,pos=pos,tag=tag,legacy=legacy} end
+  end
+  -- Probe two local axes. Reject tags which silently resolve to the root.
+  local function frame(h,j)
+   if not j then return end
+   if j.axes then return j.axes end
+   for _,tag in ipairs({j.tag,j.legacy}) do
+    local function sample(x,y)
+     local px,py,pz=localPoint(h,vector("PED::GET_PED_BONE_COORDS","h,i32,v3->v3",h,tag,x,y,0))
+     if px then return {px,py,pz} end
+    end
+    local origin=sample(0,0)
+    if origin and length(sub(origin,j.pos))<.035 then
+     local x,y=sample(.15,0),sample(0,.15)
+     if x and y then
+      local right,forward=unit(sub(x,origin)),unit(sub(y,origin))
+      if right and forward and math.abs(dot(right,forward))<.06 then
+       local up=unit(cross(right,forward))
+       j.axes={right,cross(up,right),up}
+       return j.axes
+      end
+     end
+    end
    end
   end
- end
- local function stepHidden(a,ride,x,y,z)
-  return call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",a.h,x,y,z,false,false,false,0)
- end
- local function releaseHidden(a,ride,unloading)
-  ride.exiting=true
-  local x,y,z
-  if (exists(ride.car) and hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",ride.car))==hashkey(ride.carModel)) and stopped(ride.car) then x,y,z=exitPoint(ride.car,0) end
-  if not x then x,y,z=table.unpack(ride.safe) end
-  if not ride.placed then
-   if not stepHidden(a,ride,x,y,z) and not unloading then return false end
+  local function inFrame(basis,v)
+   return {dot(basis[1],v),dot(basis[2],v),dot(basis[3],v)}
+  end
+  -- Express an entity-space correction in the live joint's own axes.
+  local function rotate(rows,h,j,q)
+   if not q then return false end
+   local axes=frame(h,j)
+   if not axes then return false end
+   local v=inFrame(axes,q)
+   rows[#rows+1]={bone=j.index,rot={x=v[1],y=v[2],z=v[3],w=q[4]}}
+   return true
+  end
+  local function limb(h,side,rear)
+   local left=side==-1
+   local prefix=left and "L_" or "R_"
+   local upper,lower,tip
+   if rear then
+    upper=joint(h,prefix.."Thigh",left and 58271 or 51826)
+    lower=joint(h,prefix.."Calf",left and 63931 or 36864)
+    tip=joint(h,prefix.."Foot",left and 14201 or 52301)
+   else
+    upper=joint(h,prefix.."UpperArm",left and 45509 or 40269)
+    lower=joint(h,prefix.."Forearm",left and 61163 or 28252)
+    tip=joint(h,prefix.."Hand",left and 18905 or 57005)
+   end
+   if not upper or not lower or not tip then return end
+   local a,b=sub(lower.pos,upper.pos),sub(tip.pos,lower.pos)
+   if length(a)<.035 or length(b)<.035 or length(a)>.65 or length(b)>.65 then return end
+   return {upper=upper,lower=lower,tip=tip,a=a,b=b}
+  end
+  -- Two-link IK. The pole chooses the outward/downward bend of the elbow
+  -- or the forward fold of the knee. Keep both segment lengths intact.
+  local function solve(rows,h,chain,goal,pole,parent)
+   local axis=unit(goal)
+   if not axis then return false end
+   local bend=unit(sub(pole,mul(axis,dot(axis,pole))))
+   if not bend then return false end
+   local a,b=length(chain.a),length(chain.b)
+   local reach=math.clamp(length(goal),math.abs(a-b)+.01,a+b-.005)
+   local along=(a*a+reach*reach-b*b)/(2*reach)
+   local elbow=add(mul(axis,along),mul(bend,math.sqrt(math.max(0,a*a-along*along))))
+   local wrist=sub(mul(axis,reach),elbow)
+   local upper=aim(chain.a,turn(parent,elbow))
+   if not upper then return false end
+   local undoUpper={-upper[1],-upper[2],-upper[3],upper[4]}
+   local lower=aim(chain.b,turn(undoUpper,turn(parent,wrist)))
+   if not lower or not frame(h,chain.upper) or not frame(h,chain.lower) then return false end
+   rotate(rows,h,chain.upper,upper)
+   rotate(rows,h,chain.lower,lower)
+   return combine(upper,lower)
+  end
+  -- Convert the measured relative rotation into a quaternion. Capturing
+  -- a full local pose keeps phone and walking animations from swinging the arms.
+  local function relative(parent,child)
+   local x,y,z=inFrame(parent,child[1]),inFrame(parent,child[2]),inFrame(parent,child[3])
+   local t=x[1]+y[2]+z[3]
+   if t>0 then
+    local k=2*math.sqrt(1+t)
+    return {(y[3]-z[2])/k,(z[1]-x[3])/k,(x[2]-y[1])/k,k/4}
+   elseif x[1]>y[2] and x[1]>z[3] then
+    local k=2*math.sqrt(1+x[1]-y[2]-z[3])
+    return {k/4,(y[1]+x[2])/k,(z[1]+x[3])/k,(y[3]-z[2])/k}
+   elseif y[2]>z[3] then
+    local k=2*math.sqrt(1+y[2]-x[1]-z[3])
+    return {(y[1]+x[2])/k,k/4,(z[2]+y[3])/k,(z[1]-x[3])/k}
+   end
+   local k=2*math.sqrt(1+z[3]-x[1]-y[2])
+   return {(z[1]+x[3])/k,(z[2]+y[3])/k,k/4,(x[2]-y[1])/k}
+  end
+  local function holdStill(rows,rest)
+   for _,row in ipairs(rows) do if not rest[row.bone] then return false end end
+   for _,row in ipairs(rows) do
+    local delta=row.rot
+    local q=combine(rest[row.bone],{delta.x,delta.y,delta.z,delta.w})
+    row.rot={x=q[1],y=q[2],z=q[3],w=q[4]}
+   end
+   return true
+  end
+  local function supportPalm(rows,h,arm,rot,side,prefix)
+   local index=joint(h,prefix.."Finger10")
+   local little=joint(h,prefix.."Finger40")
+   local middle=joint(h,prefix.."Finger20")
+   if not middle and not (index and little) then return end
+   local knuckle=middle and middle.pos or mul(add(index.pos,little.pos),.5)
+   local direction=sub(knuckle,arm.tip.pos)
+   local inverse={-rot[1],-rot[2],-rot[3],rot[4]}
+   local desired=unit(turn(inverse,{-side,.36,.15}))
+   local hand=aim(direction,desired)
+   if not hand then return end
+   -- Keep both palms supporting the pet even if a relaxed wrist starts far off.
+   if hand[4]<.76 then
+    local axis=unit(hand)
+    if not axis then return end
+    local v=mul(axis,math.sqrt(1-.76*.76))
+    hand={v[1],v[2],v[3],.76}
+    desired=unit(turn(hand,direction))
+   end
+   if index and little then
+    -- The hand skeleton is mirrored. Roll the palm toward the belly while
+    -- keeping the fingers aimed inward, without overtwisting the wrist.
+    local normal=unit(mul(cross(sub(index.pos,arm.tip.pos),sub(little.pos,arm.tip.pos)),side))
+    if normal then
+     local from=turn(hand,normal)
+     local up=turn(inverse,{0,0,1})
+     local twist=math.atan2(dot(desired,cross(from,up)),dot(from,up))
+     local half=math.clamp(twist,-1.2,1.2)*.5
+     local v=mul(desired,math.sin(half))
+     hand=combine({v[1],v[2],v[3],math.cos(half)},hand)
+    end
+   end
+   return rotate(rows,h,arm.tip,hand)
+  end
+  local function ready()
+   return pose and pose.set_many and pose.clear and optional(pose.is_available)==true
+  end
+  local function bind(ride,h,rows,absolute)
+   local seen={}
+   for _,row in ipairs(rows) do
+    if seen[row.bone] then return false end
+    seen[row.bone]=true
+   end
+   ride.rig={ped=h,rows=rows,nextUpdate=0,absolute=absolute}
+   return true
+  end
+  function P.clear(ride)
+   local rig=ride.rig
+   if not rig then return end
+   if rig.live then
+    for _,row in ipairs(rig.rows) do pcall(pose.clear,rig.ped,row.bone) end
+    transportLog(ride,"pose cleared","bones="..#rig.rows)
+   end
+   ride.rig=nil
+  end
+  -- Log the measured pose once, after the FK pass has had time to run.
+  local function measure(ride,rig)
+   local left=joint(rig.ped,"L_Hand",18905)
+   local right=joint(rig.ped,"R_Hand",57005)
+   if not left or not right then return end
+   if ride.method=="carry" then
+    local goals=rig.goals
+    transportLog(ride,"grip check",string.format("left_error=%.3f right_error=%.3f",
+     length(sub(left.pos,goals[-1])),length(sub(right.pos,goals[1]))))
+   else
+    local hip=joint(rig.ped,"Pelvis",11816)
+    local neck=joint(rig.ped,"Neck_1",39317) or joint(rig.ped,"Head",31086)
+    if not hip or not neck then return end
+    local back=sub(neck.pos,hip.pos)
+    local head=joint(rig.ped,"Head",31086) or neck
+    if ride.headLimit then
+     local _,_,z=localPoint(ride.parent,boneWorld(rig.ped,head.index))
+     if z then
+      local cushionZ=ride.target[3]+rig.cushion
+      local errors={}
+      for i,leg in ipairs(rig.contacts) do
+       local _,_,paw=localPoint(ride.parent,boneWorld(rig.ped,leg.contact.index))
+       errors[i]=paw and string.format("%.3f",paw-cushionZ-leg.pad) or "?"
+      end
+      transportLog(ride,"dog check",string.format("head_margin=%.3f paw_error=%s",
+       ride.headLimit-(z-cushionZ),table.concat(errors,",")))
+     end
+    end
+    transportLog(ride,"seat check",string.format("back_angle=%.1f front_z=%.3f,%.3f head_z=%.3f",
+     math.deg(math.atan2(back[3],back[2])),left.pos[3]-rig.cushion,right.pos[3]-rig.cushion,head.pos[3]-rig.cushion))
+   end
+  end
+  function P.update(a)
+   local ride=a.ride
+   local rig=ride and ride.rig
+   if not rig or ride.exiting or A.elapsed<rig.nextUpdate then return end
+   rig.nextUpdate=A.elapsed+.18
+   if not parentMatches(ride) or not same(a.h,a.model) or attachedToParent(a,ride)~=true then return end
+   if rig.adjust and rig.live and ride.confirmed and not ride.missedAt and A.elapsed>=rig.sampleAt then
+    rig.sampleAt=A.elapsed+.35
+    rig.adjust()
+   end
+   local ok,sent=pcall(pose.set_many,rig.ped,rig.rows,{additive=not rig.absolute,weight=1,ttl_ms=650})
+   if not ok or sent~=true then
+    -- A streamed-out dog may briefly reject a batch. Keep the existing
+    -- bones under their original TTL and retry without detaching the pet.
+    if rig.contacts and (rig.refused or 0)<2 then
+     rig.refused=(rig.refused or 0)+1
+     return
+    end
+    transportLog(ride,"pose unavailable","batch refused")
+    P.clear(ride)
+    return
+   end
+   rig.refused=nil
+   if not rig.live then
+    transportLog(ride,"pose applied","bones="..#rig.rows.." absolute="..tostring(rig.absolute==true))
+    rig.live=true
+    rig.checkAt=A.elapsed+1
+    rig.sampleAt=A.elapsed+.5
+   elseif rig.checkAt and A.elapsed>=rig.checkAt then
+    rig.checkAt=nil
+    measure(ride,rig)
+   end
+  end
+  function P.carry(a,p,ride)
+   local h=ride.parent
+   local root=point(h,0)
+   if not root or math.abs(root[1])>.4 or math.abs(root[2])>.4 or math.abs(root[3])>1.3 then return end
+   local spine=joint(h,"Spine3",24818)
+   local chest=spine and spine.pos[3] or .31
+   local small=p.species=="rabbit" or p.species=="skunk"
+   local spread=small and .095 or .15
+   local forward=small and .29 or .34
+   local support=math.clamp(chest-.115,.12,.27)
+   local belly=small and .065 or .11
+   local pelvis=joint(a.h,"Pelvis",11816)
+   local shoulder=joint(a.h,"Spine3",24818) or joint(a.h,"Spine2",24817)
+   local center=0
+   if pelvis and shoulder then
+    local body=sub(shoulder.pos,pelvis.pos)
+    center=math.clamp((pelvis.pos[2]+shoulder.pos[2])*.5,-.15,.15)
+    belly=belly-math.clamp((pelvis.pos[3]+shoulder.pos[3])*.5,-.18,.32)
+    spread=math.clamp(math.abs(body[2])*.45,.08,.19)
+   end
+   -- Keep the pet level in the player's root frame. A quarter turn puts
+   -- its head over the left hand and its pelvis over the right.
+   ride.target={center,forward,support+belly}
+   local rows,rest,goals={},{},{}
+   if ready() then
+    for _,side in ipairs({-1,1}) do
+     local arm=limb(h,side,false)
+     if not arm then break end
+     local palm={side*(spread+.025),forward-.025,support-.012}
+     goals[side]=palm
+     local goal=sub(palm,arm.upper.pos)
+     local rot=solve(rows,h,arm,goal,{side*.65,-.25,-1},{0,0,0,1})
+     if not rot then break end
+     local prefix=side<0 and "L_" or "R_"
+     local collar=frame(h,joint(h,prefix.."Clavicle",side<0 and 64729 or 10706))
+     if collar then
+      rest[arm.upper.index]=relative(collar,arm.upper.axes)
+      rest[arm.lower.index]=relative(arm.upper.axes,arm.lower.axes)
+     end
+     if supportPalm(rows,h,arm,rot,side,prefix) then
+      rest[arm.tip.index]=relative(arm.lower.axes,arm.tip.axes)
+     end
+     if side==1 and bind(ride,h,rows,holdStill(rows,rest)) then ride.rig.goals=goals end
+    end
+   end
+   if not ride.rig then transportLog(ride,"pose unavailable","arm frames") end
+   local off=sub(ride.target,root)
+   local basis=frame(h,{pos=root,tag=tagOf("Root"),legacy=0})
+   if basis and basis[3][3]>.95 then
+    ride.yaw=math.pi/2-math.atan2(basis[1][2],basis[1][1])
+    return inFrame(basis,off)
+   end
+   return off
+  end
+  local function pitchRotation(rad)
+   return {math.sin(rad*.5),0,0,math.cos(rad*.5)}
+  end
+
+  -- A dog's carpus/hock can be well above the pad. Only use a distal
+  -- landmark when it is on the expected side of a verified wrist/ankle.
+  -- No toe override is needed; it follows the rotation of its parent.
+  local function footContact(h,leg,size)
+   leg.contact=leg.tip
+   leg.pad=math.clamp(size*.07,.018,.042)
+   leg.forward,leg.drop=0,0
+   if not frame(h,leg.tip) then return end
+   local prefix=leg.side<0 and "L_" or "R_"
+   local names=leg.rear and {"Toe0","Toe"} or {"Finger10","Finger20","Finger00"}
+   for _,name in ipairs(names) do
+    local toe=joint(h,prefix..name)
+    if toe and toe.index~=leg.upper.index and toe.index~=leg.lower.index then
+     local d=sub(toe.pos,leg.tip.pos)
+     local span=math.sqrt(d[2]^2+d[3]^2)
+     if span>.018 and span<math.min(.24,size*.55) and math.abs(d[1])<span*.52
+      and d[2]>-.01 and d[3]<.02 and d[3]<span*.25 then
+      local slope=math.rad(leg.rear and 24 or 48)
+      leg.contact=toe
+      leg.pad=math.clamp(size*.036,.009,.023)
+      leg.drop=span*math.sin(slope)
+      leg.forward=span*math.cos(slope)
+      leg.footRot=pitchRotation(-slope-math.atan2(d[3],d[2]))
+      return
+     end
+    end
+   end
+  end
+
+  -- Intersect the permitted reach of both links with the cushion plane.
+  -- Moving a target along the seat avoids hyperextending the elbow or
+  -- crushing a folded knee against the hock on unequal-length limbs.
+  local function pawGoal(leg,base,height,hipY)
+   local dz=leg.pad+leg.drop+(leg.trim or 0)-height-base[3]
+   local a,b=length(leg.a),length(leg.b)
+   local reach=leg.reach
+   local minimum=math.max(math.abs(a-b)+.01,math.sqrt(a*a+b*b-2*a*b*math.cos(math.rad(33))))
+   local width=math.sqrt(math.max(0,reach*reach-dz*dz))
+   local dx=leg.side*math.min(width*.35,leg.rear and .025 or .008)
+   local near=math.sqrt(math.max(0,minimum^2-dz*dz-dx*dx))
+   local far=math.sqrt(math.max(0,width*width-dx*dx))
+   local dy=leg.pawY-leg.forward-base[2]
+   if math.abs(dy)<near then
+    -- Fold the hocks back; forefeet prefer the forward solution if it fits.
+    local frontEdge=hipY+base[2]+near+leg.forward
+    dy=(leg.rear and base[2]-near+leg.forward>-.025 or frontEdge>.29) and -near or near
+   end
+   return {dx,math.clamp(dy,-far,far),math.clamp(dz,-reach,reach)}
+  end
+
+  local function alignPaw(rows,h,leg,total)
+   if leg.level==false then return true end
+   local inverse={-total[1],-total[2],-total[3],total[4]}
+   local up={0,0,1}
+   local level
+   if leg.footRot then
+    -- Preserve the measured digit length and put the pad below the hock.
+    level=combine(inverse,leg.footRot)
+   else
+    level=aim(up,turn(inverse,up))
+   end
+   local applied=level and math.abs(level[4])>.32 and rotate(rows,h,leg.tip,level)
+   if not applied and (leg.level or leg.footRot) then return false end
+   leg.level=applied==true
+   return true
+  end
+  function P.seat(a,p,ride)
+   local h=a.h
+   if not ready() then ride.poseIssue="VISE pose service";return false end
+   local pelvis=joint(h,"Pelvis",11816)
+   local neck=joint(h,"Neck_1",39317) or joint(h,"Head",31086)
+   if not pelvis or not neck then ride.poseIssue="pelvis or neck missing";return false end
+   local back=sub(neck.pos,pelvis.pos)
+   if back[2]<.085 or back[2]>1.1 then return false end
+   local small=A.portable(p)
+   local dog=p.species=="dog"
+   local size=length(back)
+   local height=math.clamp(size*.22,.055,.14)
+   local hipY=small and -.055 or -.155
+   local slope=math.atan2(back[3],back[2])
+   local angle=math.clamp(math.rad(small and 45 or 42)-slope,0,math.rad(40))
+   local head=joint(h,"Head",31086)
+   local rise=head and math.clamp(head.pos[3]-neck.pos[3],0,.32) or .12
+   local budget,nod=.59,0
+   if dog then
+    -- Bounds include roof accessories. Keep a margin for lining and ears.
+    budget=math.clamp((ride.room or .76)-math.clamp(size*.27,.085,.19)-.075,.26,.61)
+    ride.headLimit=budget
+    height=math.clamp(size*.19,.05,.125)
+    hipY=-math.clamp(size*.28,.055,.17)
+   end
+   local legs={}
+   local contacts=0
+   for _,side in ipairs({-1,1}) do
+    for _,rear in ipairs({false,true}) do
+     local leg=limb(h,side,rear)
+     if not leg then
+      ride.poseIssue="missing "..(rear and "hind" or "front").." limb side="..side
+      return false
+     end
+     leg.rear=rear
+     leg.side=side
+     leg.origin=sub(leg.upper.pos,pelvis.pos)
+     leg.reach=length(leg.a)+length(leg.b)-.009
+     if dog then
+      footContact(h,leg,size)
+      if leg.footRot then contacts=contacts+1 end
+     end
+     legs[#legs+1]=leg
+    end
+   end
+   -- Limit the chest pitch by both forelegs BEFORE choosing the neck
+   -- angle. A short-legged dog need not bow its head in a tall cabin.
+   for _,leg in ipairs(legs) do
+    if not leg.rear then
+     local y,z=leg.origin[2],leg.origin[3]
+     local radius=math.sqrt(y*y+z*z)
+     if radius>.01 then
+      local tipZ=dog and leg.pad+leg.drop or .035
+      local maxSlope=math.asin(math.clamp((leg.reach+tipZ-height)/radius,-1,1))
+      angle=math.min(angle,math.max(0,maxSlope-math.atan2(z,y)))
+     end
+    end
+   end
+   if dog then
+    local rotated=turn(pitchRotation(angle),back)
+    local room=budget-height-rotated[3]
+    if rise>room and head and head.index~=neck.index and head.pos[2]>neck.pos[2]+.025 then
+     local dy=head.pos[2]-neck.pos[2]
+     local span=math.sqrt(dy*dy+rise*rise)
+     nod=math.clamp(math.atan2(rise,dy)-math.asin(math.clamp(room/span,-1,1)),0,math.rad(16))
+     rise=rise*math.cos(nod)-dy*math.sin(nod)
+    end
+   end
+   local radius=dog and math.sqrt(back[2]^2+back[3]^2) or size
+   if dog then
+    -- In a shallow cabin the original spine can already exceed the
+    -- available height. Lower the hips before allowing a small crouch.
+    local excess=height+back[3]+rise-budget
+    if excess>0 then height=math.max(height*.72,height-excess) end
+   end
+   local limit=math.asin(math.clamp((budget-height-rise)/radius,-1,1))
+   local minPitch=dog and math.max(-math.rad(10),math.min(0,-slope)) or 0
+   angle=math.min(angle,math.max(minPitch,limit-slope))
+   if dog then
+    -- Both sides share a forefoot line. Don't copy the stride phase at pickup.
+    local front=0
+    for _,leg in ipairs(legs) do
+     if not leg.rear then front=front+turn(pitchRotation(angle),leg.origin)[2]*.5 end
+    end
+    local fore=math.clamp(front+.024,.12,.29-hipY)
+    for _,leg in ipairs(legs) do
+     leg.pawY=leg.rear and math.min(fore*.48,height*.95) or fore
+    end
+   end
+   -- Rebuild from the original bone frames, never from an already bent pose.
+   local function fit(pitch)
+    local angle=pitch
+    local sit={math.sin(angle/2),0,0,math.cos(angle/2)}
+    local undo={-sit[1],0,0,sit[4]}
+    local rows={}
+    local neckRot={-math.sin((angle+nod)/2),0,0,math.cos((angle+nod)/2)}
+    if not rotate(rows,h,pelvis,sit) or not rotate(rows,h,neck,neckRot) then
+     ride.poseIssue="pelvis or neck frame";return false
+    end
+    for _,leg in ipairs(legs) do
+     local base=turn(sit,leg.origin)
+     local goal
+     if dog then
+      goal=pawGoal(leg,base,height,hipY)
+     else
+      local pawY=leg.rear and height*.55 or math.clamp(back[2]*.74,.16,.41)
+      local dz=.035-height-base[3]
+      local lateral=math.sqrt(math.max(0,leg.reach^2-dz^2))
+      goal={0,math.clamp(pawY-base[2],-lateral,lateral),dz}
+     end
+     local pole=leg.rear and {leg.side*.2,1,.25} or {leg.side*.1,-1,0}
+     local folded=solve(rows,h,leg,goal,pole,undo)
+     if not folded then
+      ride.poseIssue="joint frame side="..leg.side.." rear="..tostring(leg.rear)
+      return false
+     end
+     if dog and not alignPaw(rows,h,leg,combine(sit,folded)) then
+      -- A bad optional toe must not disable the four primary limb chains.
+      if not leg.footRot or ride.rig then return false end
+      leg.contact,leg.footRot=leg.tip,nil
+      leg.pad,leg.forward,leg.drop=math.clamp(size*.07,.018,.042),0,0
+      contacts=contacts-1
+      return nil
+     end
+    end
+    return rows
+   end
+   local rows=fit(angle)
+   -- Each retry removes exactly one unusable distal landmark.
+   for _=1,4 do
+    if rows~=nil then break end
+    rows=fit(angle)
+   end
+   if not rows then return false end
+   if not bind(ride,h,rows) then return false end
+   ride.rig.cushion=pelvis.pos[3]-height
+   if dog then
+    -- The underlying idle keeps animating beneath an additive VISE pose.
+    -- Sample only the five contact/clearance points in the vehicle frame.
+    local rig=ride.rig
+    local floorZ=ride.target[3]
+    rig.contacts=legs
+    local lean,previous=0,nil
+    local function aboveSeat(j)
+     local _,_,z=localPoint(ride.parent,boneWorld(h,j.index))
+     if z then return z-floorZ end
+    end
+    rig.adjust=function()
+     local changed=false
+     local top=aboveSeat(head or neck)
+     if top and top>.05 and top<1.2 then
+      local gap=budget-top
+      local nextLean=lean
+      if previous then
+       if gap<-.012 and previous<-.012 then
+        nextLean=math.min(angle-minPitch,math.rad(13),lean+math.min(math.rad(2),-gap/length(back)*.45))
+       elseif gap>.055 and previous>.055 then
+        nextLean=math.max(0,lean-math.rad(1))
+       end
+      end
+      previous=gap
+      if nextLean~=lean then lean=nextLean;changed=true end
+     else previous=nil end
+     for _,leg in ipairs(legs) do
+      local z=aboveSeat(leg.contact)
+      local err=z and leg.pad-z
+      -- Require two samples in the same direction. Ignore a missing
+      -- skeleton, large jumps and short motions such as breathing.
+      if err and math.abs(err)>.014 and math.abs(err)<.13 then
+       if leg.lastErr and err*leg.lastErr>0 then
+        local old=leg.trim or 0
+        leg.trim=math.clamp(old+math.clamp(err*.4,-.009,.009),-.045,.045)
+        if old~=leg.trim then changed=true end
+       end
+       leg.lastErr=err
+      else leg.lastErr=nil end
+     end
+     if changed then
+      local updated=fit(angle-lean)
+      if updated and #updated==#rig.rows then
+       rig.rows=updated
+       if not rig.loggedTrim then
+        transportLog(ride,"dog adjusted",string.format("lean=%.1f paw_trim=%.3f,%.3f,%.3f,%.3f",
+         math.deg(lean),legs[1].trim or 0,legs[2].trim or 0,legs[3].trim or 0,legs[4].trim or 0))
+        rig.loggedTrim=true
+       end
+      end
+     end
+    end
+   end
+   transportLog(ride,"seat fit",string.format("pitch=%.1f hip=%.3f nod=%.1f room=%.3f head_limit=%.3f toes=%d",
+    math.deg(angle),height,math.deg(nod),ride.room or -1,budget,contacts))
+   local target=ride.target
+   target[2]=target[2]+hipY-pelvis.pos[2]
+   target[3]=target[3]+height-pelvis.pos[3]
+   return true
+  end
+  return P
+ end)()
+ function A.releaseAttachedRide(a,force,reason)
+  local ride=a.ride
+  if not ride then return true end
+  Posture.clear(ride)
+  if exists(a.h)==false or knownDifferent(a.h,a.model) then a.ride=nil;return true end
+  if not same(a.h,a.model) then return false end
+  ride.exiting=ride.exiting or reason or "cleanup"
+  local valid=parentMatches(ride)
+  local matches
+  if ride.method~="hidden" and exists(ride.parent)==true and not valid
+   and get("ENTITY::GET_ENTITY_MODEL","h->u64",ride.parent)==nil and not unattached(a.h) then return false end
+  if ride.method~="hidden" and valid then
+   matches=attachedToParent(a,ride)
+   if matches==true then
+    ride.wasAttached=true
+    call("ENTITY::DETACH_ENTITY","h,b,b->",a.h,true,true)
+   end
+  end
+  local loose=unattached(a.h)
+  if matches==true and not loose then return false end
+  if not ride.placed and loose and (ride.wasAttached or ride.confirmed or ride.method=="hidden") then
+   local ground
+   if valid then
+    if ride.method=="carry" and onFoot(ride.parent) then
+     ground=groundNear(ride.parent,0,.9,1.3) or groundNear(ride.parent,.8,0,1.3)
+    elseif ride.method~="carry" and slow(ride.parent,1) then
+     ground=exitPoint(ride.parent,ride.seat)
+    end
+   end
+   ground=ground or ride.safe
+   if not movePet(a.h,table.unpack(ground)) and not force then return false end
    ride.placed=true
   end
   call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",a.h,true,true,false)
   call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,true)
-  if get("ENTITY::IS_ENTITY_VISIBLE","h->b",a.h)~=true
-   or get("ENTITY::GET_ENTITY_COLLISION_DISABLED","h->b",a.h)~=false then return false end
+  if not visibleAndSolid(a.h) or (valid and ride.method~="hidden" and attachedToParent(a,ride)~=false) then return false end
   a.ride=nil
   a.last=A.elapsed-7
-  a.retryRide=A.elapsed+2
-  trace("ride","method=hidden restored")
+  a.retryRide=A.elapsed+1
+  transportLog(ride,"restored","reason="..ride.exiting)
   return true
  end
- local function startHidden(a,p,car,pending)
-  local boarding=pending and pending.car==car and not pending.confirmed and A.elapsed<=pending.checkAt+1
-   and hashkey(pending.carModel)==hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",car))
-  if a.temporary or A.waterOnly(p) or a.owner~=player() or a.mode~="follow" or dist(a.h,car)>(boarding and 80 or 12) then return false end
-  if get("ENTITY::IS_ENTITY_VISIBLE","h->b",a.h)~=true or get("ENTITY::GET_ENTITY_COLLISION_DISABLED","h->b",a.h)~=false then return false end
-  for _,kind in ipairs({"PED","VEHICLE","OBJECT"}) do
-   if get("ENTITY::IS_ENTITY_ATTACHED_TO_ANY_"..kind,"h->b",a.h)~=false then return false end
-  end
-  local current=vehicleOf(a.h)
-  if current==nil or N.handle_valid(current) then return false end
-  local x,y,z=coords(a.h)
-  local carModel=get("ENTITY::GET_ENTITY_MODEL","h->u64",car)
-  if not x or not carModel or not all({"ENTITY::SET_ENTITY_COORDS_NO_OFFSET","ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS",
-   "ENTITY::SET_ENTITY_COLLISION","ENTITY::SET_ENTITY_VISIBLE","ENTITY::GET_ENTITY_COLLISION_DISABLED"}) then return false end
-  if requiresCargo(p) and not cargoVehicle(carModel) then return false end
-  local ride={car=car,carModel=carModel,method="hidden",safe={x,y,z},nextMove=A.elapsed,nextGround=A.elapsed}
+ local function beginTransport(a,ride,x,y,z,yaw)
+  local sx,sy,sz=coords(a.h)
+  if not sx or not all({"ENTITY::SET_ENTITY_COLLISION","ENTITY::SET_ENTITY_VISIBLE","ENTITY::SET_ENTITY_COORDS_NO_OFFSET"}) then return false end
+  if ride.method~="hidden" and not all({"ENTITY::ATTACH_ENTITY_TO_ENTITY","ENTITY::DETACH_ENTITY","ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY"}) then return false end
+  if not call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false) then return false end
+  ride.safe={sx,sy,sz}
+  ride.deadline=A.elapsed+1
+  ride.nextGround=A.elapsed
   a.ride=ride
-  local stoppedTasks=call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false)
-  if stoppedTasks then
-   call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",a.h,false,true,false)
-   call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,false)
-  end
-  ride.confirmed=get("ENTITY::IS_ENTITY_VISIBLE","h->b",a.h)==false and get("ENTITY::GET_ENTITY_COLLISION_DISABLED","h->b",a.h)==true
-  if not ride.confirmed then
-   ride.exiting=true
-   return not releaseHidden(a,ride,false)
-  end
-  trace("ride","id="..p.id.." method=hidden confirmed")
+  local sent=call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",a.h,false,true,false)
+  if sent and get("ENTITY::GET_ENTITY_COLLISION_DISABLED","h->b",a.h)==true then
+   if ride.method=="hidden" then
+    sent=call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,false)
+   else
+    sent=call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,true)
+    if sent then
+     -- VISE 1.2.1: radians, no soft pin, no parent collision, child is a ped.
+     sent=call("ENTITY::ATTACH_ENTITY_TO_ENTITY","h,h,i32,v3,v3,b,b,b,b,i32->",
+      a.h,ride.parent,ride.bone,x,y,z,0,0,yaw or 0,false,false,false,true,0)
+    end
+   end
+  else sent=false end
+  if not sent then ride.exiting="native_error" end
+  transportLog(ride,"requested",
+   string.format("pet=%s model=%s anchor=%s bone=%s offset=(%.2f,%.2f,%.2f) sent=%s",
+    a.model,tostring(ride.parentModel),tostring(ride.anchor),tostring(ride.bone),x or 0,y or 0,z or 0,tostring(sent)))
   return true
  end
- function A.releaseAttachedRide(a,unloading)
-  local ride=a.ride
-  if exists(a.h)==false or knownDifferent(a.h,a.model) then a.ride=nil;return true end
-  if not same(a.h,a.model) then return false end
-  if ride.method=="hidden" then return releaseHidden(a,ride,unloading) end
-  if not exists(ride.car) then
-   if get("ENTITY::IS_ENTITY_ATTACHED_TO_ANY_VEHICLE","h->b",a.h)~=false then return false end
-   a.ride=nil;return true
+ local seatBones={[0]="seat_pside_f","seat_dside_r","seat_pside_r"}
+ local function dimensions(model)
+  local low,high=buffer.create(16),buffer.create(16)
+  if not call("MISC::GET_MODEL_DIMENSIONS","u64,buf,buf->",model,low,high) then return end
+  local xl,yl,zl=buffer.readf32(low,0),buffer.readf32(low,4),buffer.readf32(low,8)
+  local xh,yh,zh=buffer.readf32(high,0),buffer.readf32(high,4),buffer.readf32(high,8)
+  if xh>xl and yh>yl and zh>zl and math.abs(xl)<8 and math.abs(yl)<8 and math.abs(zl)<8
+   and math.abs(xh)<8 and math.abs(yh)<8 and math.abs(zh)<8 then return xl,yl,zl,xh,yh,zh end
+ end
+ local function requestAttachedRide(a,p,car,model,method,seat,anchor,tx,ty,tz)
+  local bone,cx,cy,cz=vehicleBone(car,"chassis")
+  if not bone then bone,cx,cy,cz=vehicleBone(car,"bodyshell") end
+  if not bone or not exitPoint(car,seat) then return false end
+  local ride={id=p.id,parent=car,parentModel=model,method=method,seat=seat,anchor=anchor,bone=bone,target={tx,ty,tz}}
+  if method=="seat" and p.species=="dog" then
+   -- The model top includes roof trim and sometimes accessories. Treat it
+   -- as an upper bound only, in the same vehicle frame as the seat.
+   local _,_,_,_,_,top=dimensions(model)
+   local room=top and top-tz
+   if room and room>.38 and room<1.6 then ride.room=room end
   end
-  local attached=attachedToCar(a,ride)
-  if attached==false then a.ride=nil;return true end
-  if attached~=true or (not unloading and not stopped(ride.car)) then return false end
-  local x,y,z=exitPoint(ride.car,ride.seat)
-  if not x and not unloading then return false end
-  if not call("ENTITY::DETACH_ENTITY","h,b,b->",a.h,true,true) or attachedToCar(a,ride)~=false then return false end
-  if x then
-   if not call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",a.h,x,y,z,false,false,false,0) then
-    trace("ride","seat="..ride.seat.." method=attach detached, ground placement failed")
+  if method=="seat" and not Posture.seat(a,p,ride) then
+   transportLog(ride,"pose unavailable",ride.poseIssue or "skeleton or pose service")
+  end
+  return beginTransport(a,ride,tx-cx,ride.target[2]-cy,ride.target[3]-cz)
+ end
+ local function seatTarget(p,car,name,seat)
+  local index,x,y,z=vehicleBone(car,name)
+  if not index or (seat==1 and x>=-.08) or (seat~=1 and x<=.08) then return end
+  local small=A.portable(p)
+  local inward,lift=small and .055 or .07,small and .045 or .015
+  local centered=x<0 and math.min(-.08,x+inward) or math.max(.08,x-inward)
+  return centered,y-(small and .015 or .075),z+lift
+ end
+ local function bedFits(p)
+  local xl,yl,zl,xh,yh,zh=dimensions(V.mm3_64(p.model))
+  if xl and xh-xl<=1.05 and yh-yl<=1.7 and zh-zl<=1.45 then
+   return -(xl+xh)/2,-(yl+yh)/2,math.max(0,-zl)+.05
+  end
+ end
+ local lastPickup,bedPoint
+ function A.calibrateBed()
+  local me=player()
+  if not me or not lastPickup or lastPickup.owner~=me or not onFoot(me) or not slow(me,.25)
+   or not parentMatches(lastPickup) or not slow(lastPickup.parent,.1) then return false,"bed_stand" end
+  local car,model=lastPickup.parent,lastPickup.parentModel
+  local foot1=get("PED::GET_PED_BONE_INDEX","h,i32->i32",me,14201)
+  local foot2=get("PED::GET_PED_BONE_INDEX","h,i32->i32",me,52301)
+  if not boneValid(foot1) or foot1==0 then foot1=boneIndex(me,"SKEL_L_Foot") end
+  if not boneValid(foot2) or foot2==0 then foot2=boneIndex(me,"SKEL_R_Foot") end
+  if foot1==foot2 or foot1==0 or foot2==0 then return false,"bed_stand" end
+  local x1,y1,z1=localPoint(car,boneWorld(me,foot1))
+  local x2,y2,z2=localPoint(car,boneWorld(me,foot2))
+  local _,yl,zl,_,_,zh=dimensions(model)
+  if not (x1 and x2 and yl and math.abs(z1-z2)<.15 and vehicleBone(car,"chassis")) then return false,"bed_stand" end
+  local x,y,z=(x1+x2)/2,(y1+y2)/2,math.min(z1,z2)-.08
+  if math.abs(x)>.3 or y<yl+.85 or y>-.7 or z<math.max(.15,zl+.5) or z>zh-.35 then
+   trace("ride",string.format("bed calibration rejected model=%s point=(%.2f,%.2f,%.2f)",tostring(model),x,y,z))
+   return false,"bed_stand"
+  end
+  bedPoint={parent=car,parentModel=model,owner=me,x=x,y=y,z=z}
+  trace("ride",string.format("bed calibrated model=%s point=(%.2f,%.2f,%.2f)",tostring(model),x,y,z))
+  return true,"bed_calibrated"
+ end
+ local function reserved(car,method,seat)
+  for _,other in pairs(A.active) do
+   local r=other.ride
+   if r and r.parent==car and r.method==method and r.seat==seat then return true end
+  end
+  return false
+ end
+ local function phoneDrawn(me)
+  if ui and ui.phone and optional(ui.phone.is_open)==true then return true end
+  return me and has("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK")
+   and get("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK","h,b->b",me,false)==true
+ end
+ local function updateCarry(a)
+  local ride=a.ride
+  if not ride or ride.exiting then return end
+  if ride.method=="carry" and phoneDrawn(a.owner) then
+   local released=A.releaseAttachedRide(a,false,"phone_open")
+   A.transportNote=released and "carry_down" or "carry_returning"
+  elseif ride.rig then Posture.update(a) end
+ end
+ function A.carry(p,release)
+  local a,me=A.active[p.id],player()
+  if not a or not me or a.owner~=me or not same(a.h,a.model) then return false,"not_active" end
+  if release then
+   if not a.ride or a.ride.method~="carry" then return false,"not_carrying" end
+   local restored=A.releaseAttachedRide(a,false,"put_down")
+   return true,restored and "carry_down" or "carry_returning"
+  end
+  if phoneDrawn(me) or not A.portable(p) or a.ride or not transportReady(a,p,me) then return false,"carry_unavailable" end
+  if not onFoot(me) or get("ENTITY::IS_ENTITY_DEAD","h->b",me)~=false or dist(a.h,me)>2.5
+   or reserved(me,"carry",nil) then return false,"carry_near" end
+  local model=hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",me))
+  if not model then return false,"carry_unavailable" end
+  local ride={id=p.id,parent=me,parentModel=model,method="carry",anchor="SKEL_ROOT",bone=0}
+  local offset=Posture.carry(a,p,ride)
+  if not offset or not beginTransport(a,ride,offset[1],offset[2],offset[3],ride.yaw or math.pi/2) then
+   return false,"carry_unavailable"
+  end
+  a.mode="follow"
+  return true,"carry_requested"
+ end
+ local function startHidden(a,p,car,model)
+  local ride={id=p.id,parent=car,parentModel=model,method="hidden"}
+  return beginTransport(a,ride)
+ end
+ local function verifyTransport(a,ride)
+  local collision=get("ENTITY::GET_ENTITY_COLLISION_DISABLED","h->b",a.h)
+  local visible=get("ENTITY::IS_ENTITY_VISIBLE","h->b",a.h)
+  if ride.method=="hidden" then return collision==true and visible==false end
+  local attached=attachedToParent(a,ride)
+  if attached==true then
+   ride.wasAttached=true
+   if ride.method=="seat" then
+    if visible==false then call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,true) end
+    if collision==false then call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",a.h,false,true,false) end
    end
   end
-  a.ride=nil
-  a.last=A.elapsed-7
-  a.retryRide=A.elapsed+2
-  trace("ride","seat="..ride.seat.." method=attach detached")
-  return true
- end
- local function requestAttachedRide(a,p,ride)
-  if p.species~="dog" and p.species~="cat" then return false end
-  local name=seatBones[ride.seat]
-  if not name or not all({"ENTITY::ATTACH_ENTITY_TO_ENTITY","ENTITY::DETACH_ENTITY","ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY",
-    "ENTITY::SET_ENTITY_COORDS_NO_OFFSET","MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD"}) then return false end
-  for _,kind in ipairs({"PED","VEHICLE","OBJECT"}) do
-   if get("ENTITY::IS_ENTITY_ATTACHED_TO_ANY_"..kind,"h->b",a.h)~=false then return false end
-  end
-  local bone=get("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME","h,i32->i32",ride.car,V.joaat(name))
-  if type(bone)~="number" or bone<0 then
-   trace("ride","id="..p.id.." seat="..ride.seat.." method=attach anchor unavailable")
-   return false
-  end
-  if not exitPoint(ride.car,ride.seat) then
-   trace("ride","id="..p.id.." method=attach no ground beside car")
-   return false
-  end
-  if not call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false) then return false end
-  ride.method="attach"
-  ride.checkAt=A.elapsed+1.5
-  -- Radian rotation, collision off between parent and pet, child is a ped.
-  local sent=call("ENTITY::ATTACH_ENTITY_TO_ENTITY","h,h,i32,v3,v3,b,b,b,b,i32->",
-   a.h,ride.car,bone,0,0,.12,0,0,0,false,false,false,true,2)
-  trace("ride","id="..p.id.." seat="..ride.seat.." method=attach "..(sent and "requested" or "call failed"))
-  -- Keep tracking the relationship even after a call error, which may have side effects.
-  return true
+  if attached~=true or collision~=true or visible~=true or not A.visible(a.h) then return false end
+  local x,y,z=coords(a.h)
+  local u,v,w
+  if ride.target then u,v,w=worldPoint(ride.parent,table.unpack(ride.target))
+  else u,v,w=boneWorld(ride.parent,ride.bone) end
+  if not x or not u then return false end
+  local errorDistance=math.sqrt((x-u)^2+(y-v)^2+(z-w)^2)
+  return errorDistance<=(ride.method=="carry" and .65 or .45),errorDistance
  end
  local function rideWithOwner(a,p,me)
-  if A.waterOnly(p) or a.temporary then return false end
   local ride=a.ride
+  local car=vehicleOf(me)
   if ride then
-   if ride.method=="hidden" then
-    local heroCar=vehicleOf(me)
-    if ride.exiting or a.mode~="follow" or a.owner~=me or not (exists(ride.car) and hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",ride.car))==hashkey(ride.carModel))
-      or (heroCar~=nil and heroCar~=ride.car) then
-     return not releaseHidden(a,ride,false)
-    end
-    if A.elapsed>=ride.nextMove then
-     ride.nextMove=A.elapsed+.2
-     local ok,x,y,z=call("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",ride.car,0,-3,1)
-     if not ok or not x or not stepHidden(a,ride,x,y,z) then
-      ride.exiting=true
-      return not releaseHidden(a,ride,false)
-     end
-    end
-    if A.elapsed>=ride.nextGround then
-     ride.nextGround=A.elapsed+1
-     local x,y,z=exitPoint(ride.car,0)
-     if x then ride.safe={x,y,z} end
-    end
-    return true
+   local reason=ride.exiting
+   if not reason and (a.owner~=me or not parentMatches(ride) or get("ENTITY::IS_ENTITY_DEAD","h->b",me)==true) then
+    reason="owner_or_parent_changed"
+   elseif not reason and ride.method=="carry" then
+    if not onFoot(me) or a.mode~="follow" or get("PED::IS_PED_RAGDOLL","h->b",me)==true
+     or get("PED::IS_PED_SHOOTING","h->b",me)==true
+     or get("PLAYER::IS_PLAYER_FREE_AIMING","i32->b",0)==true then reason="carry_interrupted" end
+   elseif not reason and (car~=nil and car~=ride.parent or a.mode~="follow") then
+    reason="exit"
+   elseif not reason and ride.method=="seat" and not passengerSeatFree(ride.parent,ride.seat) then
+    reason="seat_occupied"
    end
-   if ride.method=="attach" then
-    if not exists(ride.car) then return not A.releaseAttachedRide(a,false) end
-    local attached=attachedToCar(a,ride)
-    if not attached then
-     if A.elapsed<ride.checkAt and not ride.confirmed then return true end
-     if attached==nil then return true end
-     if not ride.confirmed then
-      a.rejectedRide=ride.car
-      trace("ride","id="..p.id.." seat="..ride.seat.." method=attach not confirmed")
+   if not reason then
+    local confirmed,delta=verifyTransport(a,ride)
+    -- Streaming and camera switches can briefly lose the drawable or a transform.
+    -- A real occupant or an owner change still takes precedence above.
+    if ride.method=="seat" then
+     if confirmed then
+      if ride.missedAt then transportLog(ride,"recovered") end
+      ride.missedAt=nil
+     elseif not ride.missedAt then
+      ride.missedAt=A.elapsed
+      transportLog(ride,"rechecking","position_error="..tostring(delta))
      end
-     a.ride=nil;a.last=A.elapsed-7
-     if vehicleOf(me)==ride.car and startHidden(a,p,ride.car,ride) then return true end
-     return false
     end
-    if not ride.confirmed then
+    if not confirmed and A.elapsed>=ride.deadline and (not ride.missedAt or A.elapsed-ride.missedAt>=1.5) then
+     reason=ride.confirmed and "lost" or "unconfirmed"
+     transportLog(ride,reason,"position_error="..tostring(delta))
+    elseif confirmed and not ride.confirmed then
      ride.confirmed=true
-     trace("ride","id="..p.id.." seat="..ride.seat.." method=attach confirmed")
+     transportLog(ride,"confirmed","position_error="..tostring(delta))
+     if ride.method=="carry" then A.transportNote="carry_on" end
     end
-    local heroCar=vehicleOf(me)
-    if A.elapsed>=ride.checkAt and (a.mode~="follow" or a.owner~=me
-      or (heroCar~=nil and heroCar~=ride.car) or not passengerSeatFree(ride.car,ride.seat)) then
-     if A.releaseAttachedRide(a,false) then
-      if heroCar==ride.car then a.rejectedRide=ride.car end
+   end
+   if reason then
+    local released=A.releaseAttachedRide(a,false,reason)
+    if not released then return true end
+    if ride.method=="carry" then
+     if reason=="phone_open" then A.transportNote="carry_down"
+     elseif reason~="put_down" then A.transportNote=ride.confirmed and "carry_down" or "carry_unavailable" end
+    elseif car==ride.parent and transportReady(a,p,me) and a.mode=="follow"
+     and (reason=="lost" or reason=="unconfirmed" or reason=="native_error" or reason=="seat_occupied") then
+     if ride.method=="seat" then
+      a.retryRide=A.elapsed+.5
+      a.failedSeat={car=car,seat=ride.seat,untilTime=A.elapsed+3}
+      transportLog(ride,"retry when stopped","reason="..reason)
       return false
      end
-     ride.checkAt=A.elapsed+1
+     a.rejectedRide=car
+     if ride.method~="hidden" then return startHidden(a,p,car,ride.parentModel) end
     end
-    return true
-   end
-   if not exists(ride.car) then
-    a.ride=nil
     return false
    end
-   local current=vehicleOf(a.h)
-   local seatPed=get("0x8F49AC9944BF22DD","h,i32->h",ride.car,ride.seat)
-   if current==ride.car or seatPed==a.h then
-    if not ride.confirmed then
-     trace("ride","id="..p.id.." seat="..ride.seat.." method="..ride.method.." confirmed")
-    end
-    ride.confirmed=true
-    if A.elapsed>=ride.checkAt and stopped(ride.car) then
-     local heroCar=vehicleOf(me)
-     if a.mode~="follow" or a.owner~=me or (heroCar~=nil and heroCar~=ride.car) then
-      ride.checkAt=A.elapsed+2
-      call("0xC090DDB8AFB2AB20","h,i32,i32->",a.h,0,0)
-     end
-    end
-    return true
+   if ride.method=="hidden" and ride.confirmed then
+    local x,y,z=worldPoint(ride.parent,0,-3,1)
+    if not x or not movePet(a.h,x,y,z) then ride.exiting="move_failed" end
    end
-   if A.elapsed<ride.checkAt and (ride.confirmed or stopped(ride.car)) then return true end
-   if not ride.confirmed then
-    local heroCar=vehicleOf(me)
-    if ride.method=="warp" and heroCar==ride.car and passengerSeatFree(ride.car,ride.seat)
-      and readyToBoard(a,p,me,ride.car) and requestRide(a,p,ride,"set") then return true end
-    trace("ride","id="..p.id.." seat="..ride.seat.." method="..ride.method.." not confirmed")
-    if heroCar==ride.car and passengerSeatFree(ride.car,ride.seat)
-      and readyToBoard(a,p,me,ride.car) and requestAttachedRide(a,p,ride) then return true end
-    if heroCar==ride.car and startHidden(a,p,ride.car,ride) then return true end
-    a.rejectedRide=ride.car
+   if A.elapsed>=ride.nextGround then
+    ride.nextGround=A.elapsed+1
+    local safe
+    if ride.method=="carry" then safe=groundNear(me,0,.9,1.3)
+    else safe=exitPoint(ride.parent,ride.seat) end
+    ride.safe=safe or ride.safe
    end
-   a.ride=nil
-   a.last=A.elapsed-7
-   a.retryRide=A.elapsed+1
-   return false
+   return true
   end
-  if a.mode~="follow" or a.owner~=me or a.pauseAt or cargo[p.id] or A.fetching(p.id) then return false end
-  if A.elapsed<(a.retryRide or 0) then return false end
+  if a.mode~="follow" or A.waterOnly(p) or A.elapsed<(a.retryRide or 0) then return false end
   a.retryRide=A.elapsed+1
-  local car=vehicleOf(me)
-  if car~=a.rejectedRide and car~=nil then a.rejectedRide=nil end
-  if car==a.rejectedRide or not readyToBoard(a,p,me,car) then return false end
-  local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",car)
-  if not model then return false end
-  local cargoCar=cargoVehicle(model)
-  if not cargoCar and get("0x53852E42645E00E9","u64->b",model)~=true then return false end
-  if requiresCargo(p) then
-   if cargoCar then return startHidden(a,p,car) end
+  if car==nil then return false end
+  if not N.handle_valid(car) then a.rejectedRide=nil;a.failedSeat=nil;a.waitingSeat=nil;return false end
+  if car==a.rejectedRide or not exists(car) or not slow(car,1) or dist(a.h,car)>8 or not transportReady(a,p,me) then return false end
+  local model=hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",car))
+  if not model or not (cargoVehicle(model) or get("0x53852E42645E00E9","u64->b",model)==true) then return false end
+  if largeRide[p.species] then
+   if bedPoint and bedPoint.owner==me and bedPoint.parent==car and bedPoint.parentModel==model and not reserved(car,"bed",nil) then
+    local dx,dy,dz=bedFits(p)
+    if dx and requestAttachedRide(a,p,car,model,"bed",nil,"calibrated_bed",bedPoint.x+dx,bedPoint.y+dy,bedPoint.z+dz) then return true end
+   end
+   if cargoVehicle(model) then
+    trace("ride","id="..p.id.." bed unavailable model="..tostring(model))
+    return startHidden(a,p,car,model)
+   end
    a.rejectedRide=car
    if A.elapsed>=(A.nextCargoNotice or 0) then
     A.nextCargoNotice=A.elapsed+4
-    bagNotice("Для крупного питомца нужен грузовик, фургон или пикап.",
-     "Large pets need a truck, cargo van or pickup.")
+    bagNotice("Крупному питомцу нужен грузовой транспорт.", "Large pets need a cargo vehicle.")
    end
-   trace("ride","id="..p.id.." cargo required model="..tostring(model))
    return false
   end
-  if not rideSpecies[p.species] then return startHidden(a,p,car) end
-  local seats=get("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS","h->i32",car)
-  if type(seats)~="number" or seats<1 or seats>15 then return startHidden(a,p,car) end
-  for seat=0,seats-1 do
-   local reserved=false
-   for _,other in pairs(A.active) do
-    local pending=other.ride
-    if pending and pending.car==car and pending.seat==seat then reserved=true;break end
+  if cabinSpecies[p.species] then
+   local count=get("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS","h->i32",car)
+   if type(count)=="number" and count>=1 and count<=15 then
+    for seat=0,math.min(count-1,2) do
+     local failed=a.failedSeat
+     if failed and failed.car==car and failed.seat==seat and A.elapsed<failed.untilTime then continue end
+     if reserved(car,"seat",seat) or not passengerSeatFree(car,seat) then continue end
+     local name=seatBones[seat]
+     local x,y,z=seatTarget(p,car,name,seat)
+     if x and requestAttachedRide(a,p,car,model,"seat",seat,name,x,y,z) then a.waitingSeat=nil;return true end
+     trace("ride","id="..p.id.." seat unavailable seat="..seat.." model="..tostring(model).." anchor="..name)
+    end
    end
-   if reserved or not passengerSeatFree(car,seat) then continue end
-   -- Stop the existing follow task before the engine assigns a passenger task.
-   if not call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false) then return false end
-   local attempt={car=car,seat=seat,carModel=model}
-   if requestRide(a,p,attempt,"warp") or requestRide(a,p,attempt,"set") then
-    a.ride=attempt
-    return true
+   if a.waitingSeat~=car then
+    a.waitingSeat=car
+    trace("ride","id="..p.id.." waiting for visible seat model="..tostring(model))
+    bagNotice("Нет доступного места. Питомец остаётся снаружи.","No usable seat. Your pet stays outside.")
    end
-   a.rejectedRide=car
-   a.last=A.elapsed-7
-   return startHidden(a,p,car)
+   return false
   end
-  return startHidden(a,p,car)
+  return startHidden(a,p,car,model)
+ end
+ local function rememberPickup(me)
+  if lastPickup and lastPickup.owner~=me then lastPickup=nil;bedPoint=nil end
+  if not me then return end
+  local car=vehicleOf(me)
+  if not exists(car) or get("0x8F49AC9944BF22DD","h,i32->h",car,-1)~=me then return end
+  local model=hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",car))
+  if openBeds[model] and (not lastPickup or lastPickup.parent~=car or lastPickup.parentModel~=model) then
+   lastPickup={parent=car,parentModel=model,owner=me}
+   bedPoint=nil
+  end
  end
  function A.checkStory()
   if not N.available() then return end
@@ -2477,17 +3869,11 @@ return function(C,M,V)
   clearMark(id)
   if cargo[id] and not drop(id) then return end
   if exists(a.h)==false or knownDifferent(a.h,a.model) then
+   if a.ride then Posture.clear(a.ride) end
    A.active[id]=nil;A.status[id]="home";return
   end
   if not same(a.h,a.model) then return end
-  if a.ride then
-   if a.ride.method=="attach" or a.ride.method=="hidden" then
-    if not A.releaseAttachedRide(a,true) then return end
-   else
-    -- Clear passenger bookkeeping only. Never remove the car.
-    a.ride=nil
-   end
-  end
+  if a.ride and not A.releaseAttachedRide(a,true,"story") then return end
   if a.cleanup or not p or not a.ambient then A.undoAdopt(id);return end
   if not player() then return end
   A.dismiss(p)
@@ -2538,8 +3924,12 @@ return function(C,M,V)
    end
    return
   end
+  for _,a in pairs(A.active) do
+   if a.ride then updateCarry(a) end
+  end
   if A.elapsed-(A.lastSweep or -10)<.25 then return end; A.lastSweep=A.elapsed
   local me=player()
+  rememberPickup(me)
   for id,h in pairs(A.home) do
    local p=findPet(id)
    local present=exists(h)
@@ -2559,6 +3949,10 @@ return function(C,M,V)
    local p=findPet(id)
    local present=exists(a.h)
    if a.storyReturn then storyReturn(id,a,p);continue end
+   if a.ride and (not me or a.owner~=me or not present or (p and A.blocked(p.species))
+    or get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==true or get("ENTITY::IS_ENTITY_DEAD","h->b",me)==true) then
+    if not A.releaseAttachedRide(a,true,"owner_or_pet_unavailable") then continue end
+   end
    if a.firstAI then
     lifecycle(id,a,a.followAt and "after_follow" or "first_ai",me);a.firstAI=nil
    end
@@ -2610,6 +4004,7 @@ return function(C,M,V)
    elseif not same(a.h,a.model) then
     local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",a.h)
     if model and hashkey(model)~=hashkey(V.mm3_64(a.model)) then
+     if a.ride then Posture.clear(a.ride) end
      clearMark(id);drop(id);A.active[id]=nil;A.status[id]="home"
     else pause() end
    elseif get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==true then
@@ -2782,6 +4177,7 @@ return function(C,M,A,V)
   streak=nil
   local n=M.copy(s); local p=profile and M.pet(n,profile) or M.add(n,c.species,c.model)
   if p.model~=c.model or A.active[p.id] or A.pending[p.id] or A.home[p.id] then return false,"invalid" end
+  A.endDart(c.h)
   local started,reason=A.beginCalming(c,p,profile)
   if started~=nil then
    if started and A.calming then A.calming.skillKey=key end
@@ -2853,9 +4249,15 @@ return function(C,M,A,V)
  local function state()
   local result=M.copy(s); result.journal=s.journal~=nil
   result.handlers=nil
+  result.rifleLicenses=nil
+  result.rifle=A.rifleState(s.rifleLicenses)
   result.skillsHero=M.progress(s,A.heroKey())
   result.walkId=walk and walk.id
    result.cash,result.wallet,result.bank=A.balance(); result.note=note; result.ready=A.ready>=C.minimumReady
+   if result.note=="rifle_pending" or result.note=="rifle_retry" or result.note=="rifle_owned" then
+    local r=result.rifle
+    result.note=r.owned and "rifle_owned" or r.pending and "rifle_pending" or r.paid and "rifle_retry" or "ready"
+   end
    result.handoverProbe=handoverProbe
   result.candidate=nil; result.scanInfo=A.scanInfo
   if A.candidate and A.elapsed<=A.candidate.untilTime then result.candidate={species=A.candidate.species,model=A.candidate.model} end
@@ -2887,9 +4289,12 @@ return function(C,M,A,V)
     if walk and walk.id==p.id then p.walkMeters=math.floor(walk.meters) end
    end
    p.guarded=A.guarded(p.id);p.waterOnly=A.waterOnly(p);p.temporary=A.active[p.id]~=nil and A.active[p.id].temporary==true; p.linked=A.home[p.id]~=nil; p.carrierEligible=M.carrierEligible(p);p.bagLimit=M.bagLimit(p);p.carrierLevel=M.carrierLevel(p);p.canCarry=A.canCarry(p);p.state=A.status[p.id] or "home"; p.used=M.used(p.bag); p.capacity=M.capacity(p.bag)
-   local active=A.active[p.id]; p.riding=active and active.ride and active.ride.confirmed or nil
-   p.rideVisual=p.riding and active.ride.method=="attach" or nil
-   p.rideHidden=p.riding and active.ride.method=="hidden" or nil
+   local active=A.active[p.id]
+   local ride=active and active.ride
+   p.transport=ride and (ride.exiting and "returning" or ride.confirmed and ride.method or "boarding") or nil
+   p.carrying=ride and ride.method=="carry" or nil
+   p.poseMissing=ride and ride.confirmed and (ride.method=="seat" or ride.method=="carry") and not ride.rig or nil
+   p.portable=A.portable(p) and (p.state=="active" or p.state=="stay") and not p.temporary or nil
    p.levels={damage=p.levels.damage,speed=p.levels.speed,vitality=p.levels.vitality}
    p.costs={}; for _,k in ipairs(C.skills) do p.costs[k]=M.cost(p,k) or 0 end
    p.vetCost=C.vetBase+math.floor(C.species[p.species].lo*.15)
@@ -2944,7 +4349,7 @@ return function(C,M,A,V)
   end
   local function action(op,a)
    if op=="state" then return true,"ready" end
-   if A.storyBusy and (op=="summon" or op=="dismiss" or op=="follow" or op=="stay" or op=="walk" or op=="attention" or op=="handover_probe") then return false,"story_busy" end
+   if A.storyBusy and (op=="calibrate_bed" or op=="summon" or op=="dismiss" or op=="follow" or op=="stay" or op=="walk" or op=="attention" or op=="handover_probe") then return false,"story_busy" end
    if op=="tame" then return false,"invalid" end
    if op=="debug_roll" and type(a.enabled)=="boolean" then
     debugRoll=a.enabled;A.trace("debug","DEBUG 100% enabled="..tostring(debugRoll));return true,"done"
@@ -2955,6 +4360,26 @@ return function(C,M,A,V)
     return A.report(p)
    end
   if A.calming and op~="walk_cancel" then return false,"calming" end
+
+  if op=="buy_rifle" then
+   if A.storyBusy then return false,"story_busy" end
+   if s.journal then return false,"payment_locked" end
+   local r=A.rifleState(s.rifleLicenses)
+   if not r.hero or a.hero~=r.hero then return false,"refresh" end
+   if r.owned then return true,"rifle_owned" end
+   if r.pending then return true,"rifle_pending" end
+   if not r.available or A.ready<C.minimumReady then return false,"rifle_offline" end
+   if not r.paid then
+    local nextState=M.copy(s)
+    nextState.rifleLicenses=nextState.rifleLicenses or {}
+    nextState.rifleLicenses[r.hero]=true
+    local ok,reason=pay(nextState,r.price,op)
+    if not ok then return false,reason end
+    A.trace("rifle","paid hero="..r.hero.." price="..r.price)
+   end
+   return A.issueRifle(s.rifleLicenses,r.hero)
+  end
+  if op=="calibrate_bed" then return A.calibrateBed() end
   if op=="collar" or op=="toggle_collar" then return false,"unavailable" end
   if op=="upgrade" or (op=="buy" and a.item~="care" and a.item~="ordinary" and a.item~="premium" and a.item~="elite") or (op=="transfer" and a.direction=="in" and a.item~="care") then return false,"invalid" end
   if op=="handover_probe" then
@@ -3039,7 +4464,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.1: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.2a: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -3047,7 +4472,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="1.0.1"
+  v.backend="1.0.2a"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -3088,6 +4513,7 @@ return function(C,M,A,V)
   local function profileFor(id) return M.pet(s,id) end
   V.on_tick(function(dt)
    A.checkStory()
+   A.updateRifle()
    local guardOK,guardErr=pcall(A.guardOwner,profileFor)
    if not guardOK and not A.guardError then A.guardError=true;V.log("Wildlife guard: "..tostring(guardErr)) end
    if not A.storyBusy and A.elapsed>=healthAt and V.native.available() then
@@ -3100,6 +4526,7 @@ return function(C,M,A,V)
    A.tick(dt,function(id) return M.pet(s,id) end)
    if A.storyBusy then walk=nil;return end
    if A.lootNote then note=A.lootNote;A.lootNote=nil end
+   if A.transportNote then note=A.transportNote;A.transportNote=nil end
    updateWalk()
    if A.recallNote then
     note=A.recallNote;A.recallNote=nil
@@ -3140,7 +4567,10 @@ return function(C,M,A,V)
     if not A.wheelError then A.wheelError=true; V.log("Wildlife wheel: "..tostring(op)) end
    elseif op and pet and M.pet(s,pet.id)==pet then
     local ran,done,msg
-    if op=="fetch_bag" then ran,done,msg=pcall(A.fetchBag,pet)
+    if op=="carry_pet" or op=="put_down" then
+     if A.storyBusy then ran,done,msg=true,false,"story_busy"
+     else ran,done,msg=pcall(A.carry,pet,op=="put_down") end
+    elseif op=="fetch_bag" then ran,done,msg=pcall(A.fetchBag,pet)
     elseif op=="drop_bag" then
      ran,done,msg=pcall(A.returnBag,pet)
      if ran and done and V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",s.lang=="en" and "Pick up the bag by your pet." or "Подбери сумку рядом с питомцем.",nil,3) end
@@ -3150,6 +4580,9 @@ return function(C,M,A,V)
     if ran and done then pcall(A.whistle,op) end
     A.trace("wheel","op="..op.." id="..pet.id.." result="..note)
     local messages={no_ground={"Надень сумку и сбрось рядом. Нужна свободная сумка.","Wear and drop a free bag nearby."},busy_fetch={"Передача уже идёт.","Transfer busy."},no_carrier={"Нужен спокойный питомец рядом.","Bring your pet closer, out of combat."},bag_error={"Проверь сумку рядом с питомцем.","Check the bag by your pet."},water_only={"Нужен исходный водный питомец рядом.","Original aquatic pet required."},recall_retry={"Проверяем питомца. Повтори через 2 с.","Checking pet. Retry in 2 s."}}
+    messages.put_down_first={"Сначала опусти питомца через G + 9.","Use G + 9 to put the pet down first."}
+    messages.carry_near={"Подойди пешком на 2,5 м. Нести можно одного.","Approach within 2.5 m on foot. Carry one pet at a time."}
+    messages.carry_unavailable={"Закрой телефон и подойди к свободному питомцу.","Close the phone and approach a free pet."}
     messages.pet_in_car={"Останови машину и выйди вместе с питомцем.","Stop the car and exit together."}
     messages.attack_home={"Питомец дома. Сначала G + 1.","Pet at home. Use G + 1 first."}
     messages.aim_lost={"Удерживай ПКМ на цели и нажми G + 4.","Hold aim on the target and press G + 4."}
@@ -3255,11 +4688,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 1.0.1: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 1.0.2a: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 1.0.1 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 1.0.2a phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()

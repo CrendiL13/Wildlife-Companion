@@ -14,7 +14,7 @@ $shared = @($backend, $disc, 'scripts/wildlife_whistle.wav',
     'scripts/wildlife_attack.wav',
     'scripts/wildlife_dismiss.wav',
     'scripts/wildlife_fetch_bag.wav',
-    'scripts/wildlife_drop_bag.wav')
+    'scripts/wildlife_drop_bag.wav', 'scripts/wildlife_dart.wav')
 $payload = $shared + @('app.json','index.html','app.js','style.css','icon.png' | ForEach-Object { $app + $_ })
 $keystone = 'mods/wildlife.companion/'
 $receipt = 'wildlife-backups/installed.json'
@@ -51,8 +51,19 @@ function Read-Package([string]$Path) {
         try { $files = Read-ZipPackage $zip $names } finally { $zip.Dispose() }
     }
     $meta = [Text.Encoding]::UTF8.GetString($files['mod.json']) | ConvertFrom-Json
-    if ($meta.id -ne 'wildlife.companion' -or $meta.version -notmatch '^\d+\.\d+\.\d+$' -or $meta.entry -ne ($app + 'app.json')) { throw 'Not a supported Wildlife Companion phone package.' }
-    [pscustomobject]@{ Files=$files; Version=[version]$meta.version; Path=$Path }
+    if ($meta.id -ne 'wildlife.companion' -or $meta.entry -ne ($app + 'app.json') -or $meta.version -cnotmatch '^\d+\.\d+\.\d+[a-z]?$') { throw 'Not a supported Wildlife Companion phone package.' }
+    # The public release label can contain a letter. Compare numeric builds
+    # so the first combined release upgrades both 1.0.6 and 1.0.7 installs.
+    $label = [string]$meta.version
+    $build = if ($null -ne $meta.updateVersion) { [string]$meta.updateVersion } else { $label }
+    if ($build -notmatch '^\d+\.\d+\.\d+$') { throw 'Missing numeric Wildlife updateVersion.' }
+    if ($label -ne $build) {
+        # Keystone and existing receipts expect a numeric manifest version.
+        $meta.version = $build
+        $meta | Add-Member -NotePropertyName displayVersion -NotePropertyValue $label -Force
+        $files['mod.json'] = [Text.Encoding]::UTF8.GetBytes(($meta | ConvertTo-Json -Depth 10 -Compress))
+    }
+    [pscustomobject]@{ Files=$files; Version=[version]$build; Label=$label; Path=$Path }
 }
 
 function Find-UpdatePackage([string]$SourceDir, [version]$Installed) {
@@ -127,8 +138,10 @@ try {
         $legacy = Assert-LocalPath $backend
         if (Test-Path -LiteralPath $legacy -PathType Leaf) {
             $header = Get-Content -LiteralPath $legacy -TotalCount 1
-            if ($header -match '^-- Wildlife Companion (\d+\.\d+\.\d+) \| .*phone-kit dependency') {
-                $installed = [version]$Matches[1]
+            if ($header -match '^-- Wildlife Companion (\d+\.\d+\.\d+[a-z]?) \| .*phone-kit dependency') {
+                $headerVersion = $Matches[1]
+                if ($headerVersion -eq '1.0.2a') { $headerVersion = '1.0.8' }
+                $installed = [version]$headerVersion
                 $owned = $shared
                 $legacyPackage = Assert-LocalPath ($keystone + 'mod.json')
                 if (Test-Path -LiteralPath $legacyPackage -PathType Leaf) {
@@ -169,9 +182,9 @@ try {
             $writes[$destination] = $selected.Files[$name]
         }
         if ($layout -eq 'keystone') { $writes[$keystone + 'mod.json'] = $selected.Files['mod.json'] }
-        $record = @{id='wildlife.companion'; version=$selected.Version.ToString(); layout=$layout} | ConvertTo-Json -Compress
+        $record = @{id='wildlife.companion'; version=$selected.Version.ToString(); displayVersion=$selected.Label; layout=$layout} | ConvertTo-Json -Compress
         $writes[$receipt] = [Text.Encoding]::UTF8.GetBytes($record)
-        Write-Host "Package: $($selected.Path) ($($selected.Version)); layout: $layout"
+        Write-Host "Package: $($selected.Path) ($($selected.Label), build $($selected.Version)); layout: $layout"
     }
 
     $paths = @(@($owned) + @($writes.Keys) + @($receipt) | Sort-Object -Unique)
