@@ -3432,8 +3432,9 @@ return function(C,M,V)
    local ride=a.ride
    local rig=ride and ride.rig
    if not rig or ride.exiting or A.elapsed<rig.nextUpdate then return end
-   rig.nextUpdate=A.elapsed+.18
+   rig.nextUpdate=A.elapsed+(rig.stabilize and .055 or .18)
    if not parentMatches(ride) or not same(a.h,a.model) or attachedToParent(a,ride)~=true then return end
+   if rig.stabilize and rig.live and ride.confirmed and not ride.missedAt then rig.stabilize() end
    if rig.adjust and rig.live and ride.confirmed and not ride.missedAt and A.elapsed>=rig.sampleAt then
     rig.sampleAt=A.elapsed+.35
     rig.adjust()
@@ -3680,6 +3681,10 @@ return function(C,M,V)
      leg.pawY=leg.rear and math.min(fore*.48,height*.95) or fore
     end
    end
+   local waist=dog and joint(h,"Spine0",23553)
+   if waist and (waist.index==pelvis.index or waist.index==neck.index or not frame(h,waist)
+    or length(sub(waist.pos,pelvis.pos))>size*.48) then waist=nil end
+   local correction=0
    -- Rebuild from the original bone frames, never from an already bent pose.
    local function fit(pitch)
     local angle=pitch
@@ -3688,6 +3693,7 @@ return function(C,M,V)
     local rows={}
     local neckPitch=dog and math.clamp(angle+nod,-.18,math.rad(27)) or angle+nod
     local neckRot=pitchRotation(-neckPitch)
+    if waist and not rotate(rows,h,waist,pitchRotation(correction)) then return false end
     if not rotate(rows,h,pelvis,sit) or not rotate(rows,h,neck,neckRot) then
      ride.poseIssue="pelvis or neck frame";return false
     end
@@ -3737,6 +3743,23 @@ return function(C,M,V)
     local floorZ=ride.target[3]
     local hipAnchor=ride.target[2]+hipY
     rig.contacts=legs
+    if waist then
+     local target=math.clamp(slope+angle,math.rad(12),math.rad(35))
+     rig.stabilize=function()
+      local _,hy,hz=localPoint(ride.parent,boneWorld(h,pelvis.index))
+      local _,ny,nz=localPoint(ride.parent,boneWorld(h,neck.index))
+      if not hy or not ny or ny-hy<size*.25 or ny-hy>size*1.3 then return end
+      local err=target-math.atan2(nz-hz,ny-hy)
+      if math.abs(err)<math.rad(2) then return end
+      local nextAngle=math.clamp(correction+math.clamp(err*.52,-.092,.092),-.30,.37)
+      if nextAngle==correction then return end
+      correction=nextAngle
+      -- Only the waist row changes; preserve the hind legs and the slower paw solver.
+      local out={}
+      if rotate(out,h,waist,pitchRotation(correction)) then rig.rows[1]=out[1] end
+     end
+     transportLog(ride,"spine control",string.format("bone=%d target=%.1f",waist.index,math.deg(target)))
+    end
     local lean,previous=0,nil
     local function aboveSeat(j)
      local _,_,z=localPoint(ride.parent,boneWorld(h,j.index))
@@ -3745,13 +3768,17 @@ return function(C,M,V)
     rig.adjust=function()
      local changed=false
      local top=aboveSeat(head or neck)
-     if top and top>.05 and top<1.2 then
+     if top and top>-.2 and top<1.2 then
       local gap=budget-top
       local nextLean=lean
       if previous then
        if gap<-.012 and previous<-.012 then
         nextLean=math.min(angle-minPitch,math.rad(13),lean+math.min(math.rad(2),-gap/length(back)*.45))
-       elseif gap>.055 and previous>.055 then
+       elseif not waist and gap>budget*.55 and previous>budget*.55 then
+        nextLean=math.max(-math.rad(12),lean-math.rad(3))
+       elseif lean<0 and gap<budget*.4 then
+        nextLean=math.min(0,lean+math.rad(3))
+       elseif lean>0 and gap>.055 and previous>.055 then
         nextLean=math.max(0,lean-math.rad(1))
        end
       end
@@ -3812,6 +3839,7 @@ return function(C,M,V)
   if exists(a.h)==false or knownDifferent(a.h,a.model) then a.ride=nil;return true end
   if not same(a.h,a.model) then return false end
   if ride.dogIdle then
+   call("PED::SET_PED_CAN_HEAD_IK","h,b->",a.h,true)
    call("PED::SET_PED_CAN_PLAY_AMBIENT_BASE_ANIMS","h,b->",a.h,true)
    call("PED::SET_PED_CAN_PLAY_AMBIENT_ANIMS","h,b->",a.h,true)
    ride.dogIdle=nil
@@ -3856,9 +3884,11 @@ return function(C,M,V)
   local sx,sy,sz=coords(a.h)
   if not sx or not all({"ENTITY::SET_ENTITY_COLLISION","ENTITY::SET_ENTITY_VISIBLE","ENTITY::SET_ENTITY_COORDS_NO_OFFSET"}) then return false end
   if ride.method~="hidden" and not all({"ENTITY::ATTACH_ENTITY_TO_ENTITY","ENTITY::DETACH_ENTITY","ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY"}) then return false end
-  if not call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false) then return false end
+  if not (ride.method=="seat" and a.seatPrep and ride.rig and ride.rig.contacts)
+   and not call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false) then return false end
   if ride.method=="seat" and ride.rig and ride.rig.contacts then
    ride.dogIdle=true
+   call("PED::SET_PED_CAN_HEAD_IK","h,b->",a.h,false)
    call("TASK::TASK_CLEAR_LOOK_AT","h->",a.h)
    call("PED::SET_PED_CAN_PLAY_AMBIENT_ANIMS","h,b->",a.h,false)
    call("PED::SET_PED_CAN_PLAY_AMBIENT_BASE_ANIMS","h,b->",a.h,false)

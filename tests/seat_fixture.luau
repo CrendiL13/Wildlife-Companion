@@ -222,6 +222,24 @@ assert(high<=ride.headLimit+.001 and padError<.003)
 assert(math.abs(batch[ids.SKEL_Neck_1][4])>=math.cos(math.rad(27)/2)-.0001)
 release(ride)
 skeleton(1,true,0)
+-- Reproduce the two measured back pitches in the passenger seat.
+skeleton(1,true,0)
+bone("Spine0",0,-.18,.34)
+ride=seat(.794)
+assert(ride.rig.stabilize)
+local function feedback(deg)
+ observed[ids.SKEL_Pelvis]={0,0,.5}
+ observed[ids.SKEL_Neck_1]={0,.42,.5+.42*math.tan(math.rad(deg))}
+ tick()
+ return batch[ids.SKEL_Spine0][1]
+end
+assert(feedback(-.9)>0)
+for i=1,5 do feedback(41.8) end
+assert(batch[ids.SKEL_Spine0][1]<0)
+release(ride)
+skeleton(1,true,0)
+print("PASS bidirectional seat stabilization")
+
 -- Drive the real seat target, attach and release entry points. Stubs model
 -- ownership and native state only. The production code owns all transitions.
 local attached,solid,shown,placed=false,true,true,false
