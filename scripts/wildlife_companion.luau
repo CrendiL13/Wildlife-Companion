@@ -670,7 +670,7 @@ return function(C,M,V)
    return
   end
   if not wheel.open then
-   wheel.open=true; wheel.drawn=false; wheel.choice=0; wheel.target=nil
+   wheel.open=true; wheel.drawn=false; wheel.choice=0; wheel.target=nil; wheel.lastAim=nil
   end
   wheel.lang=lang; wheel.count=#pets; wheel.pad=pad
   local step=0
@@ -681,12 +681,17 @@ return function(C,M,V)
   local id=wheel.pet.id
   local active=A.status[id]=="active" or A.status[id]=="stay"
   local aimed=A.aimTarget()
+  if aimed then
+   wheel.lastAim=aimed
+   wheel.lastAimAt=A.elapsed
+  elseif wheel.lastAim and A.elapsed-wheel.lastAimAt<=.3 and optional(key.is_down,0x02)==true then
+   aimed=wheel.lastAim
+  end
   if key.is_down(0x47) and (key.just_pressed(0x34) or key.just_pressed(0x64) or key.is_down(0x34)) then
    wheel.open=false
    wheel.sentAttack=true
    return "attack",wheel.pet,aimed
   end
-  local previous=wheel.choice
   wheel.allowed={not A.pending[id] and not A.active[id] and not A.blocked(wheel.pet.species),active,active,active and A.active[id]~=nil and not A.active[id].temporary and A.canAttack(aimed), (active or (A.active[id] and A.active[id].pauseAt~=nil and not A.active[id].cleanup) or A.pending[id]~=nil) and A.bagState(id)~="carried" and A.bagState(id)~="release_pending",true}
   wheel.allowed[7]=active and A.hasBagSpace(wheel.pet) and not A.fetching(id)
   wheel.allowed[8]=A.bagState(id)=="carried" or A.bagState(id)=="release_pending"
@@ -700,10 +705,8 @@ return function(C,M,V)
   end
   if wheel.choice~=4 then
    wheel.target=nil
-  elseif previous~=4 or step~=0 then
+  else
    wheel.target=aimed
-  elseif aimed~=wheel.target then
-   wheel.target=nil
   end
   if wheel.choice==4 and not wheel.target then wheel.allowed[4]=false end
   if key.is_down(0x1B) or (pad and optional(key.pad_is_down,"B")) then wheel.choice=6 end
@@ -1803,10 +1806,9 @@ return function(C,M,V)
    if has(native) and get(native,"i32,buf->b",0,aimBuffer)==true then
     local h=buffer.readstring(aimBuffer,0,16)
     if exists(h) then return h end
-    return nil
    end
   end
-  if not free then return A.focus() end
+  if V.input and optional(V.input.is_down,0x02)==true then return A.focus() end
  end
  function A.canAttack(h,pursuing)
   local me=player()
@@ -1829,10 +1831,13 @@ return function(C,M,V)
   local a=A.active[p.id]
   if a and a.ride then return false,"pet_in_car" end
   if not a then return false,"attack_home" end
-  if not target or (not guard and A.aimTarget()~=target) then return false,"aim_lost" end
+  if not target then return false,"aim_lost" end
   if a.temporary then return false,"attack_scripted" end
   if not A.canAttack(target) then return false,"aim_invalid" end
-  if not a or a.ride or a.owner~=player() or a.temporary or a.verifying or a.cleanup or a.pauseAt or not same(a.h,p.model) or not A.canAttack(target) then return false,"unavailable" end
+  if a.owner~=player() or a.verifying or a.cleanup or a.pauseAt or a.storyReturn or a.recalling
+   or A.fetching(p.id) or A.blocked(p.species) or A.waterOnly(p) or not same(a.h,p.model)
+   or get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)~=false then return false,"unavailable" end
+  call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false)
   local charge="TASK::TASK_COMBAT_ANIMAL_CHARGE_PED"
   if not has(charge) then charge="0x30660C9711C55BEB" end
   local gap=dist(a.h,target)
@@ -1856,22 +1861,32 @@ return function(C,M,V)
  end
  -- Sample health every frame, but only query the damage source on a new loss.
  -- Do not clear the game's shared damage history or write player health.
- local guardHero,guardHP
+ local guardHero,guardHP,guardUntil,guardSource
  function A.guardOwner(findPet)
-  if A.storyBusy or not next(A.active) or not N.available() then guardHero=nil;guardHP=nil;return end
+  if A.storyBusy or not next(A.active) or not N.available() then guardHero=nil;guardHP=nil;guardUntil=nil;guardSource=nil;return end
   local me=player()
   local hp=me and get("ENTITY::GET_ENTITY_HEALTH","h->i32",me)
   local loss=me and me==guardHero and type(hp)=="number" and hp>0 and guardHP and hp<guardHP
+  if me~=guardHero then guardUntil=nil;guardSource=nil end
   guardHero=me;guardHP=type(hp)=="number" and hp or nil
-  if not loss or get("ENTITY::IS_ENTITY_DEAD","h->b",me)~=false then return end
-  local h=get("ENTITY::GET_LAST_ENTITY_TO_DAMAGE_ENTITY","h->h",me)
-  if not exists(h) then h=get("ENTITY::_GET_ENTITY_MOST_RECENT_DAMAGER","h->h",me) end
-  if not A.canAttack(h) or get("PED::IS_PED_IN_COMBAT","h,h->b",h,me)~=true then return end
-  if get("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY","h,h,b,b->b",me,h,false,false)~=true then return end
+  if loss then guardUntil=A.elapsed+.45;guardSource=nil end
+  if not guardUntil or A.elapsed>guardUntil or get("ENTITY::IS_ENTITY_DEAD","h->b",me)~=false then return end
+  local h=guardSource
+  if not h then
+   for _,native in ipairs({"ENTITY::GET_LAST_ENTITY_TO_DAMAGE_ENTITY","ENTITY::_GET_ENTITY_MOST_RECENT_DAMAGER"}) do
+    local source=get(native,"h->h",me)
+    if A.canAttack(source) and get("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY","h,h,b,b->b",me,source,false,false)==true then
+     h=source;guardSource=source;break
+    end
+   end
+  end
+  if not h or get("PED::IS_PED_IN_COMBAT","h,h->b",h,me)~=true then return end
+  local distance=dist(h,me)
   local shot=get("PED::IS_PED_SHOOTING","h->b",h)==true
-  local strike=not shot and dist(h,me)<=3 and get("PED::IS_PED_IN_MELEE_COMBAT","h->b",h)==true
+  local strike=not shot and distance<=4 and get("PED::IS_PED_IN_MELEE_COMBAT","h->b",h)==true
     and get("PED::GET_MELEE_TARGET_FOR_PED","h->h",h)==me
   if not shot and not strike then return end
+  guardUntil=nil;guardSource=nil
   for id,a in pairs(A.active) do
    local p=findPet(id)
    if p and a.mode=="follow" and a.owner==me and not a.ride and not a.storyReturn and not a.recalling
@@ -1881,7 +1896,7 @@ return function(C,M,V)
     local ok=startAttack(p,h,true)
     if ok then
      a.fight.guard=true
-     trace("guard","pet="..id.." reason="..(shot and "shot" or "strike"))
+     trace("guard","pet="..id.." reason="..(strike and "strike" or "shot"))
     end
    end
   end
@@ -1959,7 +1974,7 @@ return function(C,M,V)
    a.fight=nil
    a.mode="follow"
    a.last=A.elapsed
-   follow(a.h,me,p)
+   if not follow(a.h,me,p) then a.last=A.elapsed-7 end
    return
   end
   if A.elapsed<fight.checkAt then return end
@@ -2561,12 +2576,15 @@ return function(C,M,V)
     local mine=get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",me)
     local group=get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",a.h)
     local combat=get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)
-    if combat and a.mode=="attack" and a.fight and a.owner==me and A.canAttack(a.enemy,true) then
+    local ordered=a.mode=="attack" and a.fight and a.owner==me and not a.pauseAt
+    if ordered then
      local ownerHit=damageFlag(a,me)
      combat=ownerHit==true and a.fight.ownerHit==false
      a.fight.ownerHit=ownerHit
     end
     if d>100 or not A.visible(a.h) or not mine or mine==0 or combat==nil then pause()
+    elseif ordered and not combat then
+     updateAttack(a,p,me)
     elseif me~=a.owner or a.pauseAt or combat or group~=mine or get("PED::_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h->b",a.h)~=true then
      if a.nextRepair and A.elapsed<a.nextRepair then pause();continue end
      a.nextRepair=A.elapsed+1
