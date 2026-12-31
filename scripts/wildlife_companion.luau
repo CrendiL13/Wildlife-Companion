@@ -1,4 +1,4 @@
--- Wildlife Companion 1.0.5 | original game logic; phone-kit dependency
+-- Wildlife Companion 1.0.6 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -339,7 +339,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 1.0.5 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 1.0.6 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -2182,7 +2182,7 @@ return function(C,M,V)
   return cargoModels[hashkey(model)]==true
  end
 
- -- Cabin hitch and carry adapted from gta6-companion-pets v1.0.5 (MIT).
+ -- Cabin hitch and carry adapted from gta6-companion-pets v1.0.6 (MIT).
  -- See LICENSES.txt for the source and full notice.
  local openBeds={}
  for _,name in ipairs({"bison","bobcatxl","caracara4x4","sandking_4dr","sandkingxt"}) do
@@ -2514,6 +2514,10 @@ return function(C,M,V)
    if not rig or ride.exiting or A.elapsed<rig.nextUpdate then return end
    rig.nextUpdate=A.elapsed+.18
    if not parentMatches(ride) or not same(a.h,a.model) or attachedToParent(a,ride)~=true then return end
+   if rig.adjust and rig.live and ride.confirmed and not ride.missedAt and A.elapsed>=rig.sampleAt then
+    rig.sampleAt=A.elapsed+.35
+    rig.adjust()
+   end
    local ok,sent=pcall(pose.set_many,rig.ped,rig.rows,{additive=not rig.absolute,weight=1,ttl_ms=650})
    if not ok or sent~=true then
     transportLog(ride,"pose unavailable","batch refused")
@@ -2524,6 +2528,7 @@ return function(C,M,V)
     transportLog(ride,"pose applied","bones="..#rig.rows.." absolute="..tostring(rig.absolute==true))
     rig.live=true
     rig.checkAt=A.elapsed+1
+    rig.sampleAt=A.elapsed+.5
    elseif rig.checkAt and A.elapsed>=rig.checkAt then
     rig.checkAt=nil
     measure(ride,rig)
@@ -2646,39 +2651,104 @@ return function(C,M,V)
      end
     end
    end
-   local sit={math.sin(angle/2),0,0,math.cos(angle/2)}
-   local undo={-sit[1],0,0,sit[4]}
-   local rows={}
-   local neckRot={-math.sin((angle+nod)/2),0,0,math.cos((angle+nod)/2)}
-   if not rotate(rows,h,pelvis,sit) or not rotate(rows,h,neck,neckRot) then
-    ride.poseIssue="pelvis or neck frame";return false
+   -- Rebuild from the original bone frames, never from an already bent pose.
+   local function fit(pitch)
+    local angle=pitch
+    local sit={math.sin(angle/2),0,0,math.cos(angle/2)}
+    local undo={-sit[1],0,0,sit[4]}
+    local rows={}
+    local neckRot={-math.sin((angle+nod)/2),0,0,math.cos((angle+nod)/2)}
+    if not rotate(rows,h,pelvis,sit) or not rotate(rows,h,neck,neckRot) then
+     ride.poseIssue="pelvis or neck frame";return false
+    end
+    for _,leg in ipairs(legs) do
+     local base=turn(sit,leg.origin)
+     local pawY=leg.rear and height*.55 or math.clamp(back[2]*.74,.16,.41)
+     if dog then
+      -- Tuck the hocks forward and keep front feet behind the cushion edge.
+      pawY=leg.rear and height*.85 or math.clamp(base[2]+.018,.12,.29-hipY)
+     end
+     local dz=pawZ+(leg.trim or 0)-base[3]
+     local lateral=math.sqrt(math.max(0,leg.reach^2-dz^2))
+     local goal={0,math.clamp(pawY-base[2],-lateral,lateral),dz}
+     local pole=leg.rear and {leg.side*.2,1,.25} or {leg.side*.1,-1,0}
+     local folded=solve(rows,h,leg,goal,pole,undo)
+     if not folded then
+      ride.poseIssue="joint frame side="..leg.side.." rear="..tostring(leg.rear)
+      return false
+     end
+     if dog then
+      -- Cancel the pitch/roll inherited from the bent leg at the paw.
+      -- Keep its original heading and skip unresolved end joints.
+      local total=combine(sit,folded)
+      local up={0,0,1}
+      local level=aim(up,turn({-total[1],-total[2],-total[3],total[4]},up))
+      if leg.level~=false then
+       local applied=level and level[4]>.45 and rotate(rows,h,leg.tip,level)
+       if leg.level and not applied then return false end
+       leg.level=applied==true
+      end
+     end
+    end
+    return rows
    end
-   for _,leg in ipairs(legs) do
-    local base=turn(sit,leg.origin)
-    local pawY=leg.rear and height*.55 or math.clamp(back[2]*.74,.16,.41)
-    if dog then
-     -- Tuck the hocks forward and keep front feet behind the cushion edge.
-     pawY=leg.rear and height*.85 or math.clamp(base[2]+.018,.12,.29-hipY)
-    end
-    local lateral=math.sqrt(math.max(0,leg.reach^2-(pawZ-base[3])^2))
-    local goal={0,math.clamp(pawY-base[2],-lateral,lateral),pawZ-base[3]}
-    local pole=leg.rear and {leg.side*.2,1,.25} or {leg.side*.1,-1,0}
-    local folded=solve(rows,h,leg,goal,pole,undo)
-    if not folded then
-     ride.poseIssue="joint frame side="..leg.side.." rear="..tostring(leg.rear)
-     return false
-    end
-    if dog then
-     -- Cancel the pitch/roll inherited from the bent leg at the paw.
-     -- Keep its original heading and skip unresolved end joints.
-     local total=combine(sit,folded)
-     local up={0,0,1}
-     local level=aim(up,turn({-total[1],-total[2],-total[3],total[4]},up))
-     if level and level[4]>.45 then rotate(rows,h,leg.tip,level) end
-    end
-   end
+   local rows=fit(angle)
+   if not rows then return false end
    if not bind(ride,h,rows) then return false end
    ride.rig.cushion=pelvis.pos[3]-height
+   if dog then
+    -- The underlying idle keeps animating beneath an additive VISE pose.
+    -- Sample only the five contact/clearance points in the vehicle frame.
+    local rig=ride.rig
+    local floorZ=ride.target[3]
+    local lean,previous=0,nil
+    local function aboveSeat(j)
+     local _,_,z=localPoint(ride.parent,boneWorld(h,j.index))
+     if z then return z-floorZ end
+    end
+    rig.adjust=function()
+     local changed=false
+     local top=aboveSeat(head or neck)
+     if top and top>.05 and top<1.2 then
+      local gap=budget-top
+      local nextLean=lean
+      if previous then
+       if gap<-.012 and previous<-.012 then
+        nextLean=math.min(angle,math.rad(13),lean+math.min(math.rad(2),-gap/length(back)*.45))
+       elseif gap>.055 and previous>.055 then
+        nextLean=math.max(0,lean-math.rad(1))
+       end
+      end
+      previous=gap
+      if nextLean~=lean then lean=nextLean;changed=true end
+     else previous=nil end
+     for _,leg in ipairs(legs) do
+      local z=aboveSeat(leg.tip)
+      local err=z and .035-z
+      -- Require two samples in the same direction. Ignore a missing
+      -- skeleton, large jumps and short motions such as breathing.
+      if err and math.abs(err)>.014 and math.abs(err)<.13 then
+       if leg.lastErr and err*leg.lastErr>0 then
+        local old=leg.trim or 0
+        leg.trim=math.clamp(old+math.clamp(err*.4,-.009,.009),-.045,.045)
+        if old~=leg.trim then changed=true end
+       end
+       leg.lastErr=err
+      else leg.lastErr=nil end
+     end
+     if changed then
+      local updated=fit(angle-lean)
+      if updated and #updated==#rig.rows then
+       rig.rows=updated
+       if not rig.loggedTrim then
+        transportLog(ride,"dog adjusted",string.format("lean=%.1f paw_trim=%.3f,%.3f,%.3f,%.3f",
+         math.deg(lean),legs[1].trim or 0,legs[2].trim or 0,legs[3].trim or 0,legs[4].trim or 0))
+        rig.loggedTrim=true
+       end
+      end
+     end
+    end
+   end
    transportLog(ride,"seat fit",string.format("pitch=%.1f hip=%.3f nod=%.1f room=%.3f head_limit=%.3f",
     math.deg(angle),height,math.deg(nod),ride.room or -1,budget))
    local target=ride.target
@@ -3609,7 +3679,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.5: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.6: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -3617,7 +3687,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="1.0.5"
+  v.backend="1.0.6"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -3832,11 +3902,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 1.0.5: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 1.0.6: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 1.0.5 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 1.0.6 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
