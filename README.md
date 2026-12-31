@@ -1,4 +1,4 @@
-# Wildlife Companion 1.0.2
+# Wildlife Companion 1.0.3
 
 Release for single-player GTA VI 1.0.2.1 with VODKA/VISE 1.2.1 and Phone-kit 0.3.0.
 
@@ -22,7 +22,7 @@ If the bag command fails, keep the bag visible on the ground and send the releva
 
 ### Visible transport and carrying
 
-Board a stopped car with your companion nearby and following. Supported small and medium animals use a free passenger seat anchor. In iFruit → Wildlife → your pet, use **Pick up** and **Put down** for a rabbit or another eligible small pet. Carrying uses an attachment near the arms and has no dedicated animation.
+Board a stopped car with your companion nearby and following. Supported small and medium animals use a free passenger seat anchor. In iFruit → Wildlife → your pet, use **Pick up** and **Put down** for a rabbit or another eligible small pet. The carry pose fits both arms to the pet. The seat pose folds the legs and raises the chest. These use VISE skeletal overrides. If a rig cannot be measured, the card shows that only the attachment is active. Check `pose applied` or `pose unavailable` in vise.log.
 
 To enable visible transport for a large pet that fits, drive a Bison, Bobcat XL, Caracara 4x4 or Sandking with an open bed. Park, stand in the center of the bed and select **Mark pickup bed** in Wildlife settings, then get back in with your companion nearby. The position is kept for that vehicle in the current session. Wildlife reports hidden transport separately when no suitable visible anchor is available.
 

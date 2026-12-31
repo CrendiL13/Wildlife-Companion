@@ -1,4 +1,4 @@
--- Wildlife Companion 1.0.2 | original game logic; phone-kit dependency
+-- Wildlife Companion 1.0.3 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -339,7 +339,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 1.0.2 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 1.0.3 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -2208,9 +2208,372 @@ return function(C,M,V)
   trace(ride.method=="carry" and "carry" or "ride",
    "id="..ride.id.." method="..ride.method.." "..event..(extra and " "..extra or ""))
  end
+ -- Pose writes are scoped to this script and expire if the update loop stops.
+ -- All calculations below use entity-local metres (right, forward, up).
+ local Posture=(function()
+  local pose=V.anim and V.anim.pose
+  local P={}
+  local function add(a,b) return {a[1]+b[1],a[2]+b[2],a[3]+b[3]} end
+  local function sub(a,b) return {a[1]-b[1],a[2]-b[2],a[3]-b[3]} end
+  local function mul(a,k) return {a[1]*k,a[2]*k,a[3]*k} end
+  local function dot(a,b) return a[1]*b[1]+a[2]*b[2]+a[3]*b[3] end
+  local function cross(a,b)
+   return {a[2]*b[3]-a[3]*b[2],a[3]*b[1]-a[1]*b[3],a[1]*b[2]-a[2]*b[1]}
+  end
+  local function length(a) return math.sqrt(dot(a,a)) end
+  local function unit(a)
+   local size=length(a)
+   if size>.0001 then return mul(a,1/size) end
+  end
+  local function turn(q,v)
+   local t=mul(cross(q,v),2)
+   return add(v,add(mul(t,q[4]),cross(q,t)))
+  end
+  local function combine(a,b)
+   local v=add(add(mul(a,b[4]),mul(b,a[4])),cross(a,b))
+   return {v[1],v[2],v[3],a[4]*b[4]-dot(a,b)}
+  end
+  local function aim(a,b)
+   local u,v=unit(a),unit(b)
+   if not u or not v then return end
+   local w=1+math.clamp(dot(u,v),-1,1)
+   if w<.005 then return end
+   local axis=mul(cross(u,v),1/math.sqrt(2*w))
+   return {axis[1],axis[2],axis[3],math.sqrt(w/2)}
+  end
+  local function point(h,index)
+   local x,y,z=localPoint(h,boneWorld(h,index))
+   if x and math.abs(x)<2 and math.abs(y)<2 and math.abs(z)<2 then return {x,y,z} end
+  end
+  local function tagOf(name)
+   local hash=V.joaat("SKEL_"..name)
+   return hash>=0x80000000 and hash-0x100000000 or hash
+  end
+  local function joint(h,name,legacy)
+   local tag=tagOf(name)
+   local index=boneIndex(h,"SKEL_"..name)
+   if not boneValid(index) or index==0 then
+    index=get("PED::GET_PED_BONE_INDEX","h,i32->i32",h,tag)
+   end
+   if legacy and (not boneValid(index) or index==0) then
+    index=get("PED::GET_PED_BONE_INDEX","h,i32->i32",h,legacy)
+   end
+   if not boneValid(index) or index==0 then return end
+   local pos=point(h,index)
+   if pos then return {index=index,pos=pos,tag=tag,legacy=legacy} end
+  end
+  -- Probe two local axes. Reject tags which silently resolve to the root.
+  local function frame(h,j)
+   if not j then return end
+   if j.axes then return j.axes end
+   for _,tag in ipairs({j.tag,j.legacy}) do
+    local function sample(x,y)
+     local px,py,pz=localPoint(h,vector("PED::GET_PED_BONE_COORDS","h,i32,v3->v3",h,tag,x,y,0))
+     if px then return {px,py,pz} end
+    end
+    local origin=sample(0,0)
+    if origin and length(sub(origin,j.pos))<.035 then
+     local x,y=sample(.15,0),sample(0,.15)
+     if x and y then
+      local right,forward=unit(sub(x,origin)),unit(sub(y,origin))
+      if right and forward and math.abs(dot(right,forward))<.06 then
+       local up=unit(cross(right,forward))
+       j.axes={right,cross(up,right),up}
+       return j.axes
+      end
+     end
+    end
+   end
+  end
+  local function inFrame(basis,v)
+   return {dot(basis[1],v),dot(basis[2],v),dot(basis[3],v)}
+  end
+  -- Express an entity-space correction in the live joint's own axes.
+  local function rotate(rows,h,j,q)
+   if not q then return false end
+   local axes=frame(h,j)
+   if not axes then return false end
+   local v=inFrame(axes,q)
+   rows[#rows+1]={bone=j.index,rot={x=v[1],y=v[2],z=v[3],w=q[4]}}
+   return true
+  end
+  local function limb(h,side,rear)
+   local left=side==-1
+   local prefix=left and "L_" or "R_"
+   local upper,lower,tip
+   if rear then
+    upper=joint(h,prefix.."Thigh",left and 58271 or 51826)
+    lower=joint(h,prefix.."Calf",left and 63931 or 36864)
+    tip=joint(h,prefix.."Foot",left and 14201 or 52301)
+   else
+    upper=joint(h,prefix.."UpperArm",left and 45509 or 40269)
+    lower=joint(h,prefix.."Forearm",left and 61163 or 28252)
+    tip=joint(h,prefix.."Hand",left and 18905 or 57005)
+   end
+   if not upper or not lower or not tip then return end
+   local a,b=sub(lower.pos,upper.pos),sub(tip.pos,lower.pos)
+   if length(a)<.035 or length(b)<.035 or length(a)>.65 or length(b)>.65 then return end
+   return {upper=upper,lower=lower,tip=tip,a=a,b=b}
+  end
+  -- Two-link IK. The pole chooses the outward/downward bend of the elbow
+  -- or the forward fold of the knee. Keep both segment lengths intact.
+  local function solve(rows,h,chain,goal,pole,parent)
+   local axis=unit(goal)
+   if not axis then return false end
+   local bend=unit(sub(pole,mul(axis,dot(axis,pole))))
+   if not bend then return false end
+   local a,b=length(chain.a),length(chain.b)
+   local reach=math.clamp(length(goal),math.abs(a-b)+.01,a+b-.005)
+   local along=(a*a+reach*reach-b*b)/(2*reach)
+   local elbow=add(mul(axis,along),mul(bend,math.sqrt(math.max(0,a*a-along*along))))
+   local wrist=sub(mul(axis,reach),elbow)
+   local upper=aim(chain.a,turn(parent,elbow))
+   if not upper then return false end
+   local undoUpper={-upper[1],-upper[2],-upper[3],upper[4]}
+   local lower=aim(chain.b,turn(undoUpper,turn(parent,wrist)))
+   if not lower or not frame(h,chain.upper) or not frame(h,chain.lower) then return false end
+   rotate(rows,h,chain.upper,upper)
+   rotate(rows,h,chain.lower,lower)
+   return combine(upper,lower)
+  end
+  -- Convert the measured relative rotation into a quaternion. Capturing
+  -- a full local pose keeps phone and walking animations from swinging the arms.
+  local function relative(parent,child)
+   local x,y,z=inFrame(parent,child[1]),inFrame(parent,child[2]),inFrame(parent,child[3])
+   local t=x[1]+y[2]+z[3]
+   if t>0 then
+    local k=2*math.sqrt(1+t)
+    return {(y[3]-z[2])/k,(z[1]-x[3])/k,(x[2]-y[1])/k,k/4}
+   elseif x[1]>y[2] and x[1]>z[3] then
+    local k=2*math.sqrt(1+x[1]-y[2]-z[3])
+    return {k/4,(y[1]+x[2])/k,(z[1]+x[3])/k,(y[3]-z[2])/k}
+   elseif y[2]>z[3] then
+    local k=2*math.sqrt(1+y[2]-x[1]-z[3])
+    return {(y[1]+x[2])/k,k/4,(z[2]+y[3])/k,(z[1]-x[3])/k}
+   end
+   local k=2*math.sqrt(1+z[3]-x[1]-y[2])
+   return {(z[1]+x[3])/k,(z[2]+y[3])/k,k/4,(x[2]-y[1])/k}
+  end
+  local function holdStill(rows,rest)
+   for _,row in ipairs(rows) do if not rest[row.bone] then return false end end
+   for _,row in ipairs(rows) do
+    local delta=row.rot
+    local q=combine(rest[row.bone],{delta.x,delta.y,delta.z,delta.w})
+    row.rot={x=q[1],y=q[2],z=q[3],w=q[4]}
+   end
+   return true
+  end
+  local function supportPalm(rows,h,arm,rot,side,prefix)
+   local index=joint(h,prefix.."Finger10")
+   local little=joint(h,prefix.."Finger40")
+   local middle=joint(h,prefix.."Finger20")
+   if not middle and not (index and little) then return end
+   local knuckle=middle and middle.pos or mul(add(index.pos,little.pos),.5)
+   local direction=sub(knuckle,arm.tip.pos)
+   local inverse={-rot[1],-rot[2],-rot[3],rot[4]}
+   local desired=unit(turn(inverse,{-side,.36,.15}))
+   local hand=aim(direction,desired)
+   if not hand or hand[4]<.76 then return end
+   if index and little then
+    -- The hand skeleton is mirrored. Roll the palm toward the belly while
+    -- keeping the fingers aimed inward, without overtwisting the wrist.
+    local normal=unit(mul(cross(sub(index.pos,arm.tip.pos),sub(little.pos,arm.tip.pos)),side))
+    if normal then
+     local from=turn(hand,normal)
+     local up=turn(inverse,{0,0,1})
+     local twist=math.atan2(dot(desired,cross(from,up)),dot(from,up))
+     local half=math.clamp(twist,-1.2,1.2)*.5
+     local v=mul(desired,math.sin(half))
+     hand=combine({v[1],v[2],v[3],math.cos(half)},hand)
+    end
+   end
+   return rotate(rows,h,arm.tip,hand)
+  end
+  local function ready()
+   return pose and pose.set_many and pose.clear and optional(pose.is_available)==true
+  end
+  local function bind(ride,h,rows,absolute)
+   local seen={}
+   for _,row in ipairs(rows) do
+    if seen[row.bone] then return false end
+    seen[row.bone]=true
+   end
+   ride.rig={ped=h,rows=rows,nextUpdate=0,absolute=absolute}
+   return true
+  end
+  function P.clear(ride)
+   local rig=ride.rig
+   if not rig then return end
+   if rig.live then
+    for _,row in ipairs(rig.rows) do pcall(pose.clear,rig.ped,row.bone) end
+    transportLog(ride,"pose cleared","bones="..#rig.rows)
+   end
+   ride.rig=nil
+  end
+  -- Log the measured pose once, after the FK pass has had time to run.
+  local function measure(ride,rig)
+   local left=joint(rig.ped,"L_Hand",18905)
+   local right=joint(rig.ped,"R_Hand",57005)
+   if not left or not right then return end
+   if ride.method=="carry" then
+    local goals=rig.goals
+    transportLog(ride,"grip check",string.format("left_error=%.3f right_error=%.3f",
+     length(sub(left.pos,goals[-1])),length(sub(right.pos,goals[1]))))
+   else
+    local hip=joint(rig.ped,"Pelvis",11816)
+    local neck=joint(rig.ped,"Neck_1",39317) or joint(rig.ped,"Head",31086)
+    if not hip or not neck then return end
+    local back=sub(neck.pos,hip.pos)
+    transportLog(ride,"seat check",string.format("back_angle=%.1f front_z=%.3f,%.3f",
+     math.deg(math.atan2(back[3],back[2])),left.pos[3]-rig.cushion,right.pos[3]-rig.cushion))
+   end
+  end
+  function P.update(a)
+   local ride=a.ride
+   local rig=ride and ride.rig
+   if not rig or ride.exiting or A.elapsed<rig.nextUpdate then return end
+   rig.nextUpdate=A.elapsed+.18
+   if not parentMatches(ride) or not same(a.h,a.model) or attachedToParent(a,ride)~=true then return end
+   local ok,sent=pcall(pose.set_many,rig.ped,rig.rows,{additive=not rig.absolute,weight=1,ttl_ms=650})
+   if not ok or sent~=true then
+    transportLog(ride,"pose unavailable","batch refused")
+    P.clear(ride)
+    return
+   end
+   if not rig.live then
+    transportLog(ride,"pose applied","bones="..#rig.rows.." absolute="..tostring(rig.absolute==true))
+    rig.live=true
+    rig.checkAt=A.elapsed+1
+   elseif rig.checkAt and A.elapsed>=rig.checkAt then
+    rig.checkAt=nil
+    measure(ride,rig)
+   end
+  end
+  function P.carry(a,p,ride)
+   local h=ride.parent
+   local root=point(h,0)
+   if not root or math.abs(root[1])>.4 or math.abs(root[2])>.4 or math.abs(root[3])>1.3 then return end
+   local spine=joint(h,"Spine3",24818)
+   local chest=spine and spine.pos[3] or .31
+   local small=p.species=="rabbit" or p.species=="skunk"
+   local spread=small and .095 or .15
+   local forward=small and .32 or .36
+   local support=math.clamp(chest-.21,.035,.23)
+   local belly=small and .065 or .11
+   local pelvis=joint(a.h,"Pelvis",11816)
+   local shoulder=joint(a.h,"Spine3",24818) or joint(a.h,"Spine2",24817)
+   local center=0
+   if pelvis and shoulder then
+    local body=sub(shoulder.pos,pelvis.pos)
+    center=math.clamp((pelvis.pos[2]+shoulder.pos[2])*.5,-.15,.15)
+    belly=belly-math.clamp((pelvis.pos[3]+shoulder.pos[3])*.5,-.18,.32)
+    spread=math.clamp(math.abs(body[2])*.45,.08,.19)
+   end
+   -- Keep the pet level in the player's root frame. A quarter turn puts
+   -- its head over the left hand and its pelvis over the right.
+   ride.target={center,forward,support+belly}
+   local rows,rest,goals={},{},{}
+   if ready() then
+    for _,side in ipairs({-1,1}) do
+     local arm=limb(h,side,false)
+     if not arm then break end
+     local palm={side*spread,forward,support}
+     goals[side]=palm
+     local goal=sub(palm,arm.upper.pos)
+     local rot=solve(rows,h,arm,goal,{side*.65,-.25,-1},{0,0,0,1})
+     if not rot then break end
+     local prefix=side<0 and "L_" or "R_"
+     local collar=frame(h,joint(h,prefix.."Clavicle",side<0 and 64729 or 10706))
+     if collar then
+      rest[arm.upper.index]=relative(collar,arm.upper.axes)
+      rest[arm.lower.index]=relative(arm.upper.axes,arm.lower.axes)
+     end
+     if supportPalm(rows,h,arm,rot,side,prefix) then
+      rest[arm.tip.index]=relative(arm.lower.axes,arm.tip.axes)
+     end
+     if side==1 and bind(ride,h,rows,holdStill(rows,rest)) then ride.rig.goals=goals end
+    end
+   end
+   if not ride.rig then transportLog(ride,"pose unavailable","arm frames") end
+   local off=sub(ride.target,root)
+   local basis=frame(h,{pos=root,tag=tagOf("Root"),legacy=0})
+   if basis and basis[3][3]>.95 then
+    ride.yaw=math.pi/2-math.atan2(basis[1][2],basis[1][1])
+    return inFrame(basis,off)
+   end
+   return off
+  end
+  function P.seat(a,p,ride)
+   local h=a.h
+   if not ready() then ride.poseIssue="VISE pose service";return false end
+   local pelvis=joint(h,"Pelvis",11816)
+   local neck=joint(h,"Neck_1",39317) or joint(h,"Head",31086)
+   if not pelvis or not neck then ride.poseIssue="pelvis or neck missing";return false end
+   local back=sub(neck.pos,pelvis.pos)
+   if back[2]<.085 or back[2]>1.1 then return false end
+   local small=A.portable(p)
+   local height=math.clamp(length(back)*.29,.07,.19)
+   local hipY=small and -.055 or -.11
+   local angle=math.clamp(math.rad(small and 50 or 58)-math.atan2(back[3],back[2]),0,math.rad(52))
+   local legs={}
+   for _,side in ipairs({-1,1}) do
+    for _,rear in ipairs({false,true}) do
+     local leg=limb(h,side,rear)
+     if not leg then
+      ride.poseIssue="missing "..(rear and "hind" or "front").." limb side="..side
+      return false
+     end
+     leg.rear=rear
+     leg.side=side
+     leg.origin=sub(leg.upper.pos,pelvis.pos)
+     leg.reach=length(leg.a)+length(leg.b)-.009
+     legs[#legs+1]=leg
+    end
+   end
+   -- Limit the slope to the reach of the shorter foreleg. Avoid stretching
+   -- either front paw away from the cushion on long-bodied dogs.
+   local pawZ=-height+.035
+   for _,leg in ipairs(legs) do
+    if not leg.rear then
+     local y,z=leg.origin[2],leg.origin[3]
+     local radius=math.sqrt(y*y+z*z)
+     if radius>.01 then
+      local maxSlope=math.asin(math.clamp((leg.reach+pawZ)/radius,-1,1))
+      angle=math.min(angle,math.max(0,maxSlope-math.atan2(z,y)))
+     end
+    end
+   end
+   local sit={math.sin(angle/2),0,0,math.cos(angle/2)}
+   local undo={-sit[1],0,0,sit[4]}
+   local rows={}
+   if not rotate(rows,h,pelvis,sit) or not rotate(rows,h,neck,undo) then
+    ride.poseIssue="pelvis or neck frame";return false
+   end
+   for _,leg in ipairs(legs) do
+    local base=turn(sit,leg.origin)
+    local pawY=leg.rear and height*.55 or math.clamp(back[2]*.74,.16,.41)
+    local lateral=math.sqrt(math.max(0,leg.reach^2-(pawZ-base[3])^2))
+    local goal={0,math.clamp(pawY-base[2],-lateral,lateral),pawZ-base[3]}
+    local pole=leg.rear and {leg.side*.2,1,.25} or {leg.side*.1,-1,0}
+    if not solve(rows,h,leg,goal,pole,undo) then
+     ride.poseIssue="joint frame side="..leg.side.." rear="..tostring(leg.rear)
+     return false
+    end
+   end
+   if not bind(ride,h,rows) then return false end
+   ride.rig.cushion=pelvis.pos[3]-height
+   transportLog(ride,"seat fit",string.format("pitch=%.1f hip=%.3f",math.deg(angle),height))
+   local target=ride.target
+   target[2]=target[2]+hipY-pelvis.pos[2]
+   target[3]=target[3]+height-pelvis.pos[3]
+   return true
+  end
+  return P
+ end)()
  function A.releaseAttachedRide(a,force,reason)
   local ride=a.ride
   if not ride then return true end
+  Posture.clear(ride)
   if exists(a.h)==false or knownDifferent(a.h,a.model) then a.ride=nil;return true end
   if not same(a.h,a.model) then return false end
   ride.exiting=ride.exiting or reason or "cleanup"
@@ -2283,15 +2646,18 @@ return function(C,M,V)
   if not bone then bone,cx,cy,cz=vehicleBone(car,"bodyshell") end
   if not bone or not exitPoint(car,seat) then return false end
   local ride={id=p.id,parent=car,parentModel=model,method=method,seat=seat,anchor=anchor,bone=bone,target={tx,ty,tz}}
-  return beginTransport(a,ride,tx-cx,ty-cy,tz-cz)
+  if method=="seat" and not Posture.seat(a,p,ride) then
+   transportLog(ride,"pose unavailable",ride.poseIssue or "skeleton or pose service")
+  end
+  return beginTransport(a,ride,tx-cx,ride.target[2]-cy,ride.target[3]-cz)
  end
  local function seatTarget(p,car,name,seat)
   local index,x,y,z=vehicleBone(car,name)
   if not index or (seat==1 and x>=-.08) or (seat~=1 and x<=.08) then return end
   local small=A.portable(p)
-  local inward,lift=small and .18 or .28,small and .12 or .22
+  local inward,lift=small and .055 or .09,small and .065 or .095
   local centered=x<0 and math.min(-.08,x+inward) or math.max(.08,x-inward)
-  return centered,y+(small and .02 or .05),z+lift
+  return centered,y-(small and .015 or .075),z+lift
  end
  local function dimensions(model)
   local low,high=buffer.create(16),buffer.create(16)
@@ -2350,19 +2716,12 @@ return function(C,M,V)
   if not onFoot(me) or get("ENTITY::IS_ENTITY_DEAD","h->b",me)~=false or dist(a.h,me)>2.5
    or reserved(me,"carry",nil) then return false,"carry_near" end
   local model=hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",me))
-  local name="SKEL_Spine3"
-  local bone=get("PED::GET_PED_BONE_INDEX","h,i32->i32",me,24818)
-  if not boneWorld(me,bone) or bone==0 then bone=boneIndex(me,name) end
-  local x,y,z=.15,.25,-.10
-  if not boneWorld(me,bone) or bone==0 then
-   name="SKEL_R_Hand"
-   bone=get("PED::GET_PED_BONE_INDEX","h,i32->i32",me,57005)
-   if not boneWorld(me,bone) or bone==0 then bone=boneIndex(me,name) end
-   x,y,z=0,.10,.045
+  if not model then return false,"carry_unavailable" end
+  local ride={id=p.id,parent=me,parentModel=model,method="carry",anchor="SKEL_ROOT",bone=0}
+  local offset=Posture.carry(a,p,ride)
+  if not offset or not beginTransport(a,ride,offset[1],offset[2],offset[3],ride.yaw or math.pi/2) then
+   return false,"carry_unavailable"
   end
-  if not model or not boneWorld(me,bone) or bone==0 then return false,"carry_unavailable" end
-  local ride={id=p.id,parent=me,parentModel=model,method="carry",anchor=name,bone=bone}
-  if not beginTransport(a,ride,x,y,z,math.pi/2) then return false,"carry_unavailable" end
   a.mode="follow"
   return true,"carry_requested"
  end
@@ -2393,7 +2752,9 @@ return function(C,M,V)
    if not reason and (a.owner~=me or not parentMatches(ride) or get("ENTITY::IS_ENTITY_DEAD","h->b",me)==true) then
     reason="owner_or_parent_changed"
    elseif not reason and ride.method=="carry" then
-    if not onFoot(me) or a.mode~="follow" then reason="carry_interrupted" end
+    if not onFoot(me) or a.mode~="follow" or get("PED::IS_PED_RAGDOLL","h->b",me)==true
+     or get("PED::IS_PED_SHOOTING","h->b",me)==true
+     or get("PLAYER::IS_PLAYER_FREE_AIMING","i32->b",0)==true then reason="carry_interrupted" end
    elseif not reason and (car~=nil and car~=ride.parent or a.mode~="follow") then
     reason="exit"
    elseif not reason and ride.method=="seat" and not passengerSeatFree(ride.parent,ride.seat) then
@@ -2508,6 +2869,7 @@ return function(C,M,V)
   clearMark(id)
   if cargo[id] and not drop(id) then return end
   if exists(a.h)==false or knownDifferent(a.h,a.model) then
+   if a.ride then Posture.clear(a.ride) end
    A.active[id]=nil;A.status[id]="home";return
   end
   if not same(a.h,a.model) then return end
@@ -2561,6 +2923,9 @@ return function(C,M,V)
     if A.elapsed>=(a.storyRetry or 0) then a.storyRetry=A.elapsed+.25;storyReturn(id,a,findPet(id)) end
    end
    return
+  end
+  for _,a in pairs(A.active) do
+   if a.ride and a.ride.rig then Posture.update(a) end
   end
   if A.elapsed-(A.lastSweep or -10)<.25 then return end; A.lastSweep=A.elapsed
   local me=player()
@@ -2639,6 +3004,7 @@ return function(C,M,V)
    elseif not same(a.h,a.model) then
     local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",a.h)
     if model and hashkey(model)~=hashkey(V.mm3_64(a.model)) then
+     if a.ride then Posture.clear(a.ride) end
      clearMark(id);drop(id);A.active[id]=nil;A.status[id]="home"
     else pause() end
    elseif get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==true then
@@ -2920,6 +3286,7 @@ return function(C,M,A,V)
    local ride=active and active.ride
    p.transport=ride and (ride.exiting and "returning" or ride.confirmed and ride.method or "boarding") or nil
    p.carrying=ride and ride.method=="carry" or nil
+   p.poseMissing=ride and ride.confirmed and (ride.method=="seat" or ride.method=="carry") and not ride.rig or nil
    p.portable=A.portable(p) and (p.state=="active" or p.state=="stay") and not p.temporary or nil
    p.levels={damage=p.levels.damage,speed=p.levels.speed,vitality=p.levels.vitality}
    p.costs={}; for _,k in ipairs(C.skills) do p.costs[k]=M.cost(p,k) or 0 end
@@ -3076,7 +3443,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.2: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.3: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -3084,7 +3451,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="1.0.2"
+  v.backend="1.0.3"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -3294,11 +3661,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 1.0.2: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 1.0.3: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 1.0.2 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 1.0.3 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
