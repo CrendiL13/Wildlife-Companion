@@ -1,0 +1,28 @@
+newmtl silver
+Kd 0.7882 0.7569 0.6941
+Ks .8 .8 .8
+Ns 150
+newmtl rim
+Kd 0.9686 0.9294 0.8314
+Ks .8 .8 .8
+Ns 150
+newmtl shade
+Kd 0.3373 0.2941 0.2667
+Ks .8 .8 .8
+Ns 150
+newmtl ruby
+Kd 0.6353 0.0353 0.098
+Ks .09 .03 .03
+Ns 10
+newmtl scarlet
+Kd 0.9098 0.1059 0.1333
+Ks .09 .03 .03
+Ns 10
+newmtl vermilion
+Kd 1.0 0.2863 0.2078
+Ks .09 .03 .03
+Ns 10
+newmtl wine
+Kd 0.3569 0.0196 0.0627
+Ks .09 .03 .03
+Ns 10

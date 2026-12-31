@@ -14,7 +14,7 @@ $shared = @($backend, $disc, 'scripts/wildlife_whistle.wav',
     'scripts/wildlife_attack.wav',
     'scripts/wildlife_dismiss.wav',
     'scripts/wildlife_fetch_bag.wav',
-    'scripts/wildlife_drop_bag.wav')
+    'scripts/wildlife_drop_bag.wav', 'scripts/wildlife_dart.wav')
 $payload = $shared + @('app.json','index.html','app.js','style.css','icon.png' | ForEach-Object { $app + $_ })
 $keystone = 'mods/wildlife.companion/'
 $receipt = 'wildlife-backups/installed.json'

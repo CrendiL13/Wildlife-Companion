@@ -289,7 +289,12 @@ function markerToggle(field,title){
 function settings(){return heading(t("Настройки","Settings"))+button(t("Язык","Language"),()=>push("language"),{icon:"◎",right:lang==="ru"?"Русский":"English"})+button(t("Имена над питомцами","Pet name tags"),()=>act("names_toggle",{enabled:data.showNames===false}),{right:data.showNames===false?t("Выкл.","Off"):t("Вкл.","On")})+
  markerToggle("showMapDots",t("Метки на карте","Map markers"))+
  markerToggle("showWorldDots",t("Кружки над питомцами","Dots above pets"))+
- ["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Отметить точку в кузове","Mark pickup bed"),()=>act("calibrate_bed"),{sub:t("Встань по центру кузова припаркованного пикапа","Stand in the center of the parked pickup bed")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 1.0.6","Version 1.0.6")+'</p>'+status()+'<input id="testcode" class="field" autocomplete="off" maxlength="8" placeholder="'+t("Код","Code")+'">'}
+ ["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Отметить точку в кузове","Mark pickup bed"),()=>act("calibrate_bed"),{sub:t("Встань по центру кузова припаркованного пикапа","Stand in the center of the parked pickup bed")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 1.0.6","Version 1.0.6")+'</p>'+cheatControls()}
+function cheatControls(){
+ const placeholder=t("Код","Code");
+ return '<input id="testcode" class="field" autocomplete="off" spellcheck="false" maxlength="8" aria-label="'+placeholder+'" placeholder="'+placeholder+'">'+
+ button(t("Применить код","Apply code"),applyCheatCode,{right:""})+status();
+}
 function language(){
  return heading(t("Язык","Language"))+
  button("English",()=>act("language",{lang:"en"}),{right:lang==="en"?"✓":"",disabled:lang==="en"})+
@@ -374,7 +379,7 @@ function showCheatNotice(enabled){
  clearTimeout(cheatTimer);
  cheatTimer=setTimeout(()=>notice.remove(),3000);
 }
-async function act(op,args={}){
+async function act(op,args={},submittedCode=null){
  if(busy)return; const initial=!data; busy=true;err="";document.querySelector("#live").textContent="◌";
  try{
   if(!window.phone||typeof phone.call!=="function")throw Error(t("Нужен phone-kit","phone-kit required"));
@@ -395,7 +400,12 @@ async function act(op,args={}){
   if(!res||!Array.isArray(res.pets)||!res.species)throw Error(t("Неверный ответ мода","Invalid backend response"));
   res.supplies=res.supplies||{}; for(const p of res.pets)p.bag.items=p.bag.items||{};
   data=res; lang=res.lang==="ru"?"ru":"en";
-  if(op==="debug_roll" && res.debugRoll===args.enabled)showCheatNotice(res.debugRoll);
+  if(op==="debug_roll"){
+   if(res.debugRoll!==args.enabled)throw Error(t("Игра не подтвердила код.","The game did not confirm the code."));
+   const field=root.querySelector("#testcode");
+   if(field&&field.value.trim().toLowerCase()===submittedCode)field.value="";
+   showCheatNotice(res.debugRoll);
+  }
  }catch(e){
   err=String(e?.message||e);
   if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 1.0.6 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 1.0.6 timed out. Check vise.log and scripts/wildlife_companion.luau.");
@@ -407,18 +417,29 @@ window.addEventListener("phone-back",e=>{if(back())e.preventDefault();else{e.pre
 // Only the active Wildlife page receives input. Never hook global game keys.
 let code="",lastKey=0,closed=false;
 const reset=()=>{code="";lastKey=0};
-function accept(value){
- if(!data||busy||closed||document.hidden||!document.hasFocus())return;
- if(!["tame100","крендель","krendel"].includes(value.toLowerCase()))return;
+const validCheatCode=value=>["tame100","крендель","krendel"].includes(value);
+function applyCheatCode(){
+ const field=root.querySelector("#testcode");
+ if(!field||!data||busy)return;
+ const value=field.value.trim().toLowerCase();
+ if(!validCheatCode(value)){
+  err=value?t("Неизвестный код.","Unknown code."):t("Введите код.","Enter a code.");
+  render();
+  revealSetting(root.lastElementChild);
+  return;
+ }
  reset();
- const field=document.querySelector("#testcode");if(field)field.value="";
+ return act("debug_roll",{enabled:!data.debugRoll},value);
+}
+function accept(value){
+ if(!data||busy||closed||document.hidden||!document.hasFocus()||!validCheatCode(value))return;
+ reset();
  act("debug_roll",{enabled:!data.debugRoll});
 }
 window.addEventListener("blur",reset);
 document.addEventListener("visibilitychange",reset);
 window.addEventListener("pagehide",()=>{closed=true;reset()});
 window.addEventListener("pageshow",()=>{closed=false;reset()});
-document.addEventListener("input",e=>{if(e.target.id==="testcode")accept(e.target.value)});
 window.addEventListener("keydown",e=>{
  if(closed||document.hidden||!document.hasFocus()||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.target.closest?.("input,textarea,[contenteditable]"))return reset();
  if(e.repeat)return;

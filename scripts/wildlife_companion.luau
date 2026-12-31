@@ -1157,6 +1157,7 @@ return function(C,M,V)
    for _,a in pairs(A.active) do if a.ride then A.releaseAttachedRide(a,true,"unload") end end
   end
   if reason~="shutdown" then
+   A.stopRifle()
    A.cancelCalming()
    for id in pairs(A.active) do A.undoAdopt(id,true) end
    A.releaseHome()
@@ -1249,18 +1250,683 @@ return function(C,M,V)
   if not ok then V.log("Wildlife itemset scan: "..tostring(success)) end
   return ok and success==true
  end
- local function eligibility(h,me,entry)
+ local function eligibility(h,me,entry,radius)
   if not exists(h) or h==me or not entry then return "no_animal" end
   if restoring[h] then return "cleanup" end
   local dead=get("ENTITY::IS_ENTITY_DEAD","h->b",h)
   if dead==true then return "animal_dead" elseif dead~=false then return "game_not_ready" end
-  if dist(h,me)>C.tameRadius then return "animal_outside" end
+  if dist(h,me)>(radius or C.tameRadius) then return "animal_outside" end
   
   for _,original in pairs(A.home) do if original==h then return "already_owned" end end
   for _,v in pairs(A.active) do if v.h==h then return "already_owned" end end
   if not A.visible(h) then return "animal_not_visible" end
   if A.blocked(entry.species) then return "predator_locked" end
   if get("PED::IS_PED_IN_COMBAT","h,h->b",h,me)==nil then return "combat_unknown" end
+ end
+ -- Laird 350 in the 1.0.2.1 live weapon catalog.
+ do
+  local base,standard=0x13A8DC79,0x4C98087B
+  local name="weaponspec_wildlife_laird_350"
+  local custom=V.joaat(name)
+  local attackKey,reloadKey=V.joaat("INPUT_ATTACK"),V.joaat("INPUT_RELOAD")
+  local shopOK,shop=pcall(require,"shop")
+  local sleeping={}
+  local weapon,aim,guid=buffer.create(4),buffer.create(16),buffer.create(16)
+  local registered,listed=false,false
+  local storePrice=500
+  local priceApplied,checkPriceAt=false,nil
+  local nextTry,attempts=0,0
+  local loaded=buffer.create(4)
+  local reloadAt,nextClipCheck=0,0
+  local equipped=false
+  local ray,pendingAmmo=nil,nil
+  local tunedClip,tunedDamage,safeDart=false,false,false
+  local hit,point,normal,entity=buffer.create(16),buffer.create(32),buffer.create(32),buffer.create(16)
+  local function clipCount(me)
+   if get("WEAPON::GET_AMMO_IN_CLIP_BY_INVENTORY_UID","h,buf,buf->b",me,loaded,guid)==true then
+    return buffer.readi32(loaded,0)
+   end
+  end
+  local earlyPrice,nextAudit,lastSequence=false,0,0
+  local function applyStorePrice()
+   local status=get("VISE::_ITEM_COST_SET","u64,u64,u64->i32",custom,storePrice,base)
+   if status==1 or status==2 then priceApplied=true end
+   return status
+  end
+  local function auditStore()
+   if A.elapsed<nextAudit or not shop.observed_collections then return end
+   nextAudit=A.elapsed+2
+   local rows=optional(shop.observed_collections)
+   if type(rows)~="table" then return end
+   local found=false
+   for _,row in ipairs(rows) do
+    if row.sequence and row.sequence>lastSequence then
+     lastSequence=row.sequence
+     for _,hash in ipairs(row.sample_hashes or {}) do
+      local key=type(hash)=="number" and bit32.band(hash,0xffffffff)
+      if key==base or key==custom then
+       found=true
+       trace("gunshop",string.format("collection=%d item=%08X",row.sequence,key))
+      end
+     end
+    end
+   end
+   if found then
+    get("VISE::_STORE_ITEM_INFO","u64->i32",base)
+    get("VISE::_STORE_ITEM_INFO","u64->i32",custom)
+   end
+  end
+  local function register()
+   if listed then
+    auditStore()
+    if checkPriceAt and A.elapsed>=checkPriceAt then
+     checkPriceAt=nil
+     get("VISE::_STORE_ITEM_INFO","u64->i32",custom)
+    end
+    return
+   end
+   if registered or A.elapsed<nextTry then return end
+   nextTry=A.elapsed+5
+   if not shopOK or not shop.catalog_available() or not V.weapon.can_register() then return end
+   local source=V.weapon.find(base)
+   if not source or source.default_ammo~=standard or source.group~="GROUP_SNIPER" then return end
+   if custom==base or custom==0 then return end
+   attempts+=1
+   -- Seed the cost before VISE clones the UI. Never delay save registration.
+   if not priceApplied then
+    local status=applyStorePrice()
+    earlyPrice=status==1
+    trace("gunshop","pre-registration price status="..tostring(status))
+   end
+   if not registered then
+    for _,row in ipairs(V.weapon.list_registered()) do
+     if row.weapon_hash==custom and row.template_weapon_hash==base then registered=true end
+    end
+    if not registered then
+     local ok,info=V.weapon.register({name=name,spec=name,template=base,label="Wildlife Laird 350",droppable=true})
+     if not ok or not info or info.weapon_hash~=custom then
+      if attempts<=3 then trace("gunshop","register failed "..tostring(info)) end
+      return
+     end
+     registered=true
+    end
+   end
+   -- Registration queues the item's UI data. Publish the shop row on a later
+   -- tick, once the item database and cash record are available.
+   nextTry=A.elapsed+.5
+   -- Set capacity on the clone once, before the first reload.
+   local tuning=V.weapon.tuning
+   if tuning and tuning.set_field and tuning.reset_field and custom~=base then
+    -- Only the cloned item. Never patch the template, player or target.
+    local wrote,resultDamage,err=pcall(tuning.set_field,custom,"damage",0)
+    tunedDamage=wrote and resultDamage==true
+    local actual=optional(tuning.get_field,custom,"damage")
+    safeDart=type(actual)=="table" and actual.value==0
+    trace("rifle","zero damage="..tostring(safeDart).." result="..tostring(err or resultDamage))
+    local ok,result,why=pcall(tuning.set_field,custom,"clip_size",1)
+    tunedClip=ok and result==true
+    trace("rifle","single clip="..tostring(tunedClip).." "..tostring(why or result))
+   end
+  end
+  local waitedForKey=false
+  local function publishRifle()
+   if not registered or listed or A.elapsed<nextTry then return end
+   nextTry=A.elapsed+2
+   if not player() or get("CAMERA::IS_SCREEN_FADED_OUT","->b")==true then return end
+   if not waitedForKey and optional(shop.is_key_valid,base)==true and optional(shop.is_key_valid,custom)==false then
+    -- Some builds only expose a synthetic key after the first store listing.
+    waitedForKey=true
+    trace("gunshop","item key pending, retrying after UI initialization")
+    return
+   end
+
+   local cost=earlyPrice and 1 or applyStorePrice()
+   earlyPrice=false
+   if cost~=1 then
+    if A.lastShopCost~=cost then trace("gunshop","waiting for cost record "..tostring(cost)) end
+    A.lastShopCost=cost
+    return
+   end
+   local price=get("VISE::_STORE_ITEM_ADD","u64,u64,u64->i32",custom,storePrice,base)
+   if price~=1 then return end
+   local category=optional(shop.item_category,base)
+   if type(category)=="number" and category~=0 then category=bit32.band(category,0xffffffff) else category=nil end
+   if category==0xffffffff then category=nil end
+   local ok,result=shop.add_item(custom,{
+    filter_mask_match=0,category_hash=category,price_override=storePrice,force_unlock=true
+   })
+   if not ok then
+    trace("gunshop","listing failed "..tostring(result))
+    return
+   end
+   local sets=get("VISE::_ITEM_SET_ADD_LIKE","u64,u64->i32",custom,base)
+   listed=true
+   checkPriceAt=A.elapsed+5
+   trace("gunshop","Wildlife Laird 350 price=$"..storePrice.." sets="..tostring(sets))
+   for _,key in ipairs({base,custom}) do
+    trace("gunshop",string.format("item=%08X valid=%s category=%s pathset=%s costs=%s overrides=%s",key,
+     tostring(optional(shop.is_key_valid,key)),
+     tostring(optional(shop.item_category,key)),tostring(optional(shop.item_pathset,key)),
+     tostring(optional(shop.acquire_costs_count,key)),tostring(optional(shop.shop_overrides_count,key))))
+   end
+  end
+  -- Track the impact in the local frame of the nearest animal bone.
+  local flight=nil
+  local pins={}
+  local function vec(x,y,z)
+   if type(x)=="number" and type(y)=="number" and type(z)=="number"
+    and math.abs(x)<32768 and math.abs(y)<32768 and math.abs(z)<32768 then return {x,y,z} end
+  end
+  local function vcall(n,s,...)
+   local ok,x,y,z=call(n,s,...)
+   if ok then return vec(x,y,z) end
+  end
+  local function add(p,v,t)
+   return {p[1]+v[1]*t,p[2]+v[2]*t,p[3]+v[3]*t}
+  end
+  local function delta(p,q)
+   local v=add(p,q,-1)
+   return v,math.sqrt(v[1]^2+v[2]^2+v[3]^2)
+  end
+  local function bone(h,i)
+   if type(i)=="number" and i>=0 then
+    return vcall("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",h,i)
+   end
+  end
+  local function muzzle(me,x,y,z,offset)
+   local gun=get("WEAPON::GET_CURRENT_PED_WEAPON_ENTITY_INDEX","h,i32->h",me,0)
+   local center=vec(coords(me))
+   if center then
+    for _,pair in ipairs({{gun,"gun_muzzle"},{gun,"Gun_Muzzle"},{me,"SKEL_R_Hand"}}) do
+     local h=pair[1]
+     if exists(h) then
+      local p=bone(h,boneIndex(h,pair[2]))
+      if p then
+       local _,d=delta(p,center)
+       if d<2.8 and d>.02 then return h==me and add(p,offset,.72) or p end
+      end
+     end
+    end
+   end
+   return add({x,y,z},offset,.75)
+  end
+  local function toLocal(h,p)
+   return vcall("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS","h,v3->v3",h,p[1],p[2],p[3])
+  end
+  local function toWorld(h,p)
+   return vcall("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",h,p[1],p[2],p[3])
+  end
+  local function pin(f)
+   local h=f.h
+   if not exists(h) or get("ENTITY::GET_IS_ANIMAL","h->b",h)~=true then return end
+   f.model=get("ENTITY::GET_ENTITY_MODEL","h->u64",h)
+   local at=toLocal(h,f.dest)
+   if not at then return end
+   f.at=at
+   f.rear=toLocal(h,add(f.dest,f.axis,.12))
+   local best=.8
+   for _,name in ipairs({"SKEL_Head","SKEL_Neck_1","SKEL_Spine2","SKEL_Spine0","SKEL_Pelvis","SKEL_L_UpperArm","SKEL_R_UpperArm","SKEL_L_Thigh","SKEL_R_Thigh","SKEL_Tail1"}) do
+    local i=boneIndex(h,name)
+    local p=bone(h,i)
+    if p then
+     local _,d=delta(p,f.dest)
+     if d<best then
+      local b=toLocal(h,p)
+      if b then best=d;f.index=i;f.shift=delta(at,b) end
+     end
+    end
+   end
+  end
+  local function position(f)
+   if not f.at then return f.dest,f.axis end
+   local p=toWorld(f.h,f.at)
+   if not p then return f.dest,f.axis end
+   local axis=f.axis
+   if f.rear then
+    local rear=toWorld(f.h,f.rear)
+    if rear then
+     local diff,len=delta(rear,p)
+     if len>.01 then axis={diff[1]/len,diff[2]/len,diff[3]/len} end
+    end
+   end
+   local b=bone(f.h,f.index)
+   if b then
+    local localBone=toLocal(f.h,b)
+    if localBone then p=toWorld(f.h,add(localBone,f.shift,1)) or p end
+   end
+   return p,axis
+  end
+  -- World props only. No UI primitives or manual visibility tests.
+  local spare,layout,nextSpare=nil,nil,0
+  local pending={}
+  local failedModels={}
+  local function dartSpec(name)
+   local spec={name=name,axis=2,offset=0}
+   if name=="wildlife_dart" then return spec end
+   local low,high=buffer.create(16),buffer.create(16)
+   if not call("MISC::GET_MODEL_DIMENSIONS","u64,buf,buf->",V.mm3_64(name),low,high) then return spec end
+   local length=0
+   for axis=1,3 do
+    local i=(axis-1)*4
+    local minPos=buffer.readf32(low,i)
+    local maxPos=buffer.readf32(high,i)
+    local span=maxPos-minPos
+    if span>length and span<1 then
+     length=span
+     spec.axis=axis
+     -- Point the nearest end at the hit if the prop pivots around its tip.
+     spec.reverse=math.abs(minPos)<span*.15 and math.abs(maxPos)>span*.75
+     spec.offset=(spec.reverse and -minPos or maxPos)-math.min(.025,span*.16)
+    end
+   end
+   trace("dart3d",string.format("%s axis=%d reverse=%s length=%.3f offset=%.3f",
+    name,spec.axis,tostring(spec.reverse),length,spec.offset))
+   return spec
+  end
+  local function rejectModel(name)
+   failedModels[name]=A.elapsed+60
+   layout=nil
+   nextSpare=A.elapsed+.2
+   trace("dart3d","trying next model after "..name)
+  end
+  local function chooseParts()
+   if layout then return layout end
+   if not all({"VISE::_CREATE_OBJECT_TRACKED","VISE::_CREATE_RESULT","VISE::_CREATE_RELEASE",
+    "ENTITY::SET_ENTITY_ROTATION","ENTITY::SET_ENTITY_COORDS_NO_OFFSET","ENTITY::SET_ENTITY_COLLISION",
+    "ENTITY::FREEZE_ENTITY_POSITION","OBJECT::DELETE_OBJECT","ENTITY::SET_ENTITY_VISIBLE"}) then return end
+   for _,name in ipairs({"prop_am_cs_tranqdart_01a","wildlife_dart","prop_am_cs_dart_01a"}) do
+    if A.elapsed>=(failedModels[name] or 0) and get("STREAMING::IS_MODEL_VALID","u64->b",V.mm3_64(name))==true then
+     layout={dartSpec(name)}
+     return layout
+    end
+   end
+  end
+  local function removePart(part)
+   if part.obj and same(part.obj,part.spec.name) then
+    call("ENTITY::SET_ENTITY_VISIBLE","h,b->",part.obj,false)
+    call("OBJECT::DELETE_OBJECT","buf->",buffer.fromstring(part.obj))
+   end
+   part.obj=nil
+  end
+  local function discard(f)
+   if not f or not f.parts then return end
+   for _,part in ipairs(f.parts) do
+    part.retired=true
+    removePart(part)
+   end
+   f.parts=nil
+  end
+  local function pollParts(stop)
+   for id,part in pairs(pending) do
+    local ok,state,h=call("VISE::_CREATE_RESULT","u32->i32,h",id)
+    if ok and state==2 and same(h,part.spec.name) then
+     part.obj=h
+     call("ENTITY::SET_ENTITY_VISIBLE","h,b->",h,false)
+     call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",h,false,false,false)
+     call("ENTITY::FREEZE_ENTITY_POSITION","h,b->",h,true)
+     if part.retired or stop then removePart(part) end
+    elseif state==1 and not stop and A.elapsed<part.deadline then
+     continue
+    else
+     part.failed=true
+     if not stop and not part.retired then rejectModel(part.spec.name) end
+     trace("dart3d","spawn failed "..part.spec.name.." state="..tostring(state))
+    end
+    call("VISE::_CREATE_RELEASE","u32->b",id)
+    pending[id]=nil
+   end
+  end
+  local function prepare(me)
+   if spare and spare.parts then
+    for _,part in ipairs(spare.parts) do
+     if part.failed or (part.obj and not same(part.obj,part.spec.name)) then discard(spare);spare=nil;break end
+    end
+   end
+   if spare or A.elapsed<nextSpare then return end
+   nextSpare=A.elapsed+2
+   local specs=chooseParts()
+   if not specs then trace("dart3d","no usable model");nextSpare=A.elapsed+15;return end
+   local x,y,z=coords(me)
+   if not x then return end
+   spare={parts={}}
+   for _,spec in ipairs(specs) do
+    local id=get("VISE::_CREATE_OBJECT_TRACKED","u64,v3,b->u32",V.mm3_64(spec.name),x,y,z-8,false)
+    if type(id)~="number" or id<=0 then
+     rejectModel(spec.name)
+     discard(spare)
+     spare=nil
+     return
+    end
+    local part={spec=spec,deadline=A.elapsed+12}
+    pending[id]=part
+    table.insert(spare.parts,part)
+   end
+  end
+  local function place(f,p,a)
+   if not f.parts then return end
+   for _,part in ipairs(f.parts) do
+    if part.failed then discard(f);return end
+    if not part.obj then return end
+    if not same(part.obj,part.spec.name) then discard(f);return end
+   end
+   local yaw=math.atan2(a[1],-a[2])
+   local pitch=math.asin(math.clamp(-a[3],-1,1))
+   for _,part in ipairs(f.parts) do
+    local spec,h=part.spec,part.obj
+    local q=add(p,a,spec.offset)
+    local angle,roll,heading=pitch,0,yaw
+    if spec.reverse then angle=-angle;heading+=math.pi end
+    if spec.axis==1 then
+     roll=-angle
+     angle=0
+     heading+=math.pi/2
+    elseif spec.axis==3 then
+     angle-=math.pi/2
+    end
+    call("ENTITY::SET_ENTITY_ROTATION","h,v3,i32,b->",h,angle,roll,heading,2,true)
+    call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",h,q[1],q[2],q[3],false,false,false,0)
+    if not part.shown then
+     call("ENTITY::SET_ENTITY_VISIBLE","h,b->",h,true)
+     part.shown=true
+     trace("dart3d","placed "..spec.name)
+    end
+   end
+  end
+  local function wake(h,r)
+   sleeping[h]=nil
+   if same(h,r.model) then restore(h,r.old,r.blocked,r.model,true) end
+  end
+  function A.wakeDarts()
+   discard(flight);flight=nil
+   discard(spare);spare=nil
+   for _,f in pairs(pins) do discard(f) end
+   pins={}
+   for h,r in pairs(sleeping) do wake(h,r) end
+  end
+  function A.endDart(h)
+   local r=sleeping[h]
+   if r then wake(h,r) end
+  end
+  function A.nearSleeper(me)
+   local best,range=nil,3.01
+   for h,r in pairs(sleeping) do
+    if same(h,r.model) then
+     local gap=dist(me,h)
+     if gap<range then best=h;range=gap end
+    end
+   end
+   return best
+  end
+  local function sedate(me,h,direct)
+   if not exists(h) then return false,"miss" end
+   if sleeping[h] then return false,"sleeping" end
+   local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",h)
+   local entry=models[hashkey(model)]
+   if not entry then return false,"unknown_model="..tostring(model) end
+   local reason=eligibility(h,me,entry,math.huge)
+   if reason then return false,reason end
+   if A.storyBusy or A.calming and A.calming.h==h then return false,"busy" end
+   if get("ENTITY::GET_IS_ANIMAL","h->b",h)~=true then return false,"not_animal" end
+   local managed=get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",h)
+   if managed==nil then return false,"ownership_unknown" end
+   -- The ray already hit this animal first. Only indirect aim needs another visibility test.
+   if not direct and get("ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY","h,h,b,b->b",me,h,true,false)~=true then
+    return false,"blocked"
+   end
+   trace("dart","target="..entry.model.." managed="..tostring(managed).." direct="..tostring(direct))
+   local old=get("PED::GET_PED_RELATIONSHIP_GROUP_HASH","h->u32",h)
+   local blocked=get("PED::_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h->b",h)
+   if type(old)~="number" or type(blocked)~="boolean" then return false,"ai_unknown" end
+   local r={model=entry.model,old=old,blocked=blocked,owner=me,expires=A.elapsed+60,check=A.elapsed+.5}
+   r.hitHealth=get("ENTITY::GET_ENTITY_HEALTH","h->i32",h)
+   sleeping[h]=r
+   if not friendly(h,me) then wake(h,r);return false,"calm_failed" end
+   local ko=has("TASK::TASK_KNOCKED_OUT") and call("TASK::TASK_KNOCKED_OUT","h,i32,b->",h,60000,false)
+   if ko and has("TASK::_TASK_KNOCKED_OUT_SET_DURATION") then
+    call("TASK::_TASK_KNOCKED_OUT_SET_DURATION","h,i32->",h,60000)
+   elseif not ko and not call("TASK::TASK_STAND_STILL","h,i32->",h,60000) then
+    wake(h,r)
+    return false
+   end
+   -- Scripted dart hit: bypass weapon headshot multipliers and leave the last HP.
+   local hp=r.hitHealth
+   if type(hp)=="number" and hp>1 and get("ENTITY::IS_ENTITY_DEAD","h->b",h)==false
+    and get("ENTITY::GET_ENTITY_HEALTH","h->i32",h)==hp then
+    local zero="0x0000000000000000"
+    call("ENTITY::SET_ENTITY_HEALTH","h,i32,u64,u64,b,b->",h,hp-1,zero,zero,false,false)
+   end
+   trace("dart","model="..entry.model.." knockout="..tostring(ko))
+   return true
+  end
+  local function updateSleep()
+   if not N.available() then return end
+   if A.storyBusy then A.wakeDarts();return end
+   for h,r in pairs(sleeping) do
+    if A.elapsed>=r.check then
+     r.check=A.elapsed+.5
+     if r.hitHealth~=nil and same(h,r.model) then
+      trace("dart","health at hit="..tostring(r.hitHealth).." after="..tostring(get("ENTITY::GET_ENTITY_HEALTH","h->i32",h)))
+      r.hitHealth=nil
+     end
+     if not same(h,r.model) then sleeping[h]=nil
+     elseif A.elapsed>=r.expires or player()~=r.owner or get("ENTITY::IS_ENTITY_DEAD","h->b",h)~=false then wake(h,r)
+     elseif get("PED::IS_PED_IN_COMBAT","h,h->b",h,r.owner)==true then
+      friendly(h,r.owner)
+      call("TASK::TASK_STAND_STILL","h,i32->",h,math.ceil((r.expires-A.elapsed)*1000))
+     end
+    end
+   end
+  end
+  function A.stopRifle()
+   if tunedDamage then
+    optional(V.weapon.tuning.reset_field,custom,"damage")
+    tunedDamage=false
+    safeDart=false
+   end
+   if tunedClip then
+    optional(V.weapon.tuning.reset_field,custom,"clip_size")
+    tunedClip=false
+   end
+   if priceApplied then
+    get("VISE::_ITEM_COST_CLEAR","u64->i32",custom)
+    priceApplied=false
+   end
+   ray=nil
+   A.wakeDarts()
+   pollParts(true)
+  end
+  -- Resolve the first object under the reticle without blocking the render thread.
+  local function finishShot(me,h,direct)
+   local asleep,reason=sedate(me,h,direct)
+   trace("rifle","shot target="..tostring(exists(h)).." sedated="..tostring(asleep).." reason="..tostring(reason or "-"))
+   if asleep then
+    bagNotice("60 с на приручение · Ctrl+T","60 s to tame · Ctrl+T")
+   else
+    if reason=="sleeping" then
+     bagNotice("Уже усыплено · Ctrl+T","Already sedated · Ctrl+T")
+    elseif reason=="animal_dead" then
+     bagNotice("Животное погибло","Animal is dead")
+    else
+     bagNotice("Дротик не подействовал","Dart missed or target unavailable")
+    end
+   end
+  end
+  local function launch(r,h,dest,direct)
+   if not dest or not r.src then finishShot(r.owner,h,direct);return end
+   local diff,len=delta(r.src,dest)
+   if len<.01 then finishShot(r.owner,h,direct);return end
+   local f={src=r.src,dest=dest,axis={diff[1]/len,diff[2]/len,diff[3]/len},
+    start=A.elapsed,duration=math.clamp(len/80,.105,.48),owner=r.owner,h=h,direct=direct}
+   if h then pin(f) end
+   flight=f
+   if spare then f.parts=spare.parts;spare=nil;nextSpare=0 end
+   place(f,f.src,f.axis)
+  end
+  local function checkRay()
+   pollParts(false)
+   for h,f in pairs(pins) do
+    if A.elapsed>=f.expires or not same(h,f.speciesModel) or f.owner~=player() then discard(f);pins[h]=nil
+    elseif f.parts then place(f,position(f)) end
+   end
+   if flight then
+    local f=flight
+    if A.storyBusy or f.owner~=player() or (f.model and (not exists(f.h) or get("ENTITY::GET_ENTITY_MODEL","h->u64",f.h)~=f.model)) then
+     discard(f);flight=nil;return
+    end
+    local t=math.clamp((A.elapsed-f.start)/f.duration,0,1)
+    local dest=position(f)
+    place(f,add(f.src,delta(dest,f.src),t),f.axis)
+    if t<1 then return end
+    flight=nil
+    local old=f.h and sleeping[f.h]
+    finishShot(f.owner,f.h,f.direct)
+    if f.h and not old and sleeping[f.h] then
+     f.expires=sleeping[f.h].expires
+     f.speciesModel=sleeping[f.h].model
+     discard(pins[f.h]);pins[f.h]=f
+    else discard(f) end
+    return
+   end
+   if not ray then return end
+   local r=ray
+   if A.storyBusy or r.owner~=player() then ray=nil;return end
+   local status=get("SHAPETEST::GET_SHAPE_TEST_RESULT","i32,buf,buf,buf,buf,b->i32",
+    r.id,hit,point,normal,entity,false)
+   if status==1 and A.elapsed<r.timeout then return end
+   ray=nil
+   if status==2 then
+    local h=buffer.readi32(hit,0)~=0 and buffer.readstring(entity,0,16) or nil
+    local dest=buffer.readi32(hit,0)~=0 and vec(buffer.readf32(point,0),buffer.readf32(point,4),buffer.readf32(point,8)) or r.far
+    launch(r,h,dest,true)
+   else
+    launch(r,r.target,exists(r.target) and vec(coords(r.target)) or r.far,false)
+   end
+  end
+  local function fire(me)
+   if V.audio and V.audio.play then optional(V.audio.play,"wildlife_dart.wav")
+   elseif V.gameui then optional(V.gameui.sound,"wildlife_dart.wav") end
+   local target
+   for _,native in ipairs({"PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT","PLAYER::GET_PLAYER_TARGET_ENTITY"}) do
+    if get(native,"i32,buf->b",0,aim)==true then
+     local h=buffer.readstring(aim,0,16)
+     if exists(h) then target=h;break end
+    end
+   end
+   local ok,x,y,z=call("CAMERA::GET_GAMEPLAY_CAM_COORD","->v3")
+   local rot,pitch,_,yaw=call("CAMERA::GET_GAMEPLAY_CAM_ROT","i32->v3",2)
+   if ok and rot and type(x)=="number" and type(pitch)=="number" and type(yaw)=="number" then
+    local horizontal=math.cos(pitch)*1000
+    local id=get("SHAPETEST::START_SHAPE_TEST_LOS_PROBE","v3,v3,i32,h,i32->i32",
+     x,y,z,x-math.sin(yaw)*horizontal,y+math.cos(yaw)*horizontal,z+math.sin(pitch)*1000,-1,me,4)
+    if type(id)=="number" and id~=0 then
+     local dir={-math.sin(yaw)*horizontal*.001,math.cos(yaw)*horizontal*.001,math.sin(pitch)}
+     ray={id=id,owner=me,target=target,timeout=A.elapsed+.4,src=muzzle(me,x,y,z,dir),far=add({x,y,z},dir,40)}
+     return
+    end
+   end
+   finishShot(me,target)
+  end
+  local function setClip(me,count)
+   get("WEAPON::SET_AMMO_IN_CLIP","h,buf,i32->b",me,guid,count)
+   return clipCount(me)==count
+  end
+  local function reserve(me)
+   return get("WEAPON::GET_PED_AMMO_BY_TYPE","h,u32->i32",me,standard)
+  end
+  local function rifleTick()
+   if not N.available() then return end
+   updateSleep()
+   checkRay()
+   if pendingAmmo and A.elapsed>=pendingAmmo.at then
+    local debit=pendingAmmo
+    pendingAmmo=nil
+    if player()==debit.owner then
+     local remaining=reserve(debit.owner)
+     trace("rifle","ammo before="..debit.before.." after="..tostring(remaining))
+     if remaining==debit.before then
+      bagNotice("Игра не подтвердила расход патрона","Ammo use unconfirmed")
+     end
+    end
+   end
+   register()
+   publishRifle()
+   local me=player()
+   if not me or get("WEAPON::GET_CURRENT_PED_WEAPON","h,buf,i32,b->b",me,weapon,0,false)~=true
+    or buffer.readu32(weapon,0)~=custom then
+    if spare then discard(spare);spare=nil;nextSpare=0 end
+    equipped=false;return
+   end
+   -- Keep live rounds out of the dart path. Never rewrite a shared weapon or ammo spec.
+   if not call("PLAYER::DISABLE_PLAYER_FIRING","i32,b->",0,true) then return end
+   call("PAD::DISABLE_CONTROL_ACTION","i32,u32,b->",0,attackKey,true)
+   call("PAD::DISABLE_CONTROL_ACTION","i32,u32,b->",0,reloadKey,true)
+   if not registered or A.storyBusy or not V.input then return end
+   local pressed=optional(V.input.just_pressed,0x01)==true and optional(V.input.is_down,0x02)==true
+   if not safeDart then
+    if pressed then bagNotice("Дротик отключён: урон не обнулён","Dart disabled: zero damage unconfirmed") end
+    return
+   end
+   if not spare or not equipped or A.elapsed>=nextClipCheck then prepare(me) end
+   if equipped and not pressed and A.elapsed<nextClipCheck then return end
+   if A.elapsed<reloadAt then return end
+   nextClipCheck=A.elapsed+.25
+   if get("WEAPON::_GET_CURRENT_PED_WEAPON_GUID","h,buf->b",me,guid)~=true then return end
+   if get("WEAPON::_GET_CURRENT_AMMO_TYPE_FROM_GUID","h,buf->u32",me,guid)~=standard then
+    if pressed then bagNotice("Выбери обычные патроны Laird 350","Select standard Laird 350 ammo") end
+    return
+   end
+   local count=clipCount(me)
+   if not count then return end
+   if not equipped then
+    equipped=true
+    trace("rifle","dart mode · scripted trigger · loaded="..count)
+    bagNotice("Дротики · ПКМ + ЛКМ","Darts · RMB + LMB")
+   end
+   if count~=1 then
+    local stock=reserve(me)
+    if count==0 and (not stock or stock<=0) then
+     if pressed then bagNotice("Нет патронов","Out of ammo") end
+     return
+    end
+    if not stock or stock<0 or count<0 then return end
+    if not setClip(me,1) then return end
+    local after=reserve(me)
+    trace("rifle","clip "..count.." -> 1 ammo "..stock.." -> "..tostring(after))
+    -- Restore only a loss measured across this exact clip change.
+    if count>1 and after and after>=0 and after==stock-(count-1) then
+     call("WEAPON::SET_PED_AMMO_BY_TYPE","h,u32,i32,u32->",me,standard,stock,0xE5191663)
+     trace("rifle","clip restore requested="..stock)
+     reloadAt=A.elapsed+.5
+     nextClipCheck=reloadAt
+     return
+    end
+   end
+   if not pressed or ray or flight or wheel.open then return end
+   local phone=V.gameui and V.gameui.phone
+   if phone and phone.is_open and phone.is_open() then return end
+   -- Emptying the live clip triggers the game's five-round automatic reload.
+   -- Debit the shared ammo pool once and let the inventory update asynchronously.
+   local before=reserve(me)
+   if not before or before<1 then
+    bagNotice("Нет патронов","Out of ammo")
+    return
+   end
+   if not call("WEAPON::SET_PED_AMMO_BY_TYPE","h,u32,i32,u32->",me,standard,before-1,0xE5191663) then
+    bagNotice("Ошибка списания патрона","Ammo unavailable")
+    return
+   end
+   pendingAmmo={before=before,owner=me,at=A.elapsed+.5}
+   reloadAt=A.elapsed+1.6
+   nextClipCheck=reloadAt
+   fire(me)
+  end
+  function A.updateRifle()
+   local ok,err=pcall(rifleTick)
+   if not ok and A.rifleError~=err then
+    trace("rifle",tostring(err))
+    A.rifleError=err
+   end
+  end
  end
  local promptOK,Prompt=pcall(require,"prompt_helpers")
  local target,prompt,checkAt,hintAt=nil,nil,0,0
@@ -1305,6 +1971,10 @@ return function(C,M,V)
   local aiming=input and optional(input.is_down,0x02)==true
   local nearbyReason
   local h=A.focus()
+  if hotkey and not exists(h) then
+   local me=player()
+   if me then h=A.nearSleeper(me) end
+  end
   if h and not exists(h) then h=nil end
   if hotkey and h and not models[hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",h))] and get("ENTITY::GET_IS_ANIMAL","h->b",h)~=true then h=nil end
   if not h and (aiming or hotkey) then
@@ -3417,6 +4087,7 @@ return function(C,M,A,V)
   streak=nil
   local n=M.copy(s); local p=profile and M.pet(n,profile) or M.add(n,c.species,c.model)
   if p.model~=c.model or A.active[p.id] or A.pending[p.id] or A.home[p.id] then return false,"invalid" end
+  A.endDart(c.h)
   local started,reason=A.beginCalming(c,p,profile)
   if started~=nil then
    if started and A.calming then A.calming.skillKey=key end
@@ -3728,6 +4399,7 @@ return function(C,M,A,V)
   local function profileFor(id) return M.pet(s,id) end
   V.on_tick(function(dt)
    A.checkStory()
+   A.updateRifle()
    local guardOK,guardErr=pcall(A.guardOwner,profileFor)
    if not guardOK and not A.guardError then A.guardError=true;V.log("Wildlife guard: "..tostring(guardErr)) end
    if not A.storyBusy and A.elapsed>=healthAt and V.native.available() then
