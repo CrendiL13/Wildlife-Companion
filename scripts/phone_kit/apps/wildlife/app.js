@@ -268,8 +268,16 @@ function rifleRow(inventory=false){
   :t("Винтовка с дротиками · только животные · для текущего героя","Tranquilizer rifle · animals only · current character");
  return button("Wildlife Laird 350",()=>act("buy_rifle",{hero:r.hero}),{icon:"◎",right,sub,disabled});
 }
+function dartRow(inventory=false){
+ const r=data.rifle;
+ if(!r?.owned||!Number.isInteger(r.darts))return "";
+ const title=t("Усыпляющие дротики","Tranquilizer darts");
+ if(inventory)return '<div class="row"><strong>'+title+'</strong><span class="chip">×'+r.darts+'</span></div>';
+ const full=r.darts+r.dartPack>999;
+ return button(title+" ×"+r.dartPack,()=>act("buy_darts",{hero:r.hero}),{icon:"➶",right:money(r.dartPrice),sub:t("В наличии · ","In stock · ")+r.darts+" / 999",disabled:full||!data.ready||data.journal||data.cash==null||data.cash<r.dartPrice});
+}
 function shop(){
- return heading(t("Магазин Wildlife","Wildlife shop"))+rifleRow()+status()+
+ return heading(t("Магазин Wildlife","Wildlife shop"))+rifleRow()+dartRow()+status()+
  '<h2>'+t("Лакомства и уход","Treats and care")+'</h2>'+
  buyTreat("ordinary")+buyTreat("premium")+buyTreat("elite")+
  button(label("care"),()=>act("buy",{item:"care",count:1}),{right:money(data.items.care),disabled:data.cash==null||data.cash<data.items.care||data.journal})+data.pets.map(carrierUpgrade).join("")
@@ -277,7 +285,7 @@ function shop(){
 function supplies(){
  const rows=Object.keys(data.supplies).map(k=>'<div class="row"><strong>'+esc(label(k))+'</strong><span class="chip">×'+counts(k)+'</span></div>').join("");
  const rifle=rifleRow(true);
- return heading(t("Рюкзак","Inventory"))+rifle+status()+
+ return heading(t("Рюкзак","Inventory"))+rifle+dartRow(true)+status()+
  (rows?'<h2>'+t("Припасы Wildlife","Wildlife supplies")+'</h2>'+rows:rifle?"":'<div class="empty">'+t("Рюкзак пуст","No supplies")+'</div>')+
  button(t("В магазин","Shop"),()=>push("shop"),{icon:"▣"});
 }
@@ -323,7 +331,7 @@ function markerToggle(field,title){
 function settings(){return heading(t("Настройки","Settings"))+button(t("Язык","Language"),()=>push("language"),{icon:"◎",right:lang==="ru"?"Русский":"English"})+button(t("Имена над питомцами","Pet name tags"),()=>act("names_toggle",{enabled:data.showNames===false}),{right:data.showNames===false?t("Выкл.","Off"):t("Вкл.","On")})+
  markerToggle("showMapDots",t("Метки на карте","Map markers"))+
  markerToggle("showWorldDots",t("Кружки над питомцами","Dots above pets"))+
- ["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Отметить точку в кузове","Mark pickup bed"),()=>act("calibrate_bed"),{sub:t("Встань по центру кузова припаркованного пикапа","Stand in the center of the parked pickup bed")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 1.0.2b","Version 1.0.2b")+'</p>'+cheatControls()}
+ ["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 1.0.2","Version 1.0.2")+'</p>'+cheatControls()}
 function cheatControls(){
  const placeholder=t("Код","Code");
  return '<input id="testcode" class="field" autocomplete="off" spellcheck="false" maxlength="8" aria-label="'+placeholder+'" placeholder="'+placeholder+'">'+
@@ -447,7 +455,7 @@ async function act(op,args={},submittedCode=null){
   }
  }catch(e){
   err=String(e?.message||e);
-  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 1.0.2b не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 1.0.2b timed out. Check vise.log and scripts/wildlife_companion.luau.");
+  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 1.0.2 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 1.0.2 timed out. Check vise.log and scripts/wildlife_companion.luau.");
  }
  finally{busy=false;document.querySelector("#live").textContent="●";render(initial)}
 }

@@ -1,4 +1,4 @@
--- Wildlife Companion 1.0.2b | original game logic; phone-kit dependency
+-- Wildlife Companion 1.0.2 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -148,6 +148,12 @@ return function(C,modelHash)
   if s.showNames~=nil and type(s.showNames)~="boolean" then return false end
   if s.socialEnabled~=nil and type(s.socialEnabled)~="boolean" then return false end
   if (s.predatorChoice~=nil and type(s.predatorChoice)~="boolean") or type(s.predatorTest)~="boolean" then return false end
+  if s.dartCredits~=nil then
+   if type(s.dartCredits)~="table" then return false end
+   for k,v in pairs(s.dartCredits) do
+    if type(k)~="string" or not integer(v,0,1000000000) then return false end
+   end
+  end
   if s.rifleLicenses~=nil then
    if type(s.rifleLicenses)~="table" then return false end
    for hero,paid in pairs(s.rifleLicenses) do
@@ -345,7 +351,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 1.0.2b t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 1.0.2 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -810,6 +816,9 @@ return function(C,M,V)
    treatNotice.text=treatNotice.text..(A.lang=="ru" and " · Шанс: " or " · Chance: ")..percent.."%"
    treatNotice.expires=A.elapsed+5
   end
+  function A.showDartCount(n)
+   treatNotice={text=(A.lang=="ru" and "Осталось дротиков: " or "Darts left: ")..n,expires=A.elapsed+2.5}
+  end
   local function drawTreatCount()
    if not Draw.need_text(treatNotice.text) then return end
    local x,y=Draw.width()/2,Draw.height()*.9
@@ -820,7 +829,7 @@ return function(C,M,V)
   end
   function A.presentation(dt,getPet,showNames,nameColor,dotColor,showWorldDots)
    if treatNotice and A.elapsed>=treatNotice.expires then treatNotice=nil end
-   if not drawNames or (not treatNotice and not wheel.open and (nameDistance==0 or not next(A.active))) then return end
+   if not drawNames or (A.dartHUD==nil and not treatNotice and not wheel.open and (nameDistance==0 or not next(A.active))) then return end
    if ui and ui.phone and optional(ui.phone.is_open)==true then return end
    local me=player(); if not me then return end
    local width,height=Projection.screen(); if not width or not height then return end
@@ -847,6 +856,24 @@ return function(C,M,V)
        end
       end
      end
+    end
+   end
+   if A.dartHUD~=nil and not A.storyBusy then
+    local k=Draw.height()/1080
+    local x,y=Draw.width()-68*k,42*k
+    local label=tostring(A.dartHUD)
+    Draw.round_rect(x-65*k,y-20*k,116*k,40*k,7*k,{10,18,24,1})
+    -- Red dart silhouette and the total remaining, including the loaded dart.
+    Draw.rect(x-53*k,y-k,29*k,2*k,{220,230,238,1})
+    Draw.rect(x-47*k,y-3*k,14*k,6*k,{220,230,238,1})
+    Draw.round_rect(x-35*k,y-6*k,9*k,12*k,4*k,{255,72,76,1})
+    local ready=Draw.need_text(label)
+    if A.lastDartDraw~=label..tostring(ready) then
+     A.lastDartDraw=label..tostring(ready)
+     A.trace("dartHUD",string.format("screen=%dx%d canvas=%.0fx%.0f backend=%s count=%s ready=%s",width,height,Draw.width(),Draw.height(),tostring(Draw.backend()),label,tostring(ready)))
+    end
+    if ready then
+     Draw.text(label,x+15*k,y-15*k,{size=28*k,align="center",color=A.dartHUD>0 and {255,255,255,1} or {255,100,95,1}})
     end
    end
    if wheel.open then drawWheel() end
@@ -1283,7 +1310,7 @@ return function(C,M,V)
   local loaded=buffer.create(4)
   local reloadAt,nextClipCheck=0,0
   local equipped=false
-  local ray,pendingAmmo=nil,nil
+  local ray=nil
   local tunedClip,tunedDamage,safeDart=false,false,false
   local hit,point,normal,entity=buffer.create(16),buffer.create(32),buffer.create(32),buffer.create(16)
   local function clipCount(me)
@@ -1336,6 +1363,9 @@ return function(C,M,V)
    if not me or not hero or not registered then return status end
    local owned=inInventory(me)
    status.owned=owned==true
+   status.dartPrice=50
+   status.dartPack=10
+   if status.owned then status.darts=A.dartCount(hero,me) end
    if status.owned and pending[hero] then
     trace("rifle","inventory confirmed hero="..hero)
     pending[hero]=nil
@@ -1683,6 +1713,7 @@ return function(C,M,V)
    end
   end
   function A.stopRifle()
+   A.dartHUD=nil
    if tunedDamage then
     optional(V.weapon.tuning.reset_field,custom,"damage")
     tunedDamage=false
@@ -1721,7 +1752,7 @@ return function(C,M,V)
     start=A.elapsed,duration=math.clamp(len/80,.105,.48),owner=r.owner,h=h,direct=direct}
    if h then pin(f) end
    flight=f
-   if spare then f.parts=spare.parts;spare=nil;nextSpare=0 end
+   if spare then f.parts=spare.parts;spare=nil;nextSpare=A.elapsed+.75 end
    place(f,f.src,f.axis)
   end
   local function checkRay()
@@ -1795,19 +1826,27 @@ return function(C,M,V)
   local function reserve(me)
    return get("WEAPON::GET_PED_AMMO_BY_TYPE","h,u32->i32",me,standard)
   end
+  -- One migration per hero. Purchases use the payment journal; usage is a small separate save.
+  local offsets={}
+  function A.dartCount(hero,me)
+   if not hero or not me then return end
+   if offsets[hero]==nil then
+    local ok,v=pcall(V.storage.get,"dart_offset_"..hero)
+    if not ok then return end
+    if v==nil then
+     local read,debt=pcall(V.storage.get,"dart_debt_"..hero)
+     local total=reserve(me)
+     if not read or (debt~=nil and type(debt)~="number") or not total or total<0 then return end
+     v=math.max(0,total-(debt or 0))
+     if optional(V.storage.set,"dart_offset_"..hero,v)~=true then return end
+    end
+    if type(v)~="number" or v%1~=0 then return end
+    offsets[hero]=v
+   end
+   return math.max(0,offsets[hero]+(A.dartCredits and A.dartCredits(hero) or 0))
+  end
   local function rifleTick(heldBy)
    if not N.available() then return end
-   if pendingAmmo and A.elapsed>=pendingAmmo.at then
-    local debit=pendingAmmo
-    pendingAmmo=nil
-    if player()==debit.owner then
-     local remaining=reserve(debit.owner)
-     trace("rifle","ammo before="..debit.before.." after="..tostring(remaining))
-     if remaining==debit.before then
-      bagNotice("Игра не подтвердила расход патрона","Ammo use unconfirmed")
-     end
-    end
-   end
    register()
    updateSleep()
    checkRay()
@@ -1817,13 +1856,15 @@ return function(C,M,V)
     equipped=false;return
    end
    if not registered or A.storyBusy or not V.input then return end
+   local hero=A.heroKey()
+   A.dartHUD=A.dartCount(hero,me)
    local pressed=optional(V.input.just_pressed,0x01)==true and optional(V.input.is_down,0x02)==true
-   if pressed and safeDart and not zeroDamage() then safeDart=false end
+   -- Registration verifies zero damage. guardedTick blocks native fire on every frame.
    if not safeDart then
     if pressed then bagNotice("Дротик отключён: урон не обнулён","Dart disabled: zero damage unconfirmed") end
     return
    end
-   if not spare or not equipped or A.elapsed>=nextClipCheck then prepare(me) end
+   if not ray and not flight and (not spare or not equipped or A.elapsed>=nextClipCheck) then prepare(me) end
    if equipped and not pressed and A.elapsed<nextClipCheck then return end
    if A.elapsed<reloadAt then return end
    nextClipCheck=A.elapsed+.25
@@ -1839,12 +1880,8 @@ return function(C,M,V)
     trace("rifle","dart mode · scripted trigger · loaded="..count)
     bagNotice("Дротики · ПКМ + ЛКМ","Darts · RMB + LMB")
    end
-   if count~=1 then
+   if count>1 then
     local stock=reserve(me)
-    if count==0 and (not stock or stock<=0) then
-     if pressed then bagNotice("Нет патронов","Out of ammo") end
-     return
-    end
     if not stock or stock<0 or count<0 then return end
     if not setClip(me,1) then return end
     local after=reserve(me)
@@ -1870,18 +1907,19 @@ return function(C,M,V)
      return
     end
    end
-   -- Emptying the live clip triggers the game's five-round automatic reload.
-   -- Debit the shared ammo pool once and let the inventory update asynchronously.
-   local before=reserve(me)
-   if not before or before<1 then
-    bagNotice("Нет патронов","Out of ammo")
+   if not A.dartHUD or A.dartHUD<1 then
+    bagNotice("Нет дротиков · Магазин Wildlife","No darts · Wildlife shop")
     return
    end
-   if not call("WEAPON::SET_PED_AMMO_BY_TYPE","h,u32,i32,u32->",me,standard,before-1,0xE5191663) then
-    bagNotice("Ошибка списания патрона","Ammo unavailable")
+   local value=offsets[hero]-1
+   if optional(V.storage.set,"dart_offset_"..hero,value)~=true then
+    bagNotice("Не удалось сохранить расход","Could not save dart use")
     return
    end
-   pendingAmmo={before=before,owner=me,at=A.elapsed+.5}
+   offsets[hero]=value
+   A.dartHUD-=1
+   if A.lastDartDraw==tostring(A.dartHUD+1).."true" then A.showDartCount(A.dartHUD)
+   else bagNotice("Осталось дротиков: "..A.dartHUD,"Darts left: "..A.dartHUD) end
    reloadAt=A.elapsed+1.6
    nextClipCheck=reloadAt
    fire(me)
@@ -1901,6 +1939,7 @@ return function(C,M,V)
    rifleTick(holder)
   end
   function A.updateRifle()
+   A.dartHUD=nil
    local ok,err=pcall(guardedTick)
    if not ok and A.rifleError~=err then
     trace("rifle",tostring(err))
@@ -3798,38 +3837,11 @@ return function(C,M,V)
   local model=hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",car))
   if not model or not (cargoVehicle(model) or get("0x53852E42645E00E9","u64->b",model)==true) then return false end
   if largeRide[p.species] then
-   if bedPoint and bedPoint.owner==me and bedPoint.parent==car and bedPoint.parentModel==model and not reserved(car,"bed",nil) then
-    local dx,dy,dz=bedFits(p)
-    if dx and requestAttachedRide(a,p,car,model,"bed",nil,"calibrated_bed",bedPoint.x+dx,bedPoint.y+dy,bedPoint.z+dz) then return true end
-   end
-   if cargoVehicle(model) then
-    trace("ride","id="..p.id.." bed unavailable model="..tostring(model))
-    return startHidden(a,p,car,model)
-   end
+   if cargoVehicle(model) then return startHidden(a,p,car,model) end
    a.rejectedRide=car
    if A.elapsed>=(A.nextCargoNotice or 0) then
     A.nextCargoNotice=A.elapsed+4
     bagNotice("Крупному питомцу нужен грузовой транспорт.", "Large pets need a cargo vehicle.")
-   end
-   return false
-  end
-  if cabinSpecies[p.species] then
-   local count=get("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS","h->i32",car)
-   if type(count)=="number" and count>=1 and count<=15 then
-    for seat=0,math.min(count-1,2) do
-     local failed=a.failedSeat
-     if failed and failed.car==car and failed.seat==seat and A.elapsed<failed.untilTime then continue end
-     if reserved(car,"seat",seat) or not passengerSeatFree(car,seat) then continue end
-     local name=seatBones[seat]
-     local x,y,z=seatTarget(p,car,name,seat)
-     if x and requestAttachedRide(a,p,car,model,"seat",seat,name,x,y,z) then a.waitingSeat=nil;return true end
-     trace("ride","id="..p.id.." seat unavailable seat="..seat.." model="..tostring(model).." anchor="..name)
-    end
-   end
-   if a.waitingSeat~=car then
-    a.waitingSeat=car
-    trace("ride","id="..p.id.." waiting for visible seat model="..tostring(model))
-    bagNotice("Нет доступного места. Питомец остаётся снаружи.","No usable seat. Your pet stays outside.")
    end
    return false
   end
@@ -4111,6 +4123,7 @@ return function(C,M,A,V)
   nextState.revision=s.revision+1
   return persist(nextState)
  end
+ function A.dartCredits(hero) return s.dartCredits and s.dartCredits[hero] or 0 end
  local function pay(nextState,cost,op)
   if cost==0 then if commit(nextState) then return true end; return false,"save_failed" end
   if s.journal then return false,"payment_locked" end
@@ -4251,7 +4264,7 @@ return function(C,M,A,V)
  local function state(view)
   local result=M.copy(s); result.journal=s.journal~=nil
   result.handlers=nil
-  result.rifleLicenses=nil
+  result.rifleLicenses=nil; result.dartCredits=nil
   if view=="shop" or view=="supplies" then result.rifle=A.rifleState(s.rifleLicenses,true) end
   result.skillsHero=M.progress(s,A.heroKey())
   result.walkId=walk and walk.id
@@ -4363,6 +4376,18 @@ return function(C,M,A,V)
    end
   if A.calming and op~="walk_cancel" then return false,"calming" end
 
+  if op=="buy_darts" then
+   if A.storyBusy or A.ready<C.minimumReady then return false,"unavailable" end
+   if s.journal then return false,"payment_locked" end
+   local r=A.rifleState(s.rifleLicenses,true)
+   if not r.owned or not r.darts or r.hero~=a.hero or r.darts+r.dartPack>999 then return false,"unavailable" end
+   local nextState=M.copy(s)
+   nextState.dartCredits=nextState.dartCredits or {}
+   nextState.dartCredits[r.hero]=A.dartCredits(r.hero)+r.dartPack
+   local ok,why=pay(nextState,r.dartPrice,op)
+   if not ok then return false,why end
+   return true,"done"
+  end
   if op=="buy_rifle" then
    if A.storyBusy then return false,"story_busy" end
    if s.journal then return false,"payment_locked" end
@@ -4381,7 +4406,7 @@ return function(C,M,A,V)
    end
    return A.issueRifle(s.rifleLicenses,r.hero)
   end
-  if op=="calibrate_bed" then return A.calibrateBed() end
+  if op=="calibrate_bed" then return false,"unavailable" end
   if op=="collar" or op=="toggle_collar" then return false,"unavailable" end
   if op=="upgrade" or (op=="buy" and a.item~="care" and a.item~="ordinary" and a.item~="premium" and a.item~="elite") or (op=="transfer" and a.direction=="in" and a.item~="care") then return false,"invalid" end
   if op=="handover_probe" then
@@ -4466,7 +4491,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.2b: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.2: reply failed. See vise.log"})
   end
  end
  local function sendHome(id)
@@ -4514,7 +4539,7 @@ return function(C,M,A,V)
   v.viewKey=viewKey(view,petId)
   local pets=v.pets
   v.pets={}
-  v.backend="1.0.2b"
+  v.backend="1.0.2"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -4748,11 +4773,11 @@ return function(C,M,A,V)
   end
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 1.0.2b: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 1.0.2: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 1.0.2b phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 1.0.2 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()

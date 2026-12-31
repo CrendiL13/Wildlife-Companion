@@ -1,0 +1,86 @@
+Wildlife Companion
+
+Des compagnons utiles pour vos aventures à Leonida. Apprivoisez un chien, un cochon ou même un alligator et emmenez-le avec vous. Vos compagnons peuvent vous défendre et transporter des sacs du jeu avec leur contenu. Donnez-leur des ordres depuis le menu radial.
+
+NOUVEAUTÉS DE LA VERSION 1.0.2
+
+• La Wildlife Laird 350 est disponible pour 500 $ dans iFruit → Wildlife → Boutique. Une fléchette endort un animal pendant 60 secondes maximum. Approchez-vous avec la friandise adaptée et appuyez sur Ctrl + T pour tenter de l’apprivoiser.
+
+• La boutique propose 10 fléchettes pour 50 $. Chaque personnage a sa propre réserve. Consultez le nombre restant dans le sac à dos ou en équipant la carabine. Chaque tir consomme une fléchette, même si vous manquez la cible.
+
+• Maintenez G et choisissez 9 pour prendre un lapin ou un autre petit compagnon dans vos bras. Répétez la commande pour le reposer.
+
+• L’accueil de Wildlife s’ouvre plus vite. Les fiches des compagnons se chargent à l’ouverture de la rubrique.
+
+FONCTIONNALITÉS
+
+• Saisissez TAME100 pour activer ou désactiver les 100 % de chances d’apprivoisement. L’application confirme le changement.
+
+• Après avoir utilisé une friandise, vous voyez combien il vous en reste de ce type. En cas d’échec, le jeu affiche les chances de réussite de la tentative. Après six échecs, le mod vous conseille d’améliorer vos friandises ou votre compétence d’apprivoisement.
+
+• Chaque ordre accepté a son propre sifflement. Le repère sur la minicarte et le point au-dessus du compagnon peuvent être activés ou désactivés séparément.
+
+• Apprivoisez des animaux dans le monde ouvert. Le catalogue réunit 49 espèces avec des icônes distinctes, dont des chiens, des chats, des cochons, des poules et des alligators. Les chances de réussite dépendent de l’espèce, de la friandise et des compétences de votre personnage.
+
+• Achetez des friandises dans la boutique Wildlife. Une friandise ordinaire coûte 2 $, une Premium coûte 50 $ et multiplie les chances d’apprivoisement par 1,5, et une VIP coûte 100 $ et les double. Certains animaux exigent une friandise Premium ou VIP. Choisissez votre friandise prioritaire dans l’application. Chaque tentative consomme une portion, quel que soit le résultat.
+
+• Gardez jusqu’à 20 compagnons dans votre profil. Chacun possède un nom, un tempérament, une santé, un lien avec votre personnage et des compétences. Appelez votre compagnon quand vous en avez besoin ou renvoyez-le chez lui.
+
+• Emmenez votre compagnon au combat. Visez un PNJ compatible et donnez l’ordre d’attaquer. Votre compagnon inflige des dégâts et peut éliminer la cible à lui seul. L’entraînement améliore ses dégâts, sa vitesse et sa santé maximale. Les compagnons contournent les obstacles, répondent aux ordres d’attaque répétés et vous défendent contre les coups et les tirs. Les ours peuvent attaquer de plus loin.
+
+• Faites transporter des sacs du jeu. Votre compagnon ramasse un sac déposé au sol et vous le rend avec son contenu. Un animal de taille moyenne peut porter un sac après une amélioration à 400 $. Un grand animal peut en porter deux après une seconde amélioration à 1 200 $.
+
+• Le type de véhicule nécessaire pour transporter un compagnon dépend de sa taille. Les petits compagnons et ceux de taille moyenne peuvent voyager en voiture. Les grands et très grands compagnons peuvent uniquement voyager en camion, en fourgon ou en pick-up. En mode « Suivre », votre compagnon disparaît pendant le trajet et réapparaît près de vous à la sortie du véhicule.
+
+• Prenez soin de vos compagnons. L’application iFruit propose des soins vétérinaires, des kits de soins et des entraînements. Passez du temps avec un chien, un chat ou un cochon, ou promenez-le pour renforcer votre lien. Votre personnage développe ses propres compétences pour apprivoiser les animaux, tisser des liens et gérer plusieurs compagnons.
+
+• Ouvrez Wildlife directement sur le téléphone iFruit. Retrouvez les fiches de vos compagnons, le catalogue, la boutique et les réglages. Les achats sont payés en espèces, puis le solde est prélevé sur le compte BuckMe s’il est disponible.
+
+• Personnalisez les repères. Vous pouvez masquer le nom au-dessus des animaux et choisir séparément la couleur des noms et des points. Cinq couleurs sont proposées. Bleu clair, rouge, jaune, blanc et violet. La couleur du point s’applique aussi au repère sur la carte.
+
+• Interface disponible en anglais et en russe. L’anglais est sélectionné par défaut pour les nouveaux profils. Pour changer la langue, ouvrez Settings → Language.
+
+COMMANDES
+
+• Ctrl + T — tenter d’apprivoiser un animal. Achetez des friandises dans Wildlife et approchez-vous à moins de 3 mètres. Équipez la Wildlife Laird 350, maintenez le bouton droit de la souris pour viser et cliquez avec le bouton gauche pour tirer. Les fléchettes agissent uniquement sur les animaux.
+• Maintenez G pour ouvrir le menu radial. Utilisez Page précédente et Page suivante pour changer de compagnon.
+• 1 — appeler. 2 — suivre. 3 — attendre. 4 — attaquer le PNJ visé. 5 — renvoyer à la maison. 6 — annuler. Relâchez G pour valider la commande choisie.
+• G + 7 — ramasser un sac déposé au sol. G + 8 — rendre un sac. Achetez d’abord l’amélioration de transport.
+
+PRÉREQUIS
+
+• Windows avec Microsoft Edge WebView2 Runtime pour Phone-kit.
+• GTA VI en mode solo, version 1.0.2.1, avec VODKA ou VODKA Continued.
+• VISE Runner Bundle 1.2.1 et Phone-kit 0.3.0. Installez ces deux composants avant Wildlife Companion.
+
+VISE Runner Bundle 1.2.1 sur GitHub
+https://github.com/letilav0/VISE/releases/tag/v1.2.1
+
+Phone-kit 0.3.0 sur GitHub
+https://github.com/dazacode/phone-kit/releases/tag/v0.3.0
+
+Si certaines touches ou actions ne répondent pas, vous pouvez essayer Native Input. Ce mod est facultatif et son effet sur les commandes de Wildlife n’a pas été confirmé.
+https://git.gtahub.st/jfmmm/jf-pc-native-controls
+
+INSTALLATION
+
+1. Installez VISE et Phone-kit.
+2. Fermez le jeu et son lanceur.
+3. Extrayez l’intégralité de l’archive ZIP dans un dossier séparé.
+4. Exécutez INSTALL.bat et sélectionnez le dossier VODKA ou VODKA Continued qui contient vise.ini et vise_core.dll.
+5. Attendez le message Install complete. Lancez le jeu et ouvrez iFruit → Wildlife une fois la partie chargée.
+
+MISE À JOUR AVEC UPDATE.BAT
+
+1. Téléchargez le nouveau ZIP et placez-le dans Téléchargements ou à côté d’UPDATE.bat.
+2. Fermez le jeu, le lanceur et WATCH-UPDATES s’il est en cours d’exécution.
+3. Exécutez UPDATE.bat depuis le dossier de l’installateur extrait et sélectionnez le même dossier VODKA.
+4. Attendez le message Update complete. L’installateur crée une sauvegarde et conserve la progression de vos compagnons.
+
+UPDATE.bat utilise le ZIP téléchargé ou les fichiers extraits de la nouvelle version. Téléchargez l’archive manuellement.
+
+Pour mettre le mod à jour, décompressez la nouvelle archive et lancez UPDATE.bat depuis le nouveau dossier.
+
+LICENCE
+
+Wildlife Companion est distribué gratuitement sous licence MIT. Le texte intégral de la licence se trouve dans le fichier LICENSE de l’archive.
