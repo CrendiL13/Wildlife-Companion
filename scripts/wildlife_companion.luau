@@ -1,4 +1,4 @@
--- Wildlife Companion 1.0.4 | original game logic; phone-kit dependency
+-- Wildlife Companion 1.0.5 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -339,7 +339,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 1.0.4 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 1.0.5 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -2182,7 +2182,7 @@ return function(C,M,V)
   return cargoModels[hashkey(model)]==true
  end
 
- -- Cabin hitch and carry adapted from gta6-companion-pets v1.0.4 (MIT).
+ -- Cabin hitch and carry adapted from gta6-companion-pets v1.0.5 (MIT).
  -- See LICENSES.txt for the source and full notice.
  local openBeds={}
  for _,name in ipairs({"bison","bobcatxl","caracara4x4","sandking_4dr","sandkingxt"}) do
@@ -2497,6 +2497,13 @@ return function(C,M,V)
     if not hip or not neck then return end
     local back=sub(neck.pos,hip.pos)
     local head=joint(rig.ped,"Head",31086) or neck
+    if ride.headLimit then
+     local _,_,z=localPoint(ride.parent,boneWorld(rig.ped,head.index))
+     if z then
+      local cushionZ=ride.target[3]+rig.cushion
+      transportLog(ride,"dog check",string.format("head_margin=%.3f",ride.headLimit-(z-cushionZ)))
+     end
+    end
     transportLog(ride,"seat check",string.format("back_angle=%.1f front_z=%.3f,%.3f head_z=%.3f",
      math.deg(math.atan2(back[3],back[2])),left.pos[3]-rig.cushion,right.pos[3]-rig.cushion,head.pos[3]-rig.cushion))
    end
@@ -2592,7 +2599,24 @@ return function(C,M,V)
    -- stays fixed, so reserve that much space above the rotated back.
    local head=joint(h,"Head",31086)
    local rise=head and math.clamp(head.pos[3]-neck.pos[3],0,.32) or .12
-   local limit=math.asin(math.clamp((.59-height-rise)/length(back),0,1))
+   local dog=p.species=="dog"
+   local budget,nod=.59,0
+   if dog then
+    local size=length(back)
+    -- Reserve space above the head joint for ears and the roof lining.
+    budget=math.clamp((ride.room or .76)-math.clamp(size*.27,.085,.19)-.075,.26,.61)
+    ride.headLimit=budget
+    height=math.clamp(size*.19,.05,.125)
+    hipY=-math.clamp(size*.28,.055,.17)
+    local slope=math.atan2(back[3],back[2])
+    local excess=height+size*math.sin(slope+angle)+rise-budget
+    if excess>0 and head and head.index~=neck.index and head.pos[2]>neck.pos[2]+.025 then
+     local dy=head.pos[2]-neck.pos[2]
+     nod=math.min(math.rad(16),excess/dy)
+     rise=rise*math.cos(nod)-dy*math.sin(nod)
+    end
+   end
+   local limit=math.asin(math.clamp((budget-height-rise)/length(back),0,1))
    angle=math.min(angle,math.max(0,limit-math.atan2(back[3],back[2])))
    local legs={}
    for _,side in ipairs({-1,1}) do
@@ -2625,23 +2649,38 @@ return function(C,M,V)
    local sit={math.sin(angle/2),0,0,math.cos(angle/2)}
    local undo={-sit[1],0,0,sit[4]}
    local rows={}
-   if not rotate(rows,h,pelvis,sit) or not rotate(rows,h,neck,undo) then
+   local neckRot={-math.sin((angle+nod)/2),0,0,math.cos((angle+nod)/2)}
+   if not rotate(rows,h,pelvis,sit) or not rotate(rows,h,neck,neckRot) then
     ride.poseIssue="pelvis or neck frame";return false
    end
    for _,leg in ipairs(legs) do
     local base=turn(sit,leg.origin)
     local pawY=leg.rear and height*.55 or math.clamp(back[2]*.74,.16,.41)
+    if dog then
+     -- Tuck the hocks forward and keep front feet behind the cushion edge.
+     pawY=leg.rear and height*.85 or math.clamp(base[2]+.018,.12,.29-hipY)
+    end
     local lateral=math.sqrt(math.max(0,leg.reach^2-(pawZ-base[3])^2))
     local goal={0,math.clamp(pawY-base[2],-lateral,lateral),pawZ-base[3]}
     local pole=leg.rear and {leg.side*.2,1,.25} or {leg.side*.1,-1,0}
-    if not solve(rows,h,leg,goal,pole,undo) then
+    local folded=solve(rows,h,leg,goal,pole,undo)
+    if not folded then
      ride.poseIssue="joint frame side="..leg.side.." rear="..tostring(leg.rear)
      return false
+    end
+    if dog then
+     -- Cancel the pitch/roll inherited from the bent leg at the paw.
+     -- Keep its original heading and skip unresolved end joints.
+     local total=combine(sit,folded)
+     local up={0,0,1}
+     local level=aim(up,turn({-total[1],-total[2],-total[3],total[4]},up))
+     if level and level[4]>.45 then rotate(rows,h,leg.tip,level) end
     end
    end
    if not bind(ride,h,rows) then return false end
    ride.rig.cushion=pelvis.pos[3]-height
-   transportLog(ride,"seat fit",string.format("pitch=%.1f hip=%.3f",math.deg(angle),height))
+   transportLog(ride,"seat fit",string.format("pitch=%.1f hip=%.3f nod=%.1f room=%.3f head_limit=%.3f",
+    math.deg(angle),height,math.deg(nod),ride.room or -1,budget))
    local target=ride.target
    target[2]=target[2]+hipY-pelvis.pos[2]
    target[3]=target[3]+height-pelvis.pos[3]
@@ -2720,11 +2759,26 @@ return function(C,M,V)
   return true
  end
  local seatBones={[0]="seat_pside_f","seat_dside_r","seat_pside_r"}
+ local function dimensions(model)
+  local low,high=buffer.create(16),buffer.create(16)
+  if not call("MISC::GET_MODEL_DIMENSIONS","u64,buf,buf->",model,low,high) then return end
+  local xl,yl,zl=buffer.readf32(low,0),buffer.readf32(low,4),buffer.readf32(low,8)
+  local xh,yh,zh=buffer.readf32(high,0),buffer.readf32(high,4),buffer.readf32(high,8)
+  if xh>xl and yh>yl and zh>zl and math.abs(xl)<8 and math.abs(yl)<8 and math.abs(zl)<8
+   and math.abs(xh)<8 and math.abs(yh)<8 and math.abs(zh)<8 then return xl,yl,zl,xh,yh,zh end
+ end
  local function requestAttachedRide(a,p,car,model,method,seat,anchor,tx,ty,tz)
   local bone,cx,cy,cz=vehicleBone(car,"chassis")
   if not bone then bone,cx,cy,cz=vehicleBone(car,"bodyshell") end
   if not bone or not exitPoint(car,seat) then return false end
   local ride={id=p.id,parent=car,parentModel=model,method=method,seat=seat,anchor=anchor,bone=bone,target={tx,ty,tz}}
+  if method=="seat" and p.species=="dog" then
+   -- The model top includes roof trim and sometimes accessories. Treat it
+   -- as an upper bound only, in the same vehicle frame as the seat.
+   local _,_,_,_,_,top=dimensions(model)
+   local room=top and top-tz
+   if room and room>.38 and room<1.6 then ride.room=room end
+  end
   if method=="seat" and not Posture.seat(a,p,ride) then
    transportLog(ride,"pose unavailable",ride.poseIssue or "skeleton or pose service")
   end
@@ -2737,14 +2791,6 @@ return function(C,M,V)
   local inward,lift=small and .055 or .07,small and .045 or .015
   local centered=x<0 and math.min(-.08,x+inward) or math.max(.08,x-inward)
   return centered,y-(small and .015 or .075),z+lift
- end
- local function dimensions(model)
-  local low,high=buffer.create(16),buffer.create(16)
-  if not call("MISC::GET_MODEL_DIMENSIONS","u64,buf,buf->",model,low,high) then return end
-  local xl,yl,zl=buffer.readf32(low,0),buffer.readf32(low,4),buffer.readf32(low,8)
-  local xh,yh,zh=buffer.readf32(high,0),buffer.readf32(high,4),buffer.readf32(high,8)
-  if xh>xl and yh>yl and zh>zl and math.abs(xl)<8 and math.abs(yl)<8 and math.abs(zl)<8
-   and math.abs(xh)<8 and math.abs(yh)<8 and math.abs(zh)<8 then return xl,yl,zl,xh,yh,zh end
  end
  local function bedFits(p)
   local xl,yl,zl,xh,yh,zh=dimensions(V.mm3_64(p.model))
@@ -3563,7 +3609,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.4: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.5: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -3571,7 +3617,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="1.0.4"
+  v.backend="1.0.5"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -3786,11 +3832,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 1.0.4: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 1.0.5: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 1.0.4 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 1.0.5 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
