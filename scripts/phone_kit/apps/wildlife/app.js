@@ -142,8 +142,8 @@ function home(){
  button(t("Навыки персонажа","Character skills"),()=>push("heroSkills"),{icon:"★",right:t("Ранг ","Rank ")+(data.skillsHero?.rank||1)})+
  button(t("Выбор лакомства","Choose treat"),()=>push("treatChoice"),{icon:"◎",sub:t("Приоритет для Ctrl+T","Priority for Ctrl+T")})+
  button(t("Каталог животных","Animal catalog"),()=>push("catalog"),{icon:"🐾",right:String(Object.keys(data.species).length)})+
- button(t("Магазин","Shop"),()=>push("shop"),{icon:"▣",sub:t("Лакомства и уход","Treats and care")})+
- button(t("Рюкзак","Supplies"),()=>push("supplies"),{icon:"◆",right:String(sum())})+
+ button(t("Магазин","Shop"),()=>push("shop"),{icon:"▣",sub:t("Винтовка, лакомства и уход","Rifle, treats and care")})+
+ button(t("Рюкзак","Inventory"),()=>push("supplies"),{icon:"◆",right:String(sum()+(data.rifle?.owned?1:0))})+
  button(t("Настройки","Settings"),()=>push("settings"),{icon:"⚙"})+status()
 }
 function pets(){return heading(t("Моя стая","My companions"),t("Каждый питомец — отдельная история.","Each animal has its own story."))+(data.pets.length?data.pets.map(p=>button(p.name,()=>push("pet",p.id),{icon:symbol(p.species),sub:label(p.species)+" · "+label(p.state)})).join(""):'<div class="empty"><div class="big">♡</div><strong>'+t("Пока никого","No companions yet")+'</strong><p>'+t("Найди животное в мире.","Find an animal in the world.")+'</p></div>'+button(t("Искать животное","Find animal"),()=>push("tame"),{icon:"◎"}))}
@@ -241,12 +241,38 @@ function buyTreat(item){
   right:money(price),disabled:data.cash==null||data.cash<price||data.journal||counts(item)>=9999
  });
 }
-function shop(){
- return heading(t("Лакомства и уход","Treats and care"))+
- buyTreat("ordinary")+buyTreat("premium")+buyTreat("elite")+
- button(label("care"),()=>act("buy",{item:"care",count:1}),{right:money(data.items.care),disabled:data.cash==null||data.cash<data.items.care||data.journal})+data.pets.map(carrierUpgrade).join("")+status()
+Object.assign(msgs,{
+ rifle_offline:["Винтовка пока недоступна. Проверь VISE и загрузи свободный режим.","Rifle unavailable. Check VISE and enter free roam."],
+ rifle_pending:["Проверяем выдачу в игровой инвентарь…","Checking delivery to game inventory…"],
+ rifle_retry:["Покупка сохранена. Освободи место и нажми «Получить» без доплаты.","Purchase saved. Make room and claim again at no charge."],
+ rifle_owned:["Винтовка в игровом инвентаре.","Rifle in game inventory."]
+});
+function rifleRow(inventory=false){
+ const r=data.rifle;
+ if(!r||(inventory&&!r.owned&&!r.paid))return "";
+ const cost=r.paid?0:r.price;
+ const disabled=r.owned||r.pending||!r.available||!data.ready||data.journal||(cost>0&&(data.cash==null||data.cash<cost));
+ const right=r.owned?t("В наличии","Owned"):r.pending?t("Выдача…","Pending…"):r.paid?t("Получить","Claim"):money(cost);
+ const sub=r.owned?t("В игровом инвентаре · ПКМ + ЛКМ · только животные","Game inventory · RMB + LMB · animals only")
+  :r.pending?msgs.rifle_pending[lang==="ru"?0:1]
+  :!r.available||!data.ready?msgs.rifle_offline[lang==="ru"?0:1]
+  :r.paid?t("Оплачено · забрать без доплаты","Paid · claim at no charge")
+  :t("Винтовка с дротиками · только животные · для текущего героя","Tranquilizer rifle · animals only · current character");
+ return button("Wildlife Laird 350",()=>act("buy_rifle",{hero:r.hero}),{icon:"◎",right,sub,disabled});
 }
-function supplies(){return heading(t("Мои припасы","My supplies"),t("Инвентарь Wildlife (отдельный от игры).","Wildlife inventory (separate from the game)."))+(Object.keys(data.supplies).length?Object.keys(data.supplies).map(k=>'<div class="row"><strong>'+esc(label(k))+'</strong><span class="chip">×'+counts(k)+'</span></div>').join(""):'<div class="empty">'+t("Рюкзак пуст","No supplies")+'</div>')+button(t("В магазин","Shop"),()=>push("shop"),{icon:"▣"})}
+function shop(){
+ return heading(t("Магазин Wildlife","Wildlife shop"))+rifleRow()+status()+
+ '<h2>'+t("Лакомства и уход","Treats and care")+'</h2>'+
+ buyTreat("ordinary")+buyTreat("premium")+buyTreat("elite")+
+ button(label("care"),()=>act("buy",{item:"care",count:1}),{right:money(data.items.care),disabled:data.cash==null||data.cash<data.items.care||data.journal})+data.pets.map(carrierUpgrade).join("")
+}
+function supplies(){
+ const rows=Object.keys(data.supplies).map(k=>'<div class="row"><strong>'+esc(label(k))+'</strong><span class="chip">×'+counts(k)+'</span></div>').join("");
+ const rifle=rifleRow(true);
+ return heading(t("Рюкзак","Inventory"))+rifle+status()+
+ (rows?'<h2>'+t("Припасы Wildlife","Wildlife supplies")+'</h2>'+rows:rifle?"":'<div class="empty">'+t("Рюкзак пуст","No supplies")+'</div>')+
+ button(t("В магазин","Shop"),()=>push("shop"),{icon:"▣"});
+}
 const trainingHelp={
  damage:["20 базового урона за укус, ещё +5 за уровень.","20 base damage per bite, plus 5 per level."],
  speed:["+10% к скорости следования и погони за уровень.","+10% follow and pursuit speed per level."],
@@ -450,6 +476,6 @@ window.addEventListener("keydown",e=>{
  if(code.length===8)accept(code);
 });
 setInterval(()=>{if(!busy&&(data?.retry>0||data?.calming)&&current().page==="treatChoice")act("state")},1000);
-setInterval(()=>{if(!busy&&data&&["heroSkills","home","care","pet","pets","equipment","transfer","shop"].includes(current().page))act("state")},1500);
+setInterval(()=>{if(!busy&&data&&["heroSkills","home","care","pet","pets","equipment","transfer","shop","supplies"].includes(current().page))act("state")},1500);
 act("state");
 })();

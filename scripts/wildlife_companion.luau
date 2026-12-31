@@ -148,6 +148,12 @@ return function(C,modelHash)
   if s.showNames~=nil and type(s.showNames)~="boolean" then return false end
   if s.socialEnabled~=nil and type(s.socialEnabled)~="boolean" then return false end
   if (s.predatorChoice~=nil and type(s.predatorChoice)~="boolean") or type(s.predatorTest)~="boolean" then return false end
+  if s.rifleLicenses~=nil then
+   if type(s.rifleLicenses)~="table" then return false end
+   for hero,paid in pairs(s.rifleLicenses) do
+    if type(hero)~="string" or not string.match(hero,"^hero_[%w_]+$") or paid~=true then return false end
+   end
+  end
   if s.handlers~=nil then
    if type(s.handlers)~="table" then return false end
    for key,h in pairs(s.handlers) do
@@ -1269,13 +1275,11 @@ return function(C,M,V)
   local name="weaponspec_wildlife_laird_350"
   local custom=V.joaat(name)
   local attackKey,reloadKey=V.joaat("INPUT_ATTACK"),V.joaat("INPUT_RELOAD")
-  local shopOK,shop=pcall(require,"shop")
   local sleeping={}
   local weapon,aim,guid=buffer.create(4),buffer.create(16),buffer.create(16)
-  local registered,listed=false,false
+  local registered=false
   local storePrice=500
-  local priceApplied,checkPriceAt=false,nil
-  local nextTry,attempts=0,0
+  local nextTry=0
   local loaded=buffer.create(4)
   local reloadAt,nextClipCheck=0,0
   local equipped=false
@@ -1287,128 +1291,87 @@ return function(C,M,V)
     return buffer.readi32(loaded,0)
    end
   end
-  local earlyPrice,nextAudit,lastSequence=false,0,0
-  local function applyStorePrice()
-   local status=get("VISE::_ITEM_COST_SET","u64,u64,u64->i32",custom,storePrice,base)
-   if status==1 or status==2 then priceApplied=true end
-   return status
-  end
-  local function auditStore()
-   if A.elapsed<nextAudit or not shop.observed_collections then return end
-   nextAudit=A.elapsed+2
-   local rows=optional(shop.observed_collections)
-   if type(rows)~="table" then return end
-   local found=false
-   for _,row in ipairs(rows) do
-    if row.sequence and row.sequence>lastSequence then
-     lastSequence=row.sequence
-     for _,hash in ipairs(row.sample_hashes or {}) do
-      local key=type(hash)=="number" and bit32.band(hash,0xffffffff)
-      if key==base or key==custom then
-       found=true
-       trace("gunshop",string.format("collection=%d item=%08X",row.sequence,key))
-      end
-     end
-    end
-   end
-   if found then
-    get("VISE::_STORE_ITEM_INFO","u64->i32",base)
-    get("VISE::_STORE_ITEM_INFO","u64->i32",custom)
-   end
+  -- Registration creates a private item. Nothing is published to a shop,
+  -- shop collection, item set or price table. Standard Laird stays untouched.
+  local function zeroDamage()
+   local tuning=V.weapon and V.weapon.tuning
+   local actual=tuning and optional(tuning.get_field,custom,"damage")
+   return type(actual)=="table" and actual.value==0
   end
   local function register()
-   if listed then
-    auditStore()
-    if checkPriceAt and A.elapsed>=checkPriceAt then
-     checkPriceAt=nil
-     get("VISE::_STORE_ITEM_INFO","u64->i32",custom)
-    end
-    return
-   end
-   if registered or A.elapsed<nextTry then return end
+   if registered and safeDart or A.elapsed<nextTry then return end
    nextTry=A.elapsed+5
-   if not shopOK or not shop.catalog_available() or not V.weapon.can_register() then return end
+   if not V.weapon or not V.weapon.can_register or not V.weapon.can_register() then return end
    local source=V.weapon.find(base)
    if not source or source.default_ammo~=standard or source.group~="GROUP_SNIPER" then return end
    if custom==base or custom==0 then return end
-   attempts+=1
-   -- Seed the cost before VISE clones the UI. Never delay save registration.
-   if not priceApplied then
-    local status=applyStorePrice()
-    earlyPrice=status==1
-    trace("gunshop","pre-registration price status="..tostring(status))
-   end
    if not registered then
-    for _,row in ipairs(V.weapon.list_registered()) do
-     if row.weapon_hash==custom and row.template_weapon_hash==base then registered=true end
+    local ok,info=V.weapon.register({name=name,spec=name,template=base,label="Wildlife Laird 350",droppable=true})
+    if not ok or type(info)~="table" or info.weapon_hash~=custom
+     or (info.item_hash or info.spec_hash)~=custom or (info.template_weapon_hash~=base and info.template_spec_hash~=base) then
+     trace("rifle","registration unavailable")
+     return
     end
-    if not registered then
-     local ok,info=V.weapon.register({name=name,spec=name,template=base,label="Wildlife Laird 350",droppable=true})
-     if not ok or not info or info.weapon_hash~=custom then
-      if attempts<=3 then trace("gunshop","register failed "..tostring(info)) end
-      return
-     end
-     registered=true
-    end
+    registered=true
    end
-   -- Registration queues the item's UI data. Publish the shop row on a later
-   -- tick, once the item database and cash record are available.
-   nextTry=A.elapsed+.5
-   -- Set capacity on the clone once, before the first reload.
    local tuning=V.weapon.tuning
-   if tuning and tuning.set_field and tuning.reset_field and custom~=base then
-    -- Only the cloned item. Never patch the template, player or target.
-    local wrote,resultDamage,err=pcall(tuning.set_field,custom,"damage",0)
-    tunedDamage=wrote and resultDamage==true
-    local actual=optional(tuning.get_field,custom,"damage")
-    safeDart=type(actual)=="table" and actual.value==0
-    trace("rifle","zero damage="..tostring(safeDart).." result="..tostring(err or resultDamage))
-    local ok,result,why=pcall(tuning.set_field,custom,"clip_size",1)
-    tunedClip=ok and result==true
-    trace("rifle","single clip="..tostring(tunedClip).." "..tostring(why or result))
+   if tuning and tuning.set_field and tuning.reset_field then
+    tunedDamage=optional(tuning.set_field,custom,"damage",0)==true or tunedDamage
+    safeDart=zeroDamage()
+    tunedClip=optional(tuning.set_field,custom,"clip_size",1)==true or tunedClip
+    trace("rifle","private registration zero_damage="..tostring(safeDart).." single_clip="..tostring(tunedClip))
    end
   end
-  local waitedForKey=false
-  local function publishRifle()
-   if not registered or listed or A.elapsed<nextTry then return end
-   nextTry=A.elapsed+2
-   if not player() or get("CAMERA::IS_SCREEN_FADED_OUT","->b")==true then return end
-   if not waitedForKey and optional(shop.is_key_valid,base)==true and optional(shop.is_key_valid,custom)==false then
-    -- Some builds only expose a synthetic key after the first store listing.
-    waitedForKey=true
-    trace("gunshop","item key pending, retrying after UI initialization")
-    return
-   end
 
-   local cost=earlyPrice and 1 or applyStorePrice()
-   earlyPrice=false
-   if cost~=1 then
-    if A.lastShopCost~=cost then trace("gunshop","waiting for cost record "..tostring(cost)) end
-    A.lastShopCost=cost
-    return
+  -- A receipt and a physical inventory entry are different. The game
+  -- completes grants asynchronously. Never grant from a poll or a save load.
+  local pending={}
+  local function inInventory(me)
+   return get("WEAPON::HAS_PED_GOT_WEAPON","h,u32,i32,b->b",me,custom,0,false)
+  end
+  function A.rifleState(licenses)
+   local hero=A.heroKey()
+   local me=player()
+   local status={price=storePrice,hero=hero,paid=hero and licenses and licenses[hero]==true or false}
+   if not me or not hero or not registered then return status end
+   local owned=inInventory(me)
+   status.owned=owned==true
+   if status.owned and pending[hero] then
+    trace("rifle","inventory confirmed hero="..hero)
+    pending[hero]=nil
    end
-   local price=get("VISE::_STORE_ITEM_ADD","u64,u64,u64->i32",custom,storePrice,base)
-   if price~=1 then return end
-   local category=optional(shop.item_category,base)
-   if type(category)=="number" and category~=0 then category=bit32.band(category,0xffffffff) else category=nil end
-   if category==0xffffffff then category=nil end
-   local ok,result=shop.add_item(custom,{
-    filter_mask_match=0,category_hash=category,price_override=storePrice,force_unlock=true
-   })
-   if not ok then
-    trace("gunshop","listing failed "..tostring(result))
-    return
+   status.pending=pending[hero]~=nil and A.elapsed<pending[hero]
+   status.available=owned==false and not status.pending and not A.storyBusy and safeDart
+    and get("ENTITY::IS_ENTITY_DEAD","h->b",me)==false
+    and has("VISE::_GIVE_ITEM_TO_PED") and has("PLAYER::DISABLE_PLAYER_FIRING")
+    and has("PAD::DISABLE_CONTROL_ACTION") and zeroDamage()
+   return status
+  end
+  function A.issueRifle(licenses,hero)
+   local status=A.rifleState(licenses)
+   if hero~=status.hero or not status.paid then return false,"refresh" end
+   if status.owned then return true,"rifle_owned" end
+   if status.pending then return true,"rifle_pending" end
+   local me=player()
+   if not me or not status.available then return false,"rifle_retry" end
+   -- fit 0 keeps existing equipment. Never swap, drop or remove another gun.
+   pending[hero]=A.elapsed+10
+   local accepted=get("VISE::_GIVE_ITEM_TO_PED","h,u32,i32,i32->i32",me,custom,1,0)
+   trace("rifle","grant hero="..hero.." accepted="..tostring(accepted))
+   if inInventory(me)==true then
+    pending[hero]=nil
+    trace("rifle","inventory confirmed hero="..hero)
+    return true,"rifle_owned"
    end
-   local sets=get("VISE::_ITEM_SET_ADD_LIKE","u64,u64->i32",custom,base)
-   listed=true
-   checkPriceAt=A.elapsed+5
-   trace("gunshop","Wildlife Laird 350 price=$"..storePrice.." sets="..tostring(sets))
-   for _,key in ipairs({base,custom}) do
-    trace("gunshop",string.format("item=%08X valid=%s category=%s pathset=%s costs=%s overrides=%s",key,
-     tostring(optional(shop.is_key_valid,key)),
-     tostring(optional(shop.item_category,key)),tostring(optional(shop.item_pathset,key)),
-     tostring(optional(shop.acquire_costs_count,key)),tostring(optional(shop.shop_overrides_count,key))))
-   end
+   if accepted==0 then pending[hero]=nil;return false,"rifle_retry" end
+   return true,"rifle_pending"
+  end
+  local function animalTarget(me,h)
+   return h~=me and exists(h)==true
+    and get("ENTITY::IS_ENTITY_A_PED","h->b",h)==true
+    and get("PED::IS_PED_A_PLAYER","h->b",h)==false
+    and get("ENTITY::GET_IS_ANIMAL","h->b",h)==true
+    and models[hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",h))]~=nil
   end
   -- Track the impact in the local frame of the nearest animal bone.
   local flight=nil
@@ -1658,7 +1621,7 @@ return function(C,M,V)
    return best
   end
   local function sedate(me,h,direct)
-   if not exists(h) then return false,"miss" end
+   if not animalTarget(me,h) then return false,"not_animal" end
    if sleeping[h] then return false,"sleeping" end
    local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",h)
    local entry=models[hashkey(model)]
@@ -1727,10 +1690,6 @@ return function(C,M,V)
     optional(V.weapon.tuning.reset_field,custom,"clip_size")
     tunedClip=false
    end
-   if priceApplied then
-    get("VISE::_ITEM_COST_CLEAR","u64->i32",custom)
-    priceApplied=false
-   end
    ray=nil
    A.wakeDarts()
    pollParts(true)
@@ -1752,6 +1711,7 @@ return function(C,M,V)
    end
   end
   local function launch(r,h,dest,direct)
+   if h and not animalTarget(r.owner,h) then h=nil end
    if not dest or not r.src then finishShot(r.owner,h,direct);return end
    local diff,len=delta(r.src,dest)
    if len<.01 then finishShot(r.owner,h,direct);return end
@@ -1833,10 +1793,8 @@ return function(C,M,V)
   local function reserve(me)
    return get("WEAPON::GET_PED_AMMO_BY_TYPE","h,u32->i32",me,standard)
   end
-  local function rifleTick()
+  local function rifleTick(heldBy)
    if not N.available() then return end
-   updateSleep()
-   checkRay()
    if pendingAmmo and A.elapsed>=pendingAmmo.at then
     local debit=pendingAmmo
     pendingAmmo=nil
@@ -1849,19 +1807,16 @@ return function(C,M,V)
     end
    end
    register()
-   publishRifle()
+   updateSleep()
+   checkRay()
    local me=player()
-   if not me or get("WEAPON::GET_CURRENT_PED_WEAPON","h,buf,i32,b->b",me,weapon,0,false)~=true
-    or buffer.readu32(weapon,0)~=custom then
+   if not me or me~=heldBy then
     if spare then discard(spare);spare=nil;nextSpare=0 end
     equipped=false;return
    end
-   -- Keep live rounds out of the dart path. Never rewrite a shared weapon or ammo spec.
-   if not call("PLAYER::DISABLE_PLAYER_FIRING","i32,b->",0,true) then return end
-   call("PAD::DISABLE_CONTROL_ACTION","i32,u32,b->",0,attackKey,true)
-   call("PAD::DISABLE_CONTROL_ACTION","i32,u32,b->",0,reloadKey,true)
    if not registered or A.storyBusy or not V.input then return end
    local pressed=optional(V.input.just_pressed,0x01)==true and optional(V.input.is_down,0x02)==true
+   if pressed and safeDart and not zeroDamage() then safeDart=false end
    if not safeDart then
     if pressed then bagNotice("Дротик отключён: урон не обнулён","Dart disabled: zero damage unconfirmed") end
     return
@@ -1904,6 +1859,15 @@ return function(C,M,V)
    if not pressed or ray or flight or wheel.open then return end
    local phone=V.gameui and V.gameui.phone
    if phone and phone.is_open and phone.is_open() then return end
+   -- Don't spend a dart on a person under the reticle. The first ray hit
+   -- and final target are checked independently, including after a switch.
+   if get("PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT","i32,buf->b",0,aim)==true then
+    local target=buffer.readstring(aim,0,16)
+    if exists(target) and get("ENTITY::IS_ENTITY_A_PED","h->b",target)==true and not animalTarget(me,target) then
+     bagNotice("Дротики действуют только на животных","Darts only work on animals")
+     return
+    end
+   end
    -- Emptying the live clip triggers the game's five-round automatic reload.
    -- Debit the shared ammo pool once and let the inventory update asynchronously.
    local before=reserve(me)
@@ -1920,8 +1884,22 @@ return function(C,M,V)
    nextClipCheck=reloadAt
    fire(me)
   end
+  local function guardedTick()
+   if not N.available() then return end
+   -- Suppress stock gunfire before any streaming, audio or dart work.
+   local me=player()
+   local holder
+   if me and get("WEAPON::GET_CURRENT_PED_WEAPON","h,buf,i32,b->b",me,weapon,0,false)==true
+    and buffer.readu32(weapon,0)==custom then
+    local blocked=call("PLAYER::DISABLE_PLAYER_FIRING","i32,b->",0,true)
+    local attack=call("PAD::DISABLE_CONTROL_ACTION","i32,u32,b->",0,attackKey,true)
+    call("PAD::DISABLE_CONTROL_ACTION","i32,u32,b->",0,reloadKey,true)
+    if blocked and attack then holder=me end
+   end
+   rifleTick(holder)
+  end
   function A.updateRifle()
-   local ok,err=pcall(rifleTick)
+   local ok,err=pcall(guardedTick)
    if not ok and A.rifleError~=err then
     trace("rifle",tostring(err))
     A.rifleError=err
@@ -4159,9 +4137,15 @@ return function(C,M,A,V)
  local function state()
   local result=M.copy(s); result.journal=s.journal~=nil
   result.handlers=nil
+  result.rifleLicenses=nil
+  result.rifle=A.rifleState(s.rifleLicenses)
   result.skillsHero=M.progress(s,A.heroKey())
   result.walkId=walk and walk.id
    result.cash,result.wallet,result.bank=A.balance(); result.note=note; result.ready=A.ready>=C.minimumReady
+   if result.note=="rifle_pending" or result.note=="rifle_retry" or result.note=="rifle_owned" then
+    local r=result.rifle
+    result.note=r.owned and "rifle_owned" or r.pending and "rifle_pending" or r.paid and "rifle_retry" or "ready"
+   end
    result.handoverProbe=handoverProbe
   result.candidate=nil; result.scanInfo=A.scanInfo
   if A.candidate and A.elapsed<=A.candidate.untilTime then result.candidate={species=A.candidate.species,model=A.candidate.model} end
@@ -4265,6 +4249,24 @@ return function(C,M,A,V)
    end
   if A.calming and op~="walk_cancel" then return false,"calming" end
 
+  if op=="buy_rifle" then
+   if A.storyBusy then return false,"story_busy" end
+   if s.journal then return false,"payment_locked" end
+   local r=A.rifleState(s.rifleLicenses)
+   if not r.hero or a.hero~=r.hero then return false,"refresh" end
+   if r.owned then return true,"rifle_owned" end
+   if r.pending then return true,"rifle_pending" end
+   if not r.available or A.ready<C.minimumReady then return false,"rifle_offline" end
+   if not r.paid then
+    local nextState=M.copy(s)
+    nextState.rifleLicenses=nextState.rifleLicenses or {}
+    nextState.rifleLicenses[r.hero]=true
+    local ok,reason=pay(nextState,r.price,op)
+    if not ok then return false,reason end
+    A.trace("rifle","paid hero="..r.hero.." price="..r.price)
+   end
+   return A.issueRifle(s.rifleLicenses,r.hero)
+  end
   if op=="calibrate_bed" then return A.calibrateBed() end
   if op=="collar" or op=="toggle_collar" then return false,"unavailable" end
   if op=="upgrade" or (op=="buy" and a.item~="care" and a.item~="ordinary" and a.item~="premium" and a.item~="elite") or (op=="transfer" and a.direction=="in" and a.item~="care") then return false,"invalid" end
