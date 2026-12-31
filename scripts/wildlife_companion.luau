@@ -1,4 +1,4 @@
--- Wildlife Companion 1.0.3 | original game logic; phone-kit dependency
+-- Wildlife Companion 1.0.4 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -339,7 +339,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 1.0.3 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 1.0.4 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -526,9 +526,9 @@ return function(C,M,V)
   end
  local wheel={index=1,choice=0,open=false}
  A.wheel=wheel
- local wheelOps={"summon","follow","stay","attack","dismiss","cancel","fetch_bag","drop_bag"}
- local wheelRu={"Призвать","За мной","Ждать","Атаковать","Домой","Отмена","Взять","Вернуть"}
- local wheelEn={"Summon","Follow","Stay","Attack","Home","Cancel","Fetch","Return"}
+ local wheelOps={"summon","follow","stay","attack","dismiss","cancel","fetch_bag","drop_bag","carry_pet"}
+ local wheelRu={"Призвать","За мной","Ждать","Атаковать","Домой","Отмена","Взять","Вернуть","На руки"}
+ local wheelEn={"Summon","Follow","Stay","Attack","Home","Cancel","Fetch","Return","Pick up"}
  local petMarks={
   dog={-1.5,-4.5,3,1,-4.5,-3.5,9,1,-5.5,-2.5,11,1,-5.5,-1.5,2,4,-2.5,-1.5,5,1,3.5,-1.5,2,4,-2.5,-0.5,1,1,-0.5,-0.5,1,1,1.5,-0.5,1,1,-2.5,0.5,5,1,-2.5,1.5,2,1,0.5,1.5,2,1,-2.5,2.5,1,1,1.5,2.5,1,1,-1.5,3.5,3,1},
   pig={-5.5,-5,2,1,3.5,-5,2,1,-5.5,-4,11,1,-4.5,-3,9,1,-5.5,-2,11,1,-5.5,-1,2,1,-2.5,-1,5,1,3.5,-1,2,1,-5.5,0,4,1,1.5,0,4,1,-5.5,1,3,2,-1.5,1,3,1,2.5,1,3,2,-1.5,2,1,1,0.5,2,1,1,-4.5,3,2,1,-1.5,3,3,1,2.5,3,2,1,-3.5,4,2,1,1.5,4,2,1},
@@ -606,15 +606,16 @@ return function(C,M,V)
   disk(cx,cy,r*1.006,{70,108,124,1})
   disk(cx,cy,r,{15,32,45,1})
   local blue={79,198,255,1}
-  for i=1,8 do
-   local angle=(i-1)*math.pi/4-math.pi/2
+  for i=1,#wheelOps do
+   local angle=(i-1)*2*math.pi/#wheelOps-math.pi/2
    local x,y=cx+math.cos(angle)*r*.714,cy+math.sin(angle)*r*.714
    local enabled=wheel.allowed[i]
    local selected=i==wheel.choice and enabled
    local keyY=y-r*.072
    disk(x,keyY,r*.082,selected and blue or (enabled and {44,75,92,1} or {32,49,63,1}))
    textAt(tostring(i),x,keyY-r*.009,r*.095,selected and dark or (enabled and white or muted))
-   fit(labels[i],x,y+r*.092,r*.09,r*.405,enabled and white or muted)
+   local label=i==9 and wheel.putDown and (wheel.lang=="en" and "Put down" or "Опустить") or labels[i]
+   fit(label,x,y+r*.092,r*.09,r*.405,enabled and white or muted)
   end
   disk(cx,cy,r*.432,{65,116,122,1})
   disk(cx,cy,r*.422,dark)
@@ -627,7 +628,7 @@ return function(C,M,V)
   end
   fit(wheel.pet.name,cx,cy+r*.015,r*.132,r*.74,white)
   textAt(wheel.index.." / "..wheel.count,cx,cy+r*.164,r*.085,mint)
-  local hint=wheel.pad and "LB / RB   •   RS" or (wheel.lang=="en" and "PgUp / PgDn   •   1–8   •   Release G" or "PgUp / PgDn   •   1–8   •   Отпусти G")
+  local hint=wheel.pad and "LB / RB   •   RS" or (wheel.lang=="en" and "PgUp / PgDn   •   1–9   •   Release G" or "PgUp / PgDn   •   1–9   •   Отпусти G")
   Draw.round_rect(cx-r,cy+r*1.083,2*r,r*.182,r*.091,{9,21,31,.94})
   fit(hint,cx,cy+r*1.174,r*.087,r*1.84,white)
   wheel.drawn=true
@@ -670,7 +671,9 @@ return function(C,M,V)
    if wheel.open then
     wheel.open=false
     local i=wheel.choice
-    if (wheel.drawn or i==4 or i==7 or i==8) and i>=1 and i<=8 and i~=6 and wheel.allowed[i] then return wheelOps[i],wheel.pet,wheel.target end
+    if (wheel.drawn or i==4 or i==7 or i==8 or i==9) and i>=1 and i<=#wheelOps and i~=6 and wheel.allowed[i] then
+     return i==9 and wheel.putDown and "put_down" or wheelOps[i],wheel.pet,wheel.target
+    end
    end
    return
   end
@@ -700,13 +703,17 @@ return function(C,M,V)
   wheel.allowed={not A.pending[id] and not A.active[id] and not A.blocked(wheel.pet.species),active,active,active and A.active[id]~=nil and not A.active[id].temporary and A.canAttack(aimed), (active or (A.active[id] and A.active[id].pauseAt~=nil and not A.active[id].cleanup) or A.pending[id]~=nil) and A.bagState(id)~="carried" and A.bagState(id)~="release_pending",true}
   wheel.allowed[7]=active and A.hasBagSpace(wheel.pet) and not A.fetching(id)
   wheel.allowed[8]=A.bagState(id)=="carried" or A.bagState(id)=="release_pending"
+  local petState=A.active[id]
+  local ride=petState and petState.ride
+  wheel.putDown=ride and ride.method=="carry" and not ride.exiting
+  wheel.allowed[9]=wheel.putDown or (active and petState and not petState.temporary and not ride and A.portable(wheel.pet))
   if step~=0 then wheel.choice=0 end
-  if key.just_pressed(0x25) then wheel.choice=wheel.choice<=1 and 8 or wheel.choice-1 end
-  if key.just_pressed(0x27) then wheel.choice=wheel.choice%8+1 end
-  for i=1,8 do if key.just_pressed(0x30+i) then wheel.choice=i end end
+  if key.just_pressed(0x25) then wheel.choice=wheel.choice<=1 and #wheelOps or wheel.choice-1 end
+  if key.just_pressed(0x27) then wheel.choice=wheel.choice%#wheelOps+1 end
+  for i=1,#wheelOps do if key.just_pressed(0x30+i) then wheel.choice=i end end
   if pad then
    local x,y=optional(key.pad_axis,"RX") or 0,optional(key.pad_axis,"RY") or 0
-   if x*x+y*y>.32 then wheel.choice=math.floor(math.atan2(x,y)*4/math.pi+.5)%8+1 end
+   if x*x+y*y>.32 then wheel.choice=math.floor(math.atan2(x,y)*#wheelOps/(2*math.pi)+.5)%#wheelOps+1 end
   end
   if wheel.choice~=4 then
    wheel.target=nil
@@ -2430,7 +2437,15 @@ return function(C,M,V)
    local inverse={-rot[1],-rot[2],-rot[3],rot[4]}
    local desired=unit(turn(inverse,{-side,.36,.15}))
    local hand=aim(direction,desired)
-   if not hand or hand[4]<.76 then return end
+   if not hand then return end
+   -- Keep both palms supporting the pet even if a relaxed wrist starts far off.
+   if hand[4]<.76 then
+    local axis=unit(hand)
+    if not axis then return end
+    local v=mul(axis,math.sqrt(1-.76*.76))
+    hand={v[1],v[2],v[3],.76}
+    desired=unit(turn(hand,direction))
+   end
    if index and little then
     -- The hand skeleton is mirrored. Roll the palm toward the belly while
     -- keeping the fingers aimed inward, without overtwisting the wrist.
@@ -2481,8 +2496,9 @@ return function(C,M,V)
     local neck=joint(rig.ped,"Neck_1",39317) or joint(rig.ped,"Head",31086)
     if not hip or not neck then return end
     local back=sub(neck.pos,hip.pos)
-    transportLog(ride,"seat check",string.format("back_angle=%.1f front_z=%.3f,%.3f",
-     math.deg(math.atan2(back[3],back[2])),left.pos[3]-rig.cushion,right.pos[3]-rig.cushion))
+    local head=joint(rig.ped,"Head",31086) or neck
+    transportLog(ride,"seat check",string.format("back_angle=%.1f front_z=%.3f,%.3f head_z=%.3f",
+     math.deg(math.atan2(back[3],back[2])),left.pos[3]-rig.cushion,right.pos[3]-rig.cushion,head.pos[3]-rig.cushion))
    end
   end
   function P.update(a)
@@ -2514,8 +2530,8 @@ return function(C,M,V)
    local chest=spine and spine.pos[3] or .31
    local small=p.species=="rabbit" or p.species=="skunk"
    local spread=small and .095 or .15
-   local forward=small and .32 or .36
-   local support=math.clamp(chest-.21,.035,.23)
+   local forward=small and .29 or .34
+   local support=math.clamp(chest-.115,.12,.27)
    local belly=small and .065 or .11
    local pelvis=joint(a.h,"Pelvis",11816)
    local shoulder=joint(a.h,"Spine3",24818) or joint(a.h,"Spine2",24817)
@@ -2534,7 +2550,7 @@ return function(C,M,V)
     for _,side in ipairs({-1,1}) do
      local arm=limb(h,side,false)
      if not arm then break end
-     local palm={side*spread,forward,support}
+     local palm={side*(spread+.025),forward-.025,support-.012}
      goals[side]=palm
      local goal=sub(palm,arm.upper.pos)
      local rot=solve(rows,h,arm,goal,{side*.65,-.25,-1},{0,0,0,1})
@@ -2569,9 +2585,15 @@ return function(C,M,V)
    local back=sub(neck.pos,pelvis.pos)
    if back[2]<.085 or back[2]>1.1 then return false end
    local small=A.portable(p)
-   local height=math.clamp(length(back)*.29,.07,.19)
-   local hipY=small and -.055 or -.11
-   local angle=math.clamp(math.rad(small and 50 or 58)-math.atan2(back[3],back[2]),0,math.rad(52))
+   local height=math.clamp(length(back)*.22,.055,.14)
+   local hipY=small and -.055 or -.155
+   local angle=math.clamp(math.rad(small and 45 or 42)-math.atan2(back[3],back[2]),0,math.rad(40))
+   -- Counter-rotate the neck below. Its world-space offset to the head
+   -- stays fixed, so reserve that much space above the rotated back.
+   local head=joint(h,"Head",31086)
+   local rise=head and math.clamp(head.pos[3]-neck.pos[3],0,.32) or .12
+   local limit=math.asin(math.clamp((.59-height-rise)/length(back),0,1))
+   angle=math.min(angle,math.max(0,limit-math.atan2(back[3],back[2])))
    local legs={}
    for _,side in ipairs({-1,1}) do
     for _,rear in ipairs({false,true}) do
@@ -2712,7 +2734,7 @@ return function(C,M,V)
   local index,x,y,z=vehicleBone(car,name)
   if not index or (seat==1 and x>=-.08) or (seat~=1 and x<=.08) then return end
   local small=A.portable(p)
-  local inward,lift=small and .055 or .09,small and .065 or .095
+  local inward,lift=small and .055 or .07,small and .045 or .015
   local centered=x<0 and math.min(-.08,x+inward) or math.max(.08,x-inward)
   return centered,y-(small and .015 or .075),z+lift
  end
@@ -2761,6 +2783,19 @@ return function(C,M,V)
   end
   return false
  end
+ local function phoneDrawn(me)
+  if ui and ui.phone and optional(ui.phone.is_open)==true then return true end
+  return me and has("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK")
+   and get("PED::IS_PED_RUNNING_MOBILE_PHONE_TASK","h,b->b",me,false)==true
+ end
+ local function updateCarry(a)
+  local ride=a.ride
+  if not ride or ride.exiting then return end
+  if ride.method=="carry" and phoneDrawn(a.owner) then
+   local released=A.releaseAttachedRide(a,false,"phone_open")
+   A.transportNote=released and "carry_down" or "carry_returning"
+  elseif ride.rig then Posture.update(a) end
+ end
  function A.carry(p,release)
   local a,me=A.active[p.id],player()
   if not a or not me or a.owner~=me or not same(a.h,a.model) then return false,"not_active" end
@@ -2769,7 +2804,7 @@ return function(C,M,V)
    local restored=A.releaseAttachedRide(a,false,"put_down")
    return true,restored and "carry_down" or "carry_returning"
   end
-  if not A.portable(p) or a.ride or not transportReady(a,p,me) then return false,"carry_unavailable" end
+  if phoneDrawn(me) or not A.portable(p) or a.ride or not transportReady(a,p,me) then return false,"carry_unavailable" end
   if not onFoot(me) or get("ENTITY::IS_ENTITY_DEAD","h->b",me)~=false or dist(a.h,me)>2.5
    or reserved(me,"carry",nil) then return false,"carry_near" end
   local model=hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",me))
@@ -2791,7 +2826,13 @@ return function(C,M,V)
   local visible=get("ENTITY::IS_ENTITY_VISIBLE","h->b",a.h)
   if ride.method=="hidden" then return collision==true and visible==false end
   local attached=attachedToParent(a,ride)
-  if attached==true then ride.wasAttached=true end
+  if attached==true then
+   ride.wasAttached=true
+   if ride.method=="seat" then
+    if visible==false then call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,true) end
+    if collision==false then call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",a.h,false,true,false) end
+   end
+  end
   if attached~=true or collision~=true or visible~=true or not A.visible(a.h) then return false end
   local x,y,z=coords(a.h)
   local u,v,w
@@ -2819,7 +2860,18 @@ return function(C,M,V)
    end
    if not reason then
     local confirmed,delta=verifyTransport(a,ride)
-    if not confirmed and A.elapsed>=ride.deadline then
+    -- Streaming and camera switches can briefly lose the drawable or a transform.
+    -- A real occupant or an owner change still takes precedence above.
+    if ride.method=="seat" then
+     if confirmed then
+      if ride.missedAt then transportLog(ride,"recovered") end
+      ride.missedAt=nil
+     elseif not ride.missedAt then
+      ride.missedAt=A.elapsed
+      transportLog(ride,"rechecking","position_error="..tostring(delta))
+     end
+    end
+    if not confirmed and A.elapsed>=ride.deadline and (not ride.missedAt or A.elapsed-ride.missedAt>=1.5) then
      reason=ride.confirmed and "lost" or "unconfirmed"
      transportLog(ride,reason,"position_error="..tostring(delta))
     elseif confirmed and not ride.confirmed then
@@ -2832,9 +2884,16 @@ return function(C,M,V)
     local released=A.releaseAttachedRide(a,false,reason)
     if not released then return true end
     if ride.method=="carry" then
-     if reason~="put_down" then A.transportNote=ride.confirmed and "carry_down" or "carry_unavailable" end
+     if reason=="phone_open" then A.transportNote="carry_down"
+     elseif reason~="put_down" then A.transportNote=ride.confirmed and "carry_down" or "carry_unavailable" end
     elseif car==ride.parent and transportReady(a,p,me) and a.mode=="follow"
      and (reason=="lost" or reason=="unconfirmed" or reason=="native_error" or reason=="seat_occupied") then
+     if ride.method=="seat" then
+      a.retryRide=A.elapsed+.5
+      a.failedSeat={car=car,seat=ride.seat,untilTime=A.elapsed+3}
+      transportLog(ride,"retry when stopped","reason="..reason)
+      return false
+     end
      a.rejectedRide=car
      if ride.method~="hidden" then return startHidden(a,p,car,ride.parentModel) end
     end
@@ -2856,7 +2915,7 @@ return function(C,M,V)
   if a.mode~="follow" or A.waterOnly(p) or A.elapsed<(a.retryRide or 0) then return false end
   a.retryRide=A.elapsed+1
   if car==nil then return false end
-  if not N.handle_valid(car) then a.rejectedRide=nil;return false end
+  if not N.handle_valid(car) then a.rejectedRide=nil;a.failedSeat=nil;a.waitingSeat=nil;return false end
   if car==a.rejectedRide or not exists(car) or not slow(car,1) or dist(a.h,car)>8 or not transportReady(a,p,me) then return false end
   local model=hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",car))
   if not model or not (cargoVehicle(model) or get("0x53852E42645E00E9","u64->b",model)==true) then return false end
@@ -2880,13 +2939,21 @@ return function(C,M,V)
    local count=get("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS","h->i32",car)
    if type(count)=="number" and count>=1 and count<=15 then
     for seat=0,math.min(count-1,2) do
+     local failed=a.failedSeat
+     if failed and failed.car==car and failed.seat==seat and A.elapsed<failed.untilTime then continue end
      if reserved(car,"seat",seat) or not passengerSeatFree(car,seat) then continue end
      local name=seatBones[seat]
      local x,y,z=seatTarget(p,car,name,seat)
-     if x and requestAttachedRide(a,p,car,model,"seat",seat,name,x,y,z) then return true end
+     if x and requestAttachedRide(a,p,car,model,"seat",seat,name,x,y,z) then a.waitingSeat=nil;return true end
      trace("ride","id="..p.id.." seat unavailable seat="..seat.." model="..tostring(model).." anchor="..name)
     end
    end
+   if a.waitingSeat~=car then
+    a.waitingSeat=car
+    trace("ride","id="..p.id.." waiting for visible seat model="..tostring(model))
+    bagNotice("Нет доступного места. Питомец остаётся снаружи.","No usable seat. Your pet stays outside.")
+   end
+   return false
   end
   return startHidden(a,p,car,model)
  end
@@ -2982,7 +3049,7 @@ return function(C,M,V)
    return
   end
   for _,a in pairs(A.active) do
-   if a.ride and a.ride.rig then Posture.update(a) end
+   if a.ride then updateCarry(a) end
   end
   if A.elapsed-(A.lastSweep or -10)<.25 then return end; A.lastSweep=A.elapsed
   local me=player()
@@ -3399,7 +3466,7 @@ return function(C,M,A,V)
   end
   local function action(op,a)
    if op=="state" then return true,"ready" end
-   if A.storyBusy and (op=="carry_pet" or op=="put_down" or op=="calibrate_bed" or op=="summon" or op=="dismiss" or op=="follow" or op=="stay" or op=="walk" or op=="attention" or op=="handover_probe") then return false,"story_busy" end
+   if A.storyBusy and (op=="calibrate_bed" or op=="summon" or op=="dismiss" or op=="follow" or op=="stay" or op=="walk" or op=="attention" or op=="handover_probe") then return false,"story_busy" end
    if op=="tame" then return false,"invalid" end
    if op=="debug_roll" and type(a.enabled)=="boolean" then
     debugRoll=a.enabled;A.trace("debug","DEBUG 100% enabled="..tostring(debugRoll));return true,"done"
@@ -3409,12 +3476,8 @@ return function(C,M,A,V)
     if not p then return false,"no_pet" end
     return A.report(p)
    end
-  if A.calming and op~="walk_cancel" and op~="put_down" then return false,"calming" end
-  if op=="carry_pet" or op=="put_down" then
-   local p=M.pet(s,a.id)
-   if not p then return false,"no_pet" end
-   return A.carry(p,op=="put_down")
-  end
+  if A.calming and op~="walk_cancel" then return false,"calming" end
+
   if op=="calibrate_bed" then return A.calibrateBed() end
   if op=="collar" or op=="toggle_collar" then return false,"unavailable" end
   if op=="upgrade" or (op=="buy" and a.item~="care" and a.item~="ordinary" and a.item~="premium" and a.item~="elite") or (op=="transfer" and a.direction=="in" and a.item~="care") then return false,"invalid" end
@@ -3500,7 +3563,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.3: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.4: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -3508,7 +3571,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="1.0.3"
+  v.backend="1.0.4"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -3602,7 +3665,10 @@ return function(C,M,A,V)
     if not A.wheelError then A.wheelError=true; V.log("Wildlife wheel: "..tostring(op)) end
    elseif op and pet and M.pet(s,pet.id)==pet then
     local ran,done,msg
-    if op=="fetch_bag" then ran,done,msg=pcall(A.fetchBag,pet)
+    if op=="carry_pet" or op=="put_down" then
+     if A.storyBusy then ran,done,msg=true,false,"story_busy"
+     else ran,done,msg=pcall(A.carry,pet,op=="put_down") end
+    elseif op=="fetch_bag" then ran,done,msg=pcall(A.fetchBag,pet)
     elseif op=="drop_bag" then
      ran,done,msg=pcall(A.returnBag,pet)
      if ran and done and V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",s.lang=="en" and "Pick up the bag by your pet." or "Подбери сумку рядом с питомцем.",nil,3) end
@@ -3612,7 +3678,9 @@ return function(C,M,A,V)
     if ran and done then pcall(A.whistle,op) end
     A.trace("wheel","op="..op.." id="..pet.id.." result="..note)
     local messages={no_ground={"Надень сумку и сбрось рядом. Нужна свободная сумка.","Wear and drop a free bag nearby."},busy_fetch={"Передача уже идёт.","Transfer busy."},no_carrier={"Нужен спокойный питомец рядом.","Bring your pet closer, out of combat."},bag_error={"Проверь сумку рядом с питомцем.","Check the bag by your pet."},water_only={"Нужен исходный водный питомец рядом.","Original aquatic pet required."},recall_retry={"Проверяем питомца. Повтори через 2 с.","Checking pet. Retry in 2 s."}}
-    messages.put_down_first={"Сначала опусти питомца в iFruit → Wildlife.","Put the pet down in iFruit → Wildlife first."}
+    messages.put_down_first={"Сначала опусти питомца через G + 9.","Use G + 9 to put the pet down first."}
+    messages.carry_near={"Подойди пешком на 2,5 м. Нести можно одного.","Approach within 2.5 m on foot. Carry one pet at a time."}
+    messages.carry_unavailable={"Закрой телефон и подойди к свободному питомцу.","Close the phone and approach a free pet."}
     messages.pet_in_car={"Останови машину и выйди вместе с питомцем.","Stop the car and exit together."}
     messages.attack_home={"Питомец дома. Сначала G + 1.","Pet at home. Use G + 1 first."}
     messages.aim_lost={"Удерживай ПКМ на цели и нажми G + 4.","Hold aim on the target and press G + 4."}
@@ -3718,11 +3786,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 1.0.3: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 1.0.4: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 1.0.3 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 1.0.4 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()

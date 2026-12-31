@@ -1,4 +1,4 @@
-# Wildlife Companion 1.0.3
+# Wildlife Companion 1.0.4
 
 Release for single-player GTA VI 1.0.2.1 with VODKA/VISE 1.2.1 and Phone-kit 0.3.0.
 
@@ -13,7 +13,7 @@ For a rollback, close the Runner, run `UNINSTALL.bat`, and install the earlier Z
 ## In-game controls
 
 - **Tame:** Buy treats in Wildlife → Shop and set the preferred treat in **Choose treat**. Approach a supported animal within 3 m and press **Ctrl+T**. The attempt consumes one compatible treat from Wildlife's supplies.
-- **Companion wheel:** Hold **G**, select a companion with **Page Up / Page Down**, press **1–8**, and release **G**. The wheel labels show the commands.
+- **Companion wheel:** Hold **G**, select a companion with **Page Up / Page Down**, press **1–9**, and release **G**. The wheel labels show the commands.
 - **Fetch a duffle:** Buy the companion's bag carrying upgrade, wear an empty in-game duffle for at least one second, and drop it in the game's normal way. Stay within 12 m of the bag. Select a nearby companion, use **G + 7**, then release **G**. Use **G + 8** to return the bag. Test with an empty bag before trying valuables.
 - **Car rides:** With a supported small companion following you, enter a stopped car with a free passenger seat. Stop before exiting so the companion can get out.
 - **Character skills:** Level-ups cost 100, 150, 200, and 250 XP. Existing levels and relative progress carry forward.
@@ -22,9 +22,9 @@ If the bag command fails, keep the bag visible on the ground and send the releva
 
 ### Visible transport and carrying
 
-Board a stopped car with your companion nearby and following. Supported small and medium animals use a free passenger seat anchor. In iFruit → Wildlife → your pet, use **Pick up** and **Put down** for a rabbit or another eligible small pet. The carry pose fits both arms to the pet. The seat pose folds the legs and raises the chest. These use VISE skeletal overrides. If a rig cannot be measured, the card shows that only the attachment is active. Check `pose applied` or `pose unavailable` in vise.log.
+Board a stopped car with your companion nearby and following. Supported small and medium animals use a free passenger seat anchor. If no seat works, the pet stays outside and retries nearby at a stop. Approach within 2.5 m, hold **G**, select the pet with **PgUp/PgDn**, press **9** and release **G**. Repeat to put the pet down, or open the phone. The carry pose fits both arms to the pet. The seat pose folds the legs and raises the chest. These use VISE skeletal overrides. If a rig cannot be measured, the card shows that only the attachment is active. Check `pose applied` or `pose unavailable` in vise.log.
 
-To enable visible transport for a large pet that fits, drive a Bison, Bobcat XL, Caracara 4x4 or Sandking with an open bed. Park, stand in the center of the bed and select **Mark pickup bed** in Wildlife settings, then get back in with your companion nearby. The position is kept for that vehicle in the current session. Wildlife reports hidden transport separately when no suitable visible anchor is available.
+To enable visible transport for a large pet that fits, drive a Bison, Bobcat XL, Caracara 4x4 or Sandking with an open bed. Park, stand in the center of the bed and select **Mark pickup bed** in Wildlife settings, then get back in with your companion nearby. The position is kept for that vehicle in the current session. Wildlife reports hidden transport separately for pets outside the cabin list.
 
 For a transport issue, send the matching lines from `vise.log`. Methods `seat`, `bed`, and `carry` confirm a visible attachment. Method `hidden` records fallback transport. Attach failures include the anchor, offset and position error when available.
 
