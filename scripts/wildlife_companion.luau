@@ -3335,7 +3335,7 @@ return function(C,M,V)
    local dx=leg.side*math.min(width*.35,leg.rear and .025 or .008)
    local near=math.sqrt(math.max(0,minimum^2-dz*dz-dx*dx))
    local far=math.sqrt(math.max(0,width*width-dx*dx))
-   local dy=leg.pawY-leg.forward-base[2]
+   local dy=leg.pawY+(leg.foreTrim or 0)-leg.forward-base[2]
    if math.abs(dy)<near then
     -- Fold the hocks back; forefeet prefer the forward solution if it fits.
     local frontEdge=hipY+base[2]+near+leg.forward
@@ -3464,6 +3464,8 @@ return function(C,M,V)
      local goal
      if dog then
       goal=pawGoal(leg,base,height,hipY)
+      -- Reference the reachable contact, not an unreachable ideal stance.
+      leg.restY=leg.restY or (base[2]+goal[2]+leg.forward)
      else
       local pawY=leg.rear and height*.55 or math.clamp(back[2]*.74,.16,.41)
       local dz=.035-height-base[3]
@@ -3501,6 +3503,7 @@ return function(C,M,V)
     -- Sample only the five contact/clearance points in the vehicle frame.
     local rig=ride.rig
     local floorZ=ride.target[3]
+    local hipAnchor=ride.target[2]+hipY
     rig.contacts=legs
     local lean,previous=0,nil
     local function aboveSeat(j)
@@ -3524,8 +3527,18 @@ return function(C,M,V)
       if nextLean~=lean then lean=nextLean;changed=true end
      else previous=nil end
      for _,leg in ipairs(legs) do
-      local z=aboveSeat(leg.contact)
-      local err=z and leg.pad-z
+      local _,y,z=localPoint(ride.parent,boneWorld(h,leg.contact.index))
+      local err=z and leg.pad-(z-floorZ)
+      -- Filter idle stride in vehicle space. Preserve toe length and reach limits.
+      local slip=y and hipAnchor+leg.restY-y
+      if slip and math.abs(slip)>.018 and math.abs(slip)<.12 then
+       if leg.lastSlip and slip*leg.lastSlip>0 then
+        local old=leg.foreTrim or 0
+        leg.foreTrim=math.clamp(old+math.clamp(slip*.4,-.007,.007),-.035,.035)
+        if old~=leg.foreTrim then changed=true end
+       end
+       leg.lastSlip=slip
+      else leg.lastSlip=nil end
       -- Require two samples in the same direction. Ignore a missing
       -- skeleton, large jumps and short motions such as breathing.
       if err and math.abs(err)>.014 and math.abs(err)<.13 then
@@ -3553,6 +3566,7 @@ return function(C,M,V)
    transportLog(ride,"seat fit",string.format("pitch=%.1f hip=%.3f nod=%.1f room=%.3f head_limit=%.3f toes=%d",
     math.deg(angle),height,math.deg(nod),ride.room or -1,budget,contacts))
    local target=ride.target
+   if dog then target[1]=target[1]-math.clamp(pelvis.pos[1],-.075,.075) end
    target[2]=target[2]+hipY-pelvis.pos[2]
    target[3]=target[3]+height-pelvis.pos[3]
    return true
@@ -3652,8 +3666,9 @@ return function(C,M,V)
   end
   if method=="seat" and not Posture.seat(a,p,ride) then
    transportLog(ride,"pose unavailable",ride.poseIssue or "skeleton or pose service")
+   if p.species=="dog" then return false end
   end
-  return beginTransport(a,ride,tx-cx,ride.target[2]-cy,ride.target[3]-cz)
+  return beginTransport(a,ride,ride.target[1]-cx,ride.target[2]-cy,ride.target[3]-cz)
  end
  local function seatTarget(p,car,name,seat)
   local index,x,y,z=vehicleBone(car,name)
@@ -3837,11 +3852,38 @@ return function(C,M,V)
   local model=hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",car))
   if not model or not (cargoVehicle(model) or get("0x53852E42645E00E9","u64->b",model)==true) then return false end
   if largeRide[p.species] then
-   if cargoVehicle(model) then return startHidden(a,p,car,model) end
+   if bedPoint and bedPoint.owner==me and bedPoint.parent==car and bedPoint.parentModel==model and not reserved(car,"bed",nil) then
+    local dx,dy,dz=bedFits(p)
+    if dx and requestAttachedRide(a,p,car,model,"bed",nil,"calibrated_bed",bedPoint.x+dx,bedPoint.y+dy,bedPoint.z+dz) then return true end
+   end
+   if cargoVehicle(model) then
+    trace("ride","id="..p.id.." bed unavailable model="..tostring(model))
+    return startHidden(a,p,car,model)
+   end
    a.rejectedRide=car
    if A.elapsed>=(A.nextCargoNotice or 0) then
     A.nextCargoNotice=A.elapsed+4
     bagNotice("Крупному питомцу нужен грузовой транспорт.", "Large pets need a cargo vehicle.")
+   end
+   return false
+  end
+  if cabinSpecies[p.species] then
+   local count=get("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS","h->i32",car)
+   if type(count)=="number" and count>=1 and count<=15 then
+    for seat=0,math.min(count-1,2) do
+     local failed=a.failedSeat
+     if failed and failed.car==car and failed.seat==seat and A.elapsed<failed.untilTime then continue end
+     if reserved(car,"seat",seat) or not passengerSeatFree(car,seat) then continue end
+     local name=seatBones[seat]
+     local x,y,z=seatTarget(p,car,name,seat)
+     if x and requestAttachedRide(a,p,car,model,"seat",seat,name,x,y,z) then a.waitingSeat=nil;return true end
+     trace("ride","id="..p.id.." seat unavailable seat="..seat.." model="..tostring(model).." anchor="..name)
+    end
+   end
+   if a.waitingSeat~=car then
+    a.waitingSeat=car
+    trace("ride","id="..p.id.." waiting for visible seat model="..tostring(model))
+    bagNotice("Нет доступного места. Питомец остаётся снаружи.","No usable seat. Your pet stays outside.")
    end
    return false
   end
@@ -4406,7 +4448,7 @@ return function(C,M,A,V)
    end
    return A.issueRifle(s.rifleLicenses,r.hero)
   end
-  if op=="calibrate_bed" then return false,"unavailable" end
+  if op=="calibrate_bed" then return A.calibrateBed() end
   if op=="collar" or op=="toggle_collar" then return false,"unavailable" end
   if op=="upgrade" or (op=="buy" and a.item~="care" and a.item~="ordinary" and a.item~="premium" and a.item~="elite") or (op=="transfer" and a.direction=="in" and a.item~="care") then return false,"invalid" end
   if op=="handover_probe" then

@@ -28,7 +28,7 @@ FONCTIONNALITÉS
 
 • Faites transporter des sacs du jeu. Votre compagnon ramasse un sac déposé au sol et vous le rend avec son contenu. Un animal de taille moyenne peut porter un sac après une amélioration à 400 $. Un grand animal peut en porter deux après une seconde amélioration à 1 200 $.
 
-• Le type de véhicule nécessaire pour transporter un compagnon dépend de sa taille. Les petits compagnons et ceux de taille moyenne peuvent voyager en voiture. Les grands et très grands compagnons peuvent uniquement voyager en camion, en fourgon ou en pick-up. En mode « Suivre », votre compagnon disparaît pendant le trajet et réapparaît près de vous à la sortie du véhicule.
+• Le type de véhicule nécessaire pour transporter un compagnon dépend de sa taille. Les petits compagnons et ceux de taille moyenne peuvent voyager en voiture. Les grands et très grands compagnons peuvent uniquement voyager en camion, en fourgon ou en pick-up. Pour tester la posture assise, demandez à votre chien de vous suivre. Montez dans une voiture à l’arrêt avec une place libre et attendez que le chien s’installe à moins de 8 m du véhicule.
 
 • Prenez soin de vos compagnons. L’application iFruit propose des soins vétérinaires, des kits de soins et des entraînements. Passez du temps avec un chien, un chat ou un cochon, ou promenez-le pour renforcer votre lien. Votre personnage développe ses propres compétences pour apprivoiser les animaux, tisser des liens et gérer plusieurs compagnons.
 

@@ -190,6 +190,31 @@ assert(not ride.rig.refused)
 release(ride)
 print("PASS sustained drift, recovery, transient refusal and cleanup")
 
+-- A sideways idle shift must not offset the pelvis from the seat center.
+skeleton(1,true,0)
+for _,pos in pairs(points) do pos[1]=pos[1]+.045 end
+ride=seat(.85)
+assert(math.abs(ride.target[1]+.045-.5)<.0001)
+local paw=ride.rig.contacts[1]
+evaluate(ride)
+local initial=observed[paw.contact.index][2]
+local function slide(dy)
+ evaluate(ride)
+ local point=observed[paw.contact.index]
+ point[2]=point[2]+dy
+ tick()
+end
+slide(.03)
+assert(not paw.foreTrim)
+for i=1,10 do slide(.03) end
+evaluate(ride)
+assert(math.abs(observed[paw.contact.index][2]+.03-initial)<.019)
+for i=1,12 do slide(0) end
+assert(math.abs(paw.foreTrim)<.019)
+release(ride)
+skeleton(1,true,0)
+print("PASS hip centering and forepaw slide recovery")
+
 -- Drive the real seat target, attach and release entry points. Stubs model
 -- ownership and native state only. The production code owns all transitions.
 local attached,solid,shown,placed=false,true,true,false

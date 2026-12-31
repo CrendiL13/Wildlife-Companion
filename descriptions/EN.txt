@@ -28,7 +28,7 @@ FEATURES
 
 • Carry in-game bags. Your companion picks up a dropped bag and returns it with its contents. Medium pets can carry one bag after the $400 upgrade. Large pets can carry two after the second upgrade, which costs $1,200.
 
-• The type of vehicle you can use to transport a pet depends on its size. Small and medium pets can ride in passenger cars. Large and very large pets can only travel in trucks, vans, or pickups. Pets in Follow mode disappear during the ride and reappear nearby when you get out.
+• The type of vehicle you can use to transport a pet depends on its size. Small and medium pets can ride in passenger cars. Large and very large pets can only travel in trucks, vans, or pickups. Test visible seating by ordering your dog to follow. Enter a parked car with an empty passenger seat and wait for the dog to sit. Keep the dog within 8 m of the car.
 
 • Care and progression. Use iFruit to access vet visits, care kits, and training. Give a dog, cat, or pig attention and take it on walks to build its bond. Your character has separate skills for taming, bonding, and leading a group of pets.
 
