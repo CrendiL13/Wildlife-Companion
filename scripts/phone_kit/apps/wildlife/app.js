@@ -159,10 +159,32 @@ function together(p){
  button(t("Прогулка вдвоём","Walk together"),()=>act("walk",{id:p.id}),{icon:"◎",sub:t("«За мной» · 30 м за 2 мин · до 8 м","Follow · 30 m in 2 min · within 8 m"),right:delay(p.walkWait)||"♥",disabled:blocked||!!data.walkId||p.walkWait>0}))+
  (p.bond>=100?'<p>'+t("Максимальная привязанность","Maximum bond")+'</p>':"")
 }
+const transportLabels={
+ boarding:["Проверяем крепление…","Checking attachment…"],
+ seat:["Едет у пассажирского сиденья","Riding at a passenger seat"],
+ bed:["Едет в открытом кузове","Riding in an open pickup bed"],
+ hidden:["Едет в скрытом режиме","Riding in hidden mode"],
+ carry:["На руках","Being carried"],
+ returning:["Опускаем питомца…","Putting the pet down…"]
+};
+Object.assign(msgs,{
+ carry_requested:["Проверяем крепление…","Checking attachment…"],
+ carry_on:["Питомец на руках","Pet is being carried"],
+ carry_down:["Питомец на земле","Pet is back on the ground"],
+ carry_returning:["Опускаем питомца…","Putting the pet down…"],
+ carry_near:["Подойди к питомцу пешком на 2,5 м. Нести можно одного.","Approach within 2.5 m on foot. Carry one pet at a time."],
+ carry_unavailable:["Не удалось взять питомца. Проверь, что питомец свободен и рядом.","Could not pick up the pet. Make sure it is free and nearby."],
+ not_carrying:["Питомец уже на земле.","The pet is already on the ground."],
+ put_down_first:["Сначала опусти питомца.","Put the pet down first."],
+ bed_stand:["Припаркуй подходящий пикап и встань по центру открытого кузова.","Park a supported pickup and stand in the center of the open bed."],
+ bed_calibrated:["Точка в кузове записана для этого пикапа.","Bed position recorded for this pickup."]
+});
 function pet(p){
  if(!p)return heading(t("Питомец не найден","Pet not found"));
  return '<div class="hero pethead"><div class="animal">'+symbol(p.species)+'</div><div><h1>'+esc(p.name)+'</h1><p>'+label(p.species)+' · '+label(p.temperament)+'</p><span class="chip">'+label(p.state)+'</span></div></div>'+
- (p.riding?'<p>'+(p.rideHidden?t("Питомец едет в скрытом режиме","Companion riding in hidden mode"):p.rideVisual?t("Питомец едет рядом с пассажирским местом","Companion riding by the passenger seat"):t("Питомец в машине","Companion in the car"))+'</p>':"")+
+ (transportLabels[p.transport]?'<p>'+t(...transportLabels[p.transport])+'</p>':"")+
+ (p.carrying?button(t("Положить на землю","Put down"),()=>act("put_down",{id:p.id}),{disabled:p.transport==="returning"}):
+ p.portable?button(t("Взять на руки","Pick up"),()=>act("carry_pet",{id:p.id}),{disabled:!!p.transport}):"")+
  (p.guarded?'<p>'+t("Ждёт на месте. Пока животное в мире, мод проверяет его группу и бой.","Waiting in place. Group and combat are monitored while loaded.")+'</p>':"")+
  (p.waterOnly?'<p>'+t("Водный вид. Вызов возможен только для исходного животного поблизости. Новое на суше не появится.","Aquatic species. Only the original nearby animal can be recalled. No land spawn.")+'</p>':"")+
  (p.temporary?'<p>'+t("Животным управляет сценарий игры. Доступны следование, ожидание и отправка домой.","Script-controlled animal. Follow, wait and send home are available.")+'</p>':"")+
@@ -267,7 +289,7 @@ function markerToggle(field,title){
 function settings(){return heading(t("Настройки","Settings"))+button(t("Язык","Language"),()=>push("language"),{icon:"◎",right:lang==="ru"?"Русский":"English"})+button(t("Имена над питомцами","Pet name tags"),()=>act("names_toggle",{enabled:data.showNames===false}),{right:data.showNames===false?t("Выкл.","Off"):t("Вкл.","On")})+
  markerToggle("showMapDots",t("Метки на карте","Map markers"))+
  markerToggle("showWorldDots",t("Кружки над питомцами","Dots above pets"))+
- ["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 1.0.1","Version 1.0.1")+'</p>'+status()+'<input id="testcode" class="field" autocomplete="off" maxlength="8" placeholder="'+t("Код","Code")+'">'}
+ ["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Отметить точку в кузове","Mark pickup bed"),()=>act("calibrate_bed"),{sub:t("Встань по центру кузова припаркованного пикапа","Stand in the center of the parked pickup bed")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 1.0.2","Version 1.0.2")+'</p>'+status()+'<input id="testcode" class="field" autocomplete="off" maxlength="8" placeholder="'+t("Код","Code")+'">'}
 function language(){
  return heading(t("Язык","Language"))+
  button("English",()=>act("language",{lang:"en"}),{right:lang==="en"?"✓":"",disabled:lang==="en"})+
@@ -376,7 +398,7 @@ async function act(op,args={}){
   if(op==="debug_roll" && res.debugRoll===args.enabled)showCheatNotice(res.debugRoll);
  }catch(e){
   err=String(e?.message||e);
-  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 1.0.1 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 1.0.1 timed out. Check vise.log and scripts/wildlife_companion.luau.");
+  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 1.0.2 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 1.0.2 timed out. Check vise.log and scripts/wildlife_companion.luau.");
  }
  finally{busy=false;document.querySelector("#live").textContent="●";render(initial)}
 }

@@ -1,4 +1,4 @@
--- Wildlife Companion 1.0.1 | original game logic; phone-kit dependency
+-- Wildlife Companion 1.0.2 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -339,7 +339,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 1.0.1 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 1.0.2 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -373,6 +373,11 @@ return function(C,M,V)
  local function knownDifferent(h,model)
   local actual=get("ENTITY::GET_ENTITY_MODEL","h->u64",h)
   return actual~=nil and hashkey(actual)~=hashkey(V.mm3_64(model))
+ end
+ local function boneIndex(h,name)
+  local hash=V.joaat(name)
+  if hash>=0x80000000 then hash-=0x100000000 end
+  return get("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME","h,i32->i32",h,hash)
  end
  local function dist(a,b)
   local x,y,z=coords(a); local u,v,w=coords(b); if not x or not u then return math.huge end
@@ -500,7 +505,7 @@ return function(C,M,V)
   local boundsByModel={}
   local function nameAnchor(a)
    -- Animal rigs need not expose the same head bone as human peds.
-   local bone=get("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME","h,u32->i32",a.h,V.joaat("SKEL_Head"))
+   local bone=boneIndex(a.h,"SKEL_Head")
    if type(bone)=="number" and bone>=0 then
     local ok,x,y,z=call("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",a.h,bone)
     if ok and type(x)=="number" and type(y)=="number" and type(z)=="number" then return x,y,z+.25 end
@@ -1050,7 +1055,7 @@ return function(C,M,V)
     local length=buffer.readf32(high,4)-buffer.readf32(low,4)
     if length>1 and length<12 then b.reach=math.clamp(length*.5+1,2.6,4.2) end
    end
-   b.head=get("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME","h,u32->i32",a.h,V.joaat("SKEL_Head"))
+   b.head=boneIndex(a.h,"SKEL_Head")
   end
   if type(b.head)=="number" and b.head>=0 then
    local ok,x,y,z=call("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",a.h,b.head)
@@ -1141,6 +1146,9 @@ return function(C,M,V)
   A.hideInteraction()
   pcall(clearPresentation,reason)
   if N.available() then for id in pairs(cargo) do drop(id) end end
+  if N.available() then
+   for _,a in pairs(A.active) do if a.ride then A.releaseAttachedRide(a,true,"unload") end end
+  end
   if reason~="shutdown" then
    A.cancelCalming()
    for id in pairs(A.active) do A.undoAdopt(id,true) end
@@ -1661,7 +1669,7 @@ return function(C,M,V)
  function A.undoAdopt(id,unloading)
   clearMark(id)
   local current=A.active[id]
-  if current and current.ride and (current.ride.method=="attach" or current.ride.method=="hidden") and not A.releaseAttachedRide(current,unloading) then
+  if current and current.ride and not A.releaseAttachedRide(current,true,unloading and "unload" or "cleanup") then
    current.cleanup=true; A.status[id]="cleanup"
    return
   end
@@ -1713,7 +1721,7 @@ return function(C,M,V)
   if pending then pending.cancel=true; A.status[p.id]="returning"; return true,"returning" end
   local a=A.active[p.id]
   if not a then return false,"not_active" end
-  if a.ride then return false,"pet_in_car" end
+  if a.ride then return false,a.ride.method=="carry" and "put_down_first" or "pet_in_car" end
   local me=player()
   lifecycle(p.id,a,"dismiss_before",me)
   if a.baseHP then A.applyVitality(p,true) end
@@ -1767,7 +1775,7 @@ return function(C,M,V)
   if not N.available() or not p or not social[p.species] then return nil,"unavailable" end
   local a=A.active[p.id]
   local me=player()
-  if not a or not me or a.owner~=me or a.cleanup or a.verifying or a.pauseAt or not same(a.h,p.model)
+  if not a or not me or a.owner~=me or a.ride or a.cleanup or a.verifying or a.pauseAt or not same(a.h,p.model)
    or not A.visible(a.h) or get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)~=false
    or get("ENTITY::IS_ENTITY_DEAD","h->b",me)~=false or a.mode=="attack"
    or get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)~=false
@@ -1829,7 +1837,7 @@ return function(C,M,V)
  end
  local function startAttack(p,target,guard)
   local a=A.active[p.id]
-  if a and a.ride then return false,"pet_in_car" end
+  if a and a.ride then return false,a.ride.method=="carry" and "put_down_first" or "pet_in_car" end
   if not a then return false,"attack_home" end
   if not target then return false,"aim_lost" end
   if a.temporary then return false,"attack_scripted" end
@@ -2106,294 +2114,374 @@ return function(C,M,V)
  }) do
   cargoModels[hashkey(V.mm3_64(name))]=true
  end
- local function requiresCargo(p)
-  return M.bagLimit(p)==2
- end
  local function cargoVehicle(model)
   return cargoModels[hashkey(model)]==true
  end
- local rideSpecies={dog=true,cat=true,rabbit=true,fox=true,raccoon=true,skunk=true,opossum=true,pig=true}
+
+ -- Cabin hitch and carry adapted from gta6-companion-pets v1.0.4 (MIT).
+ -- See LICENSES.txt for the source and full notice.
+ local openBeds={}
+ for _,name in ipairs({"bison","bobcatxl","caracara4x4","sandking_4dr","sandkingxt"}) do
+  openBeds[hashkey(V.mm3_64(name))]=true
+ end
+ local largeRide={bear=true,cattle=true,horse=true,deer=true,goat=true,pig=true,sheep=true,boar=true,tiger=true,cougar=true}
+ local carrySpecies={cat=true,rabbit=true,raccoon=true,skunk=true,opossum=true,armadillo=true}
+ local cabinSpecies={dog=true,cat=true,rabbit=true,fox=true,raccoon=true,skunk=true,opossum=true,armadillo=true,otter=true}
+ function A.portable(p)
+  return carrySpecies[p.species]==true or (p.species=="dog" and not M.carrierEligible(p))
+ end
  local function vehicleOf(ped)
-  -- VISE 1.2.1 registers this native as PED::GET_VEHICLE_PED_IS_USING.
-  return get("0xE5D157829F6B52FE","h,b->h",ped,false)
+  return get("PED::GET_VEHICLE_PED_IS_USING","h,b->h",ped,false)
  end
- local function stopped(car)
-  local speed=get("ENTITY::GET_ENTITY_SPEED","h->f32",car)
-  return type(speed)=="number" and speed>=0 and speed<=1
+ local function slow(vehicle,limit)
+  local speed=get("ENTITY::GET_ENTITY_SPEED","h->f32",vehicle)
+  return type(speed)=="number" and speed>=0 and speed<=limit
  end
- local function readyToBoard(a,p,me,car)
-  if a.mode~="follow" or a.owner~=me or a.pauseAt or cargo[p.id] or A.fetching(p.id) then return false end
-  if not exists(car) or not stopped(car) or dist(a.h,car)>8 then return false end
-  local current=vehicleOf(a.h)
-  return current~=nil and not N.handle_valid(current) and get("ENTITY::GET_IS_ANIMAL","h->b",a.h)==true
-   and get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)==false
+ local function onFoot(ped)
+  local vehicle=vehicleOf(ped)
+  return vehicle~=nil and not N.handle_valid(vehicle) and get("PED::IS_PED_ON_FOOT","h->b",ped)==true
+ end
+ local function parentMatches(ride)
+  return exists(ride.parent)==true and hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",ride.parent))==ride.parentModel
  end
  local function passengerSeatFree(car,seat)
   return get("0x355B131B1FAD3E4E","h,i32->b",car,seat)==true
  end
- local function requestRide(a,p,ride,method)
-  local native=method=="warp" and "0xEE3A097B6582F6EB" or "0x61E3F9C208A4F29D"
-  local sent=call(native,"h,h,i32->",a.h,ride.car,ride.seat)
-  ride.method=method
-  ride.checkAt=A.elapsed+1.5
-  trace("ride","id="..p.id.." seat="..ride.seat.." method="..method.." "..(sent and "requested" or "call failed"))
-  return sent
+ local function boneValid(b)
+  return type(b)=="number" and b>=0 and b<1024
  end
- -- Passenger bones are optional. Never attach at a generic origin if a seat bone is missing.
- local seatBones={[0]="seat_pside_f","seat_dside_r","seat_pside_r"}
- local function attachedToCar(a,ride)
-  return get("ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY","h,h->b",a.h,ride.car)
+ local function vector(name,sig,...)
+  local ok,x,y,z=call(name,sig,...)
+  if ok and type(x)=="number" and type(y)=="number" and type(z)=="number"
+   and math.abs(x)<32768 and math.abs(y)<32768 and math.abs(z)<32768 then return x,y,z end
+ end
+ local function boneWorld(h,index)
+  if boneValid(index) then return vector("ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE","h,i32->v3",h,index) end
+ end
+ local function localPoint(h,x,y,z)
+  if x then return vector("ENTITY::GET_OFFSET_FROM_ENTITY_GIVEN_WORLD_COORDS","h,v3->v3",h,x,y,z) end
+ end
+ local function worldPoint(h,x,y,z)
+  return vector("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",h,x,y,z)
+ end
+ local function vehicleBone(car,name)
+  local index=boneIndex(car,name)
+  local x,y,z=localPoint(car,boneWorld(car,index))
+  if x and math.abs(x)<1.8 and math.abs(y)<4 and math.abs(z)<2 then return index,x,y,z end
+ end
+ local function groundNear(parent,dx,dy,maxDrop)
+  local x,y,z=worldPoint(parent,dx,dy,0)
+  if not x then return end
+  local outZ,outNormal=buffer.create(4),buffer.create(16)
+  if get("MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD","v3,buf,buf->b",x,y,z+2,outZ,outNormal)~=true then return end
+  local ground=buffer.readf32(outZ,0)
+  if math.abs(z-ground)<=maxDrop then return {x,y,ground+.12} end
  end
  local function exitPoint(car,seat)
-  local outZ,outNormal=buffer.create(4),buffer.create(16)
-  local side=seat==1 and -2.4 or 2.4
-  for _,offset in ipairs({side,-side}) do
-   local ok,x,y,z=call("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",car,offset,-1.25,0)
-   if ok and type(x)=="number" and type(y)=="number" and type(z)=="number"
-     and get("MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD","v3,buf,buf->b",x,y,z+2,outZ,outNormal)==true then
-    local ground=buffer.readf32(outZ,0)
-    if math.abs(z-ground)<=2 then return x,y,ground+.12 end
+  local side=seat==1 and -2.6 or 2.6
+  return groundNear(car,side,-1.25,2) or groundNear(car,-side,-1.25,2)
+ end
+ local function unattached(h)
+  return get("ENTITY::IS_ENTITY_ATTACHED","h->b",h)==false
+ end
+ local function visibleAndSolid(h)
+  return get("ENTITY::IS_ENTITY_VISIBLE","h->b",h)==true
+   and get("ENTITY::GET_ENTITY_COLLISION_DISABLED","h->b",h)==false
+ end
+ local function transportReady(a,p,me)
+  if a.temporary or a.cleanup or a.verifying or a.recalling or a.storyReturn or a.pauseAt or a.owner~=me
+    or a.mode~="follow" and a.mode~="stay" or cargo[p.id] or A.fetching(p.id) then return false end
+  local current=vehicleOf(a.h)
+  return current~=nil and not N.handle_valid(current) and visibleAndSolid(a.h) and unattached(a.h)
+   and get("ENTITY::IS_ENTITY_DEAD","h->b",me)==false
+   and get("ENTITY::GET_IS_ANIMAL","h->b",a.h)==true
+   and get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==false
+   and get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,me)==false
+ end
+ local function movePet(h,x,y,z)
+  return call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",h,x,y,z,false,false,false,0)
+ end
+ local function attachedToParent(a,ride)
+  return get("ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY","h,h->b",a.h,ride.parent)
+ end
+ local function transportLog(ride,event,extra)
+  trace(ride.method=="carry" and "carry" or "ride",
+   "id="..ride.id.." method="..ride.method.." "..event..(extra and " "..extra or ""))
+ end
+ function A.releaseAttachedRide(a,force,reason)
+  local ride=a.ride
+  if not ride then return true end
+  if exists(a.h)==false or knownDifferent(a.h,a.model) then a.ride=nil;return true end
+  if not same(a.h,a.model) then return false end
+  ride.exiting=ride.exiting or reason or "cleanup"
+  local valid=parentMatches(ride)
+  local matches
+  if ride.method~="hidden" and exists(ride.parent)==true and not valid
+   and get("ENTITY::GET_ENTITY_MODEL","h->u64",ride.parent)==nil and not unattached(a.h) then return false end
+  if ride.method~="hidden" and valid then
+   matches=attachedToParent(a,ride)
+   if matches==true then
+    ride.wasAttached=true
+    call("ENTITY::DETACH_ENTITY","h,b,b->",a.h,true,true)
    end
   end
- end
- local function stepHidden(a,ride,x,y,z)
-  return call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",a.h,x,y,z,false,false,false,0)
- end
- local function releaseHidden(a,ride,unloading)
-  ride.exiting=true
-  local x,y,z
-  if (exists(ride.car) and hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",ride.car))==hashkey(ride.carModel)) and stopped(ride.car) then x,y,z=exitPoint(ride.car,0) end
-  if not x then x,y,z=table.unpack(ride.safe) end
-  if not ride.placed then
-   if not stepHidden(a,ride,x,y,z) and not unloading then return false end
+  local loose=unattached(a.h)
+  if matches==true and not loose then return false end
+  if not ride.placed and loose and (ride.wasAttached or ride.confirmed or ride.method=="hidden") then
+   local ground
+   if valid then
+    if ride.method=="carry" and onFoot(ride.parent) then
+     ground=groundNear(ride.parent,0,.9,1.3) or groundNear(ride.parent,.8,0,1.3)
+    elseif ride.method~="carry" and slow(ride.parent,1) then
+     ground=exitPoint(ride.parent,ride.seat)
+    end
+   end
+   ground=ground or ride.safe
+   if not movePet(a.h,table.unpack(ground)) and not force then return false end
    ride.placed=true
   end
   call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",a.h,true,true,false)
   call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,true)
-  if get("ENTITY::IS_ENTITY_VISIBLE","h->b",a.h)~=true
-   or get("ENTITY::GET_ENTITY_COLLISION_DISABLED","h->b",a.h)~=false then return false end
+  if not visibleAndSolid(a.h) or (valid and ride.method~="hidden" and attachedToParent(a,ride)~=false) then return false end
   a.ride=nil
   a.last=A.elapsed-7
-  a.retryRide=A.elapsed+2
-  trace("ride","method=hidden restored")
+  a.retryRide=A.elapsed+1
+  transportLog(ride,"restored","reason="..ride.exiting)
   return true
  end
- local function startHidden(a,p,car,pending)
-  local boarding=pending and pending.car==car and not pending.confirmed and A.elapsed<=pending.checkAt+1
-   and hashkey(pending.carModel)==hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",car))
-  if a.temporary or A.waterOnly(p) or a.owner~=player() or a.mode~="follow" or dist(a.h,car)>(boarding and 80 or 12) then return false end
-  if get("ENTITY::IS_ENTITY_VISIBLE","h->b",a.h)~=true or get("ENTITY::GET_ENTITY_COLLISION_DISABLED","h->b",a.h)~=false then return false end
-  for _,kind in ipairs({"PED","VEHICLE","OBJECT"}) do
-   if get("ENTITY::IS_ENTITY_ATTACHED_TO_ANY_"..kind,"h->b",a.h)~=false then return false end
-  end
-  local current=vehicleOf(a.h)
-  if current==nil or N.handle_valid(current) then return false end
-  local x,y,z=coords(a.h)
-  local carModel=get("ENTITY::GET_ENTITY_MODEL","h->u64",car)
-  if not x or not carModel or not all({"ENTITY::SET_ENTITY_COORDS_NO_OFFSET","ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS",
-   "ENTITY::SET_ENTITY_COLLISION","ENTITY::SET_ENTITY_VISIBLE","ENTITY::GET_ENTITY_COLLISION_DISABLED"}) then return false end
-  if requiresCargo(p) and not cargoVehicle(carModel) then return false end
-  local ride={car=car,carModel=carModel,method="hidden",safe={x,y,z},nextMove=A.elapsed,nextGround=A.elapsed}
-  a.ride=ride
-  local stoppedTasks=call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false)
-  if stoppedTasks then
-   call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",a.h,false,true,false)
-   call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,false)
-  end
-  ride.confirmed=get("ENTITY::IS_ENTITY_VISIBLE","h->b",a.h)==false and get("ENTITY::GET_ENTITY_COLLISION_DISABLED","h->b",a.h)==true
-  if not ride.confirmed then
-   ride.exiting=true
-   return not releaseHidden(a,ride,false)
-  end
-  trace("ride","id="..p.id.." method=hidden confirmed")
-  return true
- end
- function A.releaseAttachedRide(a,unloading)
-  local ride=a.ride
-  if exists(a.h)==false or knownDifferent(a.h,a.model) then a.ride=nil;return true end
-  if not same(a.h,a.model) then return false end
-  if ride.method=="hidden" then return releaseHidden(a,ride,unloading) end
-  if not exists(ride.car) then
-   if get("ENTITY::IS_ENTITY_ATTACHED_TO_ANY_VEHICLE","h->b",a.h)~=false then return false end
-   a.ride=nil;return true
-  end
-  local attached=attachedToCar(a,ride)
-  if attached==false then a.ride=nil;return true end
-  if attached~=true or (not unloading and not stopped(ride.car)) then return false end
-  local x,y,z=exitPoint(ride.car,ride.seat)
-  if not x and not unloading then return false end
-  if not call("ENTITY::DETACH_ENTITY","h,b,b->",a.h,true,true) or attachedToCar(a,ride)~=false then return false end
-  if x then
-   if not call("ENTITY::SET_ENTITY_COORDS_NO_OFFSET","h,v3,b,b,b,f32->",a.h,x,y,z,false,false,false,0) then
-    trace("ride","seat="..ride.seat.." method=attach detached, ground placement failed")
-   end
-  end
-  a.ride=nil
-  a.last=A.elapsed-7
-  a.retryRide=A.elapsed+2
-  trace("ride","seat="..ride.seat.." method=attach detached")
-  return true
- end
- local function requestAttachedRide(a,p,ride)
-  if p.species~="dog" and p.species~="cat" then return false end
-  local name=seatBones[ride.seat]
-  if not name or not all({"ENTITY::ATTACH_ENTITY_TO_ENTITY","ENTITY::DETACH_ENTITY","ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY",
-    "ENTITY::SET_ENTITY_COORDS_NO_OFFSET","MISC::GET_GROUND_Z_AND_NORMAL_FOR_3D_COORD"}) then return false end
-  for _,kind in ipairs({"PED","VEHICLE","OBJECT"}) do
-   if get("ENTITY::IS_ENTITY_ATTACHED_TO_ANY_"..kind,"h->b",a.h)~=false then return false end
-  end
-  local bone=get("ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME","h,i32->i32",ride.car,V.joaat(name))
-  if type(bone)~="number" or bone<0 then
-   trace("ride","id="..p.id.." seat="..ride.seat.." method=attach anchor unavailable")
-   return false
-  end
-  if not exitPoint(ride.car,ride.seat) then
-   trace("ride","id="..p.id.." method=attach no ground beside car")
-   return false
-  end
+ local function beginTransport(a,ride,x,y,z,yaw)
+  local sx,sy,sz=coords(a.h)
+  if not sx or not all({"ENTITY::SET_ENTITY_COLLISION","ENTITY::SET_ENTITY_VISIBLE","ENTITY::SET_ENTITY_COORDS_NO_OFFSET"}) then return false end
+  if ride.method~="hidden" and not all({"ENTITY::ATTACH_ENTITY_TO_ENTITY","ENTITY::DETACH_ENTITY","ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY"}) then return false end
   if not call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false) then return false end
-  ride.method="attach"
-  ride.checkAt=A.elapsed+1.5
-  -- Radian rotation, collision off between parent and pet, child is a ped.
-  local sent=call("ENTITY::ATTACH_ENTITY_TO_ENTITY","h,h,i32,v3,v3,b,b,b,b,i32->",
-   a.h,ride.car,bone,0,0,.12,0,0,0,false,false,false,true,2)
-  trace("ride","id="..p.id.." seat="..ride.seat.." method=attach "..(sent and "requested" or "call failed"))
-  -- Keep tracking the relationship even after a call error, which may have side effects.
+  ride.safe={sx,sy,sz}
+  ride.deadline=A.elapsed+1
+  ride.nextGround=A.elapsed
+  a.ride=ride
+  local sent=call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",a.h,false,true,false)
+  if sent and get("ENTITY::GET_ENTITY_COLLISION_DISABLED","h->b",a.h)==true then
+   if ride.method=="hidden" then
+    sent=call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,false)
+   else
+    sent=call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,true)
+    if sent then
+     -- VISE 1.2.1: radians, no soft pin, no parent collision, child is a ped.
+     sent=call("ENTITY::ATTACH_ENTITY_TO_ENTITY","h,h,i32,v3,v3,b,b,b,b,i32->",
+      a.h,ride.parent,ride.bone,x,y,z,0,0,yaw or 0,false,false,false,true,0)
+    end
+   end
+  else sent=false end
+  if not sent then ride.exiting="native_error" end
+  transportLog(ride,"requested",
+   string.format("pet=%s model=%s anchor=%s bone=%s offset=(%.2f,%.2f,%.2f) sent=%s",
+    a.model,tostring(ride.parentModel),tostring(ride.anchor),tostring(ride.bone),x or 0,y or 0,z or 0,tostring(sent)))
   return true
+ end
+ local seatBones={[0]="seat_pside_f","seat_dside_r","seat_pside_r"}
+ local function requestAttachedRide(a,p,car,model,method,seat,anchor,tx,ty,tz)
+  local bone,cx,cy,cz=vehicleBone(car,"chassis")
+  if not bone then bone,cx,cy,cz=vehicleBone(car,"bodyshell") end
+  if not bone or not exitPoint(car,seat) then return false end
+  local ride={id=p.id,parent=car,parentModel=model,method=method,seat=seat,anchor=anchor,bone=bone,target={tx,ty,tz}}
+  return beginTransport(a,ride,tx-cx,ty-cy,tz-cz)
+ end
+ local function seatTarget(p,car,name,seat)
+  local index,x,y,z=vehicleBone(car,name)
+  if not index or (seat==1 and x>=-.08) or (seat~=1 and x<=.08) then return end
+  local small=A.portable(p)
+  local inward,lift=small and .18 or .28,small and .12 or .22
+  local centered=x<0 and math.min(-.08,x+inward) or math.max(.08,x-inward)
+  return centered,y+(small and .02 or .05),z+lift
+ end
+ local function dimensions(model)
+  local low,high=buffer.create(16),buffer.create(16)
+  if not call("MISC::GET_MODEL_DIMENSIONS","u64,buf,buf->",model,low,high) then return end
+  local xl,yl,zl=buffer.readf32(low,0),buffer.readf32(low,4),buffer.readf32(low,8)
+  local xh,yh,zh=buffer.readf32(high,0),buffer.readf32(high,4),buffer.readf32(high,8)
+  if xh>xl and yh>yl and zh>zl and math.abs(xl)<8 and math.abs(yl)<8 and math.abs(zl)<8
+   and math.abs(xh)<8 and math.abs(yh)<8 and math.abs(zh)<8 then return xl,yl,zl,xh,yh,zh end
+ end
+ local function bedFits(p)
+  local xl,yl,zl,xh,yh,zh=dimensions(V.mm3_64(p.model))
+  if xl and xh-xl<=1.05 and yh-yl<=1.7 and zh-zl<=1.45 then
+   return -(xl+xh)/2,-(yl+yh)/2,math.max(0,-zl)+.05
+  end
+ end
+ local lastPickup,bedPoint
+ function A.calibrateBed()
+  local me=player()
+  if not me or not lastPickup or lastPickup.owner~=me or not onFoot(me) or not slow(me,.25)
+   or not parentMatches(lastPickup) or not slow(lastPickup.parent,.1) then return false,"bed_stand" end
+  local car,model=lastPickup.parent,lastPickup.parentModel
+  local foot1=get("PED::GET_PED_BONE_INDEX","h,i32->i32",me,14201)
+  local foot2=get("PED::GET_PED_BONE_INDEX","h,i32->i32",me,52301)
+  if not boneValid(foot1) or foot1==0 then foot1=boneIndex(me,"SKEL_L_Foot") end
+  if not boneValid(foot2) or foot2==0 then foot2=boneIndex(me,"SKEL_R_Foot") end
+  if foot1==foot2 or foot1==0 or foot2==0 then return false,"bed_stand" end
+  local x1,y1,z1=localPoint(car,boneWorld(me,foot1))
+  local x2,y2,z2=localPoint(car,boneWorld(me,foot2))
+  local _,yl,zl,_,_,zh=dimensions(model)
+  if not (x1 and x2 and yl and math.abs(z1-z2)<.15 and vehicleBone(car,"chassis")) then return false,"bed_stand" end
+  local x,y,z=(x1+x2)/2,(y1+y2)/2,math.min(z1,z2)-.08
+  if math.abs(x)>.3 or y<yl+.85 or y>-.7 or z<math.max(.15,zl+.5) or z>zh-.35 then
+   trace("ride",string.format("bed calibration rejected model=%s point=(%.2f,%.2f,%.2f)",tostring(model),x,y,z))
+   return false,"bed_stand"
+  end
+  bedPoint={parent=car,parentModel=model,owner=me,x=x,y=y,z=z}
+  trace("ride",string.format("bed calibrated model=%s point=(%.2f,%.2f,%.2f)",tostring(model),x,y,z))
+  return true,"bed_calibrated"
+ end
+ local function reserved(car,method,seat)
+  for _,other in pairs(A.active) do
+   local r=other.ride
+   if r and r.parent==car and r.method==method and r.seat==seat then return true end
+  end
+  return false
+ end
+ function A.carry(p,release)
+  local a,me=A.active[p.id],player()
+  if not a or not me or a.owner~=me or not same(a.h,a.model) then return false,"not_active" end
+  if release then
+   if not a.ride or a.ride.method~="carry" then return false,"not_carrying" end
+   local restored=A.releaseAttachedRide(a,false,"put_down")
+   return true,restored and "carry_down" or "carry_returning"
+  end
+  if not A.portable(p) or a.ride or not transportReady(a,p,me) then return false,"carry_unavailable" end
+  if not onFoot(me) or get("ENTITY::IS_ENTITY_DEAD","h->b",me)~=false or dist(a.h,me)>2.5
+   or reserved(me,"carry",nil) then return false,"carry_near" end
+  local model=hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",me))
+  local name="SKEL_Spine3"
+  local bone=get("PED::GET_PED_BONE_INDEX","h,i32->i32",me,24818)
+  if not boneWorld(me,bone) or bone==0 then bone=boneIndex(me,name) end
+  local x,y,z=.15,.25,-.10
+  if not boneWorld(me,bone) or bone==0 then
+   name="SKEL_R_Hand"
+   bone=get("PED::GET_PED_BONE_INDEX","h,i32->i32",me,57005)
+   if not boneWorld(me,bone) or bone==0 then bone=boneIndex(me,name) end
+   x,y,z=0,.10,.045
+  end
+  if not model or not boneWorld(me,bone) or bone==0 then return false,"carry_unavailable" end
+  local ride={id=p.id,parent=me,parentModel=model,method="carry",anchor=name,bone=bone}
+  if not beginTransport(a,ride,x,y,z,math.pi/2) then return false,"carry_unavailable" end
+  a.mode="follow"
+  return true,"carry_requested"
+ end
+ local function startHidden(a,p,car,model)
+  local ride={id=p.id,parent=car,parentModel=model,method="hidden"}
+  return beginTransport(a,ride)
+ end
+ local function verifyTransport(a,ride)
+  local collision=get("ENTITY::GET_ENTITY_COLLISION_DISABLED","h->b",a.h)
+  local visible=get("ENTITY::IS_ENTITY_VISIBLE","h->b",a.h)
+  if ride.method=="hidden" then return collision==true and visible==false end
+  local attached=attachedToParent(a,ride)
+  if attached==true then ride.wasAttached=true end
+  if attached~=true or collision~=true or visible~=true or not A.visible(a.h) then return false end
+  local x,y,z=coords(a.h)
+  local u,v,w
+  if ride.target then u,v,w=worldPoint(ride.parent,table.unpack(ride.target))
+  else u,v,w=boneWorld(ride.parent,ride.bone) end
+  if not x or not u then return false end
+  local errorDistance=math.sqrt((x-u)^2+(y-v)^2+(z-w)^2)
+  return errorDistance<=(ride.method=="carry" and .65 or .45),errorDistance
  end
  local function rideWithOwner(a,p,me)
-  if A.waterOnly(p) or a.temporary then return false end
   local ride=a.ride
+  local car=vehicleOf(me)
   if ride then
-   if ride.method=="hidden" then
-    local heroCar=vehicleOf(me)
-    if ride.exiting or a.mode~="follow" or a.owner~=me or not (exists(ride.car) and hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",ride.car))==hashkey(ride.carModel))
-      or (heroCar~=nil and heroCar~=ride.car) then
-     return not releaseHidden(a,ride,false)
-    end
-    if A.elapsed>=ride.nextMove then
-     ride.nextMove=A.elapsed+.2
-     local ok,x,y,z=call("ENTITY::GET_OFFSET_FROM_ENTITY_IN_WORLD_COORDS","h,v3->v3",ride.car,0,-3,1)
-     if not ok or not x or not stepHidden(a,ride,x,y,z) then
-      ride.exiting=true
-      return not releaseHidden(a,ride,false)
-     end
-    end
-    if A.elapsed>=ride.nextGround then
-     ride.nextGround=A.elapsed+1
-     local x,y,z=exitPoint(ride.car,0)
-     if x then ride.safe={x,y,z} end
-    end
-    return true
+   local reason=ride.exiting
+   if not reason and (a.owner~=me or not parentMatches(ride) or get("ENTITY::IS_ENTITY_DEAD","h->b",me)==true) then
+    reason="owner_or_parent_changed"
+   elseif not reason and ride.method=="carry" then
+    if not onFoot(me) or a.mode~="follow" then reason="carry_interrupted" end
+   elseif not reason and (car~=nil and car~=ride.parent or a.mode~="follow") then
+    reason="exit"
+   elseif not reason and ride.method=="seat" and not passengerSeatFree(ride.parent,ride.seat) then
+    reason="seat_occupied"
    end
-   if ride.method=="attach" then
-    if not exists(ride.car) then return not A.releaseAttachedRide(a,false) end
-    local attached=attachedToCar(a,ride)
-    if not attached then
-     if A.elapsed<ride.checkAt and not ride.confirmed then return true end
-     if attached==nil then return true end
-     if not ride.confirmed then
-      a.rejectedRide=ride.car
-      trace("ride","id="..p.id.." seat="..ride.seat.." method=attach not confirmed")
-     end
-     a.ride=nil;a.last=A.elapsed-7
-     if vehicleOf(me)==ride.car and startHidden(a,p,ride.car,ride) then return true end
-     return false
-    end
-    if not ride.confirmed then
+   if not reason then
+    local confirmed,delta=verifyTransport(a,ride)
+    if not confirmed and A.elapsed>=ride.deadline then
+     reason=ride.confirmed and "lost" or "unconfirmed"
+     transportLog(ride,reason,"position_error="..tostring(delta))
+    elseif confirmed and not ride.confirmed then
      ride.confirmed=true
-     trace("ride","id="..p.id.." seat="..ride.seat.." method=attach confirmed")
+     transportLog(ride,"confirmed","position_error="..tostring(delta))
+     if ride.method=="carry" then A.transportNote="carry_on" end
     end
-    local heroCar=vehicleOf(me)
-    if A.elapsed>=ride.checkAt and (a.mode~="follow" or a.owner~=me
-      or (heroCar~=nil and heroCar~=ride.car) or not passengerSeatFree(ride.car,ride.seat)) then
-     if A.releaseAttachedRide(a,false) then
-      if heroCar==ride.car then a.rejectedRide=ride.car end
-      return false
-     end
-     ride.checkAt=A.elapsed+1
-    end
-    return true
    end
-   if not exists(ride.car) then
-    a.ride=nil
+   if reason then
+    local released=A.releaseAttachedRide(a,false,reason)
+    if not released then return true end
+    if ride.method=="carry" then
+     if reason~="put_down" then A.transportNote=ride.confirmed and "carry_down" or "carry_unavailable" end
+    elseif car==ride.parent and transportReady(a,p,me) and a.mode=="follow"
+     and (reason=="lost" or reason=="unconfirmed" or reason=="native_error" or reason=="seat_occupied") then
+     a.rejectedRide=car
+     if ride.method~="hidden" then return startHidden(a,p,car,ride.parentModel) end
+    end
     return false
    end
-   local current=vehicleOf(a.h)
-   local seatPed=get("0x8F49AC9944BF22DD","h,i32->h",ride.car,ride.seat)
-   if current==ride.car or seatPed==a.h then
-    if not ride.confirmed then
-     trace("ride","id="..p.id.." seat="..ride.seat.." method="..ride.method.." confirmed")
-    end
-    ride.confirmed=true
-    if A.elapsed>=ride.checkAt and stopped(ride.car) then
-     local heroCar=vehicleOf(me)
-     if a.mode~="follow" or a.owner~=me or (heroCar~=nil and heroCar~=ride.car) then
-      ride.checkAt=A.elapsed+2
-      call("0xC090DDB8AFB2AB20","h,i32,i32->",a.h,0,0)
-     end
-    end
-    return true
+   if ride.method=="hidden" and ride.confirmed then
+    local x,y,z=worldPoint(ride.parent,0,-3,1)
+    if not x or not movePet(a.h,x,y,z) then ride.exiting="move_failed" end
    end
-   if A.elapsed<ride.checkAt and (ride.confirmed or stopped(ride.car)) then return true end
-   if not ride.confirmed then
-    local heroCar=vehicleOf(me)
-    if ride.method=="warp" and heroCar==ride.car and passengerSeatFree(ride.car,ride.seat)
-      and readyToBoard(a,p,me,ride.car) and requestRide(a,p,ride,"set") then return true end
-    trace("ride","id="..p.id.." seat="..ride.seat.." method="..ride.method.." not confirmed")
-    if heroCar==ride.car and passengerSeatFree(ride.car,ride.seat)
-      and readyToBoard(a,p,me,ride.car) and requestAttachedRide(a,p,ride) then return true end
-    if heroCar==ride.car and startHidden(a,p,ride.car,ride) then return true end
-    a.rejectedRide=ride.car
+   if A.elapsed>=ride.nextGround then
+    ride.nextGround=A.elapsed+1
+    local safe
+    if ride.method=="carry" then safe=groundNear(me,0,.9,1.3)
+    else safe=exitPoint(ride.parent,ride.seat) end
+    ride.safe=safe or ride.safe
    end
-   a.ride=nil
-   a.last=A.elapsed-7
-   a.retryRide=A.elapsed+1
-   return false
+   return true
   end
-  if a.mode~="follow" or a.owner~=me or a.pauseAt or cargo[p.id] or A.fetching(p.id) then return false end
-  if A.elapsed<(a.retryRide or 0) then return false end
+  if a.mode~="follow" or A.waterOnly(p) or A.elapsed<(a.retryRide or 0) then return false end
   a.retryRide=A.elapsed+1
-  local car=vehicleOf(me)
-  if car~=a.rejectedRide and car~=nil then a.rejectedRide=nil end
-  if car==a.rejectedRide or not readyToBoard(a,p,me,car) then return false end
-  local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",car)
-  if not model then return false end
-  local cargoCar=cargoVehicle(model)
-  if not cargoCar and get("0x53852E42645E00E9","u64->b",model)~=true then return false end
-  if requiresCargo(p) then
-   if cargoCar then return startHidden(a,p,car) end
+  if car==nil then return false end
+  if not N.handle_valid(car) then a.rejectedRide=nil;return false end
+  if car==a.rejectedRide or not exists(car) or not slow(car,1) or dist(a.h,car)>8 or not transportReady(a,p,me) then return false end
+  local model=hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",car))
+  if not model or not (cargoVehicle(model) or get("0x53852E42645E00E9","u64->b",model)==true) then return false end
+  if largeRide[p.species] then
+   if bedPoint and bedPoint.owner==me and bedPoint.parent==car and bedPoint.parentModel==model and not reserved(car,"bed",nil) then
+    local dx,dy,dz=bedFits(p)
+    if dx and requestAttachedRide(a,p,car,model,"bed",nil,"calibrated_bed",bedPoint.x+dx,bedPoint.y+dy,bedPoint.z+dz) then return true end
+   end
+   if cargoVehicle(model) then
+    trace("ride","id="..p.id.." bed unavailable model="..tostring(model))
+    return startHidden(a,p,car,model)
+   end
    a.rejectedRide=car
    if A.elapsed>=(A.nextCargoNotice or 0) then
     A.nextCargoNotice=A.elapsed+4
-    bagNotice("Для крупного питомца нужен грузовик, фургон или пикап.",
-     "Large pets need a truck, cargo van or pickup.")
+    bagNotice("Крупному питомцу нужен грузовой транспорт.", "Large pets need a cargo vehicle.")
    end
-   trace("ride","id="..p.id.." cargo required model="..tostring(model))
    return false
   end
-  if not rideSpecies[p.species] then return startHidden(a,p,car) end
-  local seats=get("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS","h->i32",car)
-  if type(seats)~="number" or seats<1 or seats>15 then return startHidden(a,p,car) end
-  for seat=0,seats-1 do
-   local reserved=false
-   for _,other in pairs(A.active) do
-    local pending=other.ride
-    if pending and pending.car==car and pending.seat==seat then reserved=true;break end
+  if cabinSpecies[p.species] then
+   local count=get("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS","h->i32",car)
+   if type(count)=="number" and count>=1 and count<=15 then
+    for seat=0,math.min(count-1,2) do
+     if reserved(car,"seat",seat) or not passengerSeatFree(car,seat) then continue end
+     local name=seatBones[seat]
+     local x,y,z=seatTarget(p,car,name,seat)
+     if x and requestAttachedRide(a,p,car,model,"seat",seat,name,x,y,z) then return true end
+     trace("ride","id="..p.id.." seat unavailable seat="..seat.." model="..tostring(model).." anchor="..name)
+    end
    end
-   if reserved or not passengerSeatFree(car,seat) then continue end
-   -- Stop the existing follow task before the engine assigns a passenger task.
-   if not call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false) then return false end
-   local attempt={car=car,seat=seat,carModel=model}
-   if requestRide(a,p,attempt,"warp") or requestRide(a,p,attempt,"set") then
-    a.ride=attempt
-    return true
-   end
-   a.rejectedRide=car
-   a.last=A.elapsed-7
-   return startHidden(a,p,car)
   end
-  return startHidden(a,p,car)
+  return startHidden(a,p,car,model)
+ end
+ local function rememberPickup(me)
+  if lastPickup and lastPickup.owner~=me then lastPickup=nil;bedPoint=nil end
+  if not me then return end
+  local car=vehicleOf(me)
+  if not exists(car) or get("0x8F49AC9944BF22DD","h,i32->h",car,-1)~=me then return end
+  local model=hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",car))
+  if openBeds[model] and (not lastPickup or lastPickup.parent~=car or lastPickup.parentModel~=model) then
+   lastPickup={parent=car,parentModel=model,owner=me}
+   bedPoint=nil
+  end
  end
  function A.checkStory()
   if not N.available() then return end
@@ -2423,14 +2511,7 @@ return function(C,M,V)
    A.active[id]=nil;A.status[id]="home";return
   end
   if not same(a.h,a.model) then return end
-  if a.ride then
-   if a.ride.method=="attach" or a.ride.method=="hidden" then
-    if not A.releaseAttachedRide(a,true) then return end
-   else
-    -- Clear passenger bookkeeping only. Never remove the car.
-    a.ride=nil
-   end
-  end
+  if a.ride and not A.releaseAttachedRide(a,true,"story") then return end
   if a.cleanup or not p or not a.ambient then A.undoAdopt(id);return end
   if not player() then return end
   A.dismiss(p)
@@ -2483,6 +2564,7 @@ return function(C,M,V)
   end
   if A.elapsed-(A.lastSweep or -10)<.25 then return end; A.lastSweep=A.elapsed
   local me=player()
+  rememberPickup(me)
   for id,h in pairs(A.home) do
    local p=findPet(id)
    local present=exists(h)
@@ -2502,6 +2584,10 @@ return function(C,M,V)
    local p=findPet(id)
    local present=exists(a.h)
    if a.storyReturn then storyReturn(id,a,p);continue end
+   if a.ride and (not me or a.owner~=me or not present or (p and A.blocked(p.species))
+    or get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==true or get("ENTITY::IS_ENTITY_DEAD","h->b",me)==true) then
+    if not A.releaseAttachedRide(a,true,"owner_or_pet_unavailable") then continue end
+   end
    if a.firstAI then
     lifecycle(id,a,a.followAt and "after_follow" or "first_ai",me);a.firstAI=nil
    end
@@ -2830,9 +2916,11 @@ return function(C,M,A,V)
     if walk and walk.id==p.id then p.walkMeters=math.floor(walk.meters) end
    end
    p.guarded=A.guarded(p.id);p.waterOnly=A.waterOnly(p);p.temporary=A.active[p.id]~=nil and A.active[p.id].temporary==true; p.linked=A.home[p.id]~=nil; p.carrierEligible=M.carrierEligible(p);p.bagLimit=M.bagLimit(p);p.carrierLevel=M.carrierLevel(p);p.canCarry=A.canCarry(p);p.state=A.status[p.id] or "home"; p.used=M.used(p.bag); p.capacity=M.capacity(p.bag)
-   local active=A.active[p.id]; p.riding=active and active.ride and active.ride.confirmed or nil
-   p.rideVisual=p.riding and active.ride.method=="attach" or nil
-   p.rideHidden=p.riding and active.ride.method=="hidden" or nil
+   local active=A.active[p.id]
+   local ride=active and active.ride
+   p.transport=ride and (ride.exiting and "returning" or ride.confirmed and ride.method or "boarding") or nil
+   p.carrying=ride and ride.method=="carry" or nil
+   p.portable=A.portable(p) and (p.state=="active" or p.state=="stay") and not p.temporary or nil
    p.levels={damage=p.levels.damage,speed=p.levels.speed,vitality=p.levels.vitality}
    p.costs={}; for _,k in ipairs(C.skills) do p.costs[k]=M.cost(p,k) or 0 end
    p.vetCost=C.vetBase+math.floor(C.species[p.species].lo*.15)
@@ -2887,7 +2975,7 @@ return function(C,M,A,V)
   end
   local function action(op,a)
    if op=="state" then return true,"ready" end
-   if A.storyBusy and (op=="summon" or op=="dismiss" or op=="follow" or op=="stay" or op=="walk" or op=="attention" or op=="handover_probe") then return false,"story_busy" end
+   if A.storyBusy and (op=="carry_pet" or op=="put_down" or op=="calibrate_bed" or op=="summon" or op=="dismiss" or op=="follow" or op=="stay" or op=="walk" or op=="attention" or op=="handover_probe") then return false,"story_busy" end
    if op=="tame" then return false,"invalid" end
    if op=="debug_roll" and type(a.enabled)=="boolean" then
     debugRoll=a.enabled;A.trace("debug","DEBUG 100% enabled="..tostring(debugRoll));return true,"done"
@@ -2897,7 +2985,13 @@ return function(C,M,A,V)
     if not p then return false,"no_pet" end
     return A.report(p)
    end
-  if A.calming and op~="walk_cancel" then return false,"calming" end
+  if A.calming and op~="walk_cancel" and op~="put_down" then return false,"calming" end
+  if op=="carry_pet" or op=="put_down" then
+   local p=M.pet(s,a.id)
+   if not p then return false,"no_pet" end
+   return A.carry(p,op=="put_down")
+  end
+  if op=="calibrate_bed" then return A.calibrateBed() end
   if op=="collar" or op=="toggle_collar" then return false,"unavailable" end
   if op=="upgrade" or (op=="buy" and a.item~="care" and a.item~="ordinary" and a.item~="premium" and a.item~="elite") or (op=="transfer" and a.direction=="in" and a.item~="care") then return false,"invalid" end
   if op=="handover_probe" then
@@ -2982,7 +3076,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.1: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.2: reply failed. See vise.log"})
   end
  end
  local firstReply=true
@@ -2990,7 +3084,7 @@ return function(C,M,A,V)
   local v=state()
   local pets=v.pets
   v.pets={}
-  v.backend="1.0.1"
+  v.backend="1.0.2"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -3043,6 +3137,7 @@ return function(C,M,A,V)
    A.tick(dt,function(id) return M.pet(s,id) end)
    if A.storyBusy then walk=nil;return end
    if A.lootNote then note=A.lootNote;A.lootNote=nil end
+   if A.transportNote then note=A.transportNote;A.transportNote=nil end
    updateWalk()
    if A.recallNote then
     note=A.recallNote;A.recallNote=nil
@@ -3093,6 +3188,7 @@ return function(C,M,A,V)
     if ran and done then pcall(A.whistle,op) end
     A.trace("wheel","op="..op.." id="..pet.id.." result="..note)
     local messages={no_ground={"Надень сумку и сбрось рядом. Нужна свободная сумка.","Wear and drop a free bag nearby."},busy_fetch={"Передача уже идёт.","Transfer busy."},no_carrier={"Нужен спокойный питомец рядом.","Bring your pet closer, out of combat."},bag_error={"Проверь сумку рядом с питомцем.","Check the bag by your pet."},water_only={"Нужен исходный водный питомец рядом.","Original aquatic pet required."},recall_retry={"Проверяем питомца. Повтори через 2 с.","Checking pet. Retry in 2 s."}}
+    messages.put_down_first={"Сначала опусти питомца в iFruit → Wildlife.","Put the pet down in iFruit → Wildlife first."}
     messages.pet_in_car={"Останови машину и выйди вместе с питомцем.","Stop the car and exit together."}
     messages.attack_home={"Питомец дома. Сначала G + 1.","Pet at home. Use G + 1 first."}
     messages.aim_lost={"Удерживай ПКМ на цели и нажми G + 4.","Hold aim on the target and press G + 4."}
@@ -3198,11 +3294,11 @@ return function(C,M,A,V)
   local ok,err=pcall(serve,c)
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 1.0.1: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 1.0.2: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 1.0.1 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 1.0.2 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()

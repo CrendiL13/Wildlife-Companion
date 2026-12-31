@@ -1,4 +1,4 @@
-# Wildlife Companion 1.0.1
+# Wildlife Companion 1.0.2
 
 Release for single-player GTA VI 1.0.2.1 with VODKA/VISE 1.2.1 and Phone-kit 0.3.0.
 
@@ -20,12 +20,13 @@ For a rollback, close the Runner, run `UNINSTALL.bat`, and install the earlier Z
 
 If the bag command fails, keep the bag visible on the ground and send the relevant `bag` lines from `vise.log` with the pet model and the distance to the bag.
 
-If a companion does not board, check the `ride` lines in `vise.log`. `requested` means the game was asked to place the pet in a free passenger seat. `confirmed` means the seat check found the pet there.
+### Visible transport and carrying
 
-For a boarding problem, send both `method=warp` and `method=set` log lines if present. The second method runs only when the first did not seat the pet and the seat is still free.
+Board a stopped car with your companion nearby and following. Supported small and medium animals use a free passenger seat anchor. In iFruit → Wildlife → your pet, use **Pick up** and **Put down** for a rabbit or another eligible small pet. Carrying uses an attachment near the arms and has no dedicated animation.
 
-If normal seating fails, a dog or cat can ride using a visual attachment at a free passenger seat with a usable vehicle bone. The game still sees the real seat as free. A stop with ground next to the car is required to detach and place the pet outside. Check `method=attach` in the ride log during testing.
-Land companions can use experimental hidden transport when seating and visual attachment are unavailable. Board a stopped car with a nearby companion set to Follow. On exit, the companion reappears near the car or at the last usable ground position. Look for method=hidden in vise.log.
+To enable visible transport for a large pet that fits, drive a Bison, Bobcat XL, Caracara 4x4 or Sandking with an open bed. Park, stand in the center of the bed and select **Mark pickup bed** in Wildlife settings, then get back in with your companion nearby. The position is kept for that vehicle in the current session. Wildlife reports hidden transport separately when no suitable visible anchor is available.
+
+For a transport issue, send the matching lines from `vise.log`. Methods `seat`, `bed`, and `carry` confirm a visible attachment. Method `hidden` records fallback transport. Attach failures include the anchor, offset and position error when available.
 
 Purchases use cash first, then BuckMe for the difference. If the bank is unavailable, only cash counts.
 
