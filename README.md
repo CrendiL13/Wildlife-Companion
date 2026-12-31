@@ -16,8 +16,6 @@ WHAT'S NEW IN 1.0.2
 
 FEATURES
 
-- Enter TAME100 to toggle a 100% taming chance. The app confirms the change.
-
 - Using a treat shows how many of that type remain. A failed taming attempt shows the odds for that attempt. After six failures, the mod suggests upgrading your treats or taming skill.
 
 - Each accepted command has its own whistle. The minimap marker and the dot above your pet can be toggled independently.
@@ -41,6 +39,8 @@ FEATURES
 - Customize pet markers. Hide overhead names or choose separate colors for names and dots. Choose from light blue, red, yellow, white, and purple. The dot color also applies to the map marker.
 
 - English and Russian interface. New profiles start in English. Choose Russian in Settings → Language → Русский.
+
+- Enter TAME100 to toggle a 100% taming chance. The app confirms the change.
 
 CONTROLS
 

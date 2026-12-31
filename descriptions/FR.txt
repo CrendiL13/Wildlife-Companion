@@ -14,8 +14,6 @@ NOUVEAUTÉS DE LA VERSION 1.0.2
 
 FONCTIONNALITÉS
 
-• Saisissez TAME100 pour activer ou désactiver les 100 % de chances d’apprivoisement. L’application confirme le changement.
-
 • Après avoir utilisé une friandise, vous voyez combien il vous en reste de ce type. En cas d’échec, le jeu affiche les chances de réussite de la tentative. Après six échecs, le mod vous conseille d’améliorer vos friandises ou votre compétence d’apprivoisement.
 
 • Chaque ordre accepté a son propre sifflement. Le repère sur la minicarte et le point au-dessus du compagnon peuvent être activés ou désactivés séparément.
@@ -39,6 +37,8 @@ FONCTIONNALITÉS
 • Personnalisez les repères. Vous pouvez masquer le nom au-dessus des animaux et choisir séparément la couleur des noms et des points. Cinq couleurs sont proposées. Bleu clair, rouge, jaune, blanc et violet. La couleur du point s’applique aussi au repère sur la carte.
 
 • Interface disponible en anglais et en russe. L’anglais est sélectionné par défaut pour les nouveaux profils. Pour changer la langue, ouvrez Settings → Language.
+
+• Saisissez TAME100 pour activer ou désactiver les 100 % de chances d’apprivoisement. L’application confirme le changement.
 
 COMMANDES
 
