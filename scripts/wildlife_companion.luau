@@ -1213,11 +1213,11 @@ return function(C,M,V)
  -- Read-only native itemset query. Exact hashes avoid ITEMSET/ITEMSETS namespace mismatch.
  -- Selector 1 (peds) is an in-game compatibility assumption; if no candidate, sample closest-ped.
  local H={create="0xCCDFF9A55E50E9F7",near="0xF9ACE1E1A64A83B4",size="0x539FE756AA0D1C8A",index="0xF05489EDD8A5D1D3",ped="0xBF98232BC004EAAC",destroy="0xEFAB646D8ED43960"}
- local function itemset(x,y,z,visit,info)
+ local function itemset(x,y,z,visit,info,radius)
   local set=get(H.create,"b->i32",true)
   if type(set)~="number" or set<=0 then return false end
   local ok,success=pcall(function()
-   local queried,count=call(H.near,"v3,f32,i32,i32->i32",x,y,z,C.tameRadius,set,1)
+   local queried,count=call(H.near,"v3,f32,i32,i32->i32",x,y,z,radius or C.tameRadius,set,1)
    if not queried or type(count)~="number" or count<0 then return false end
    local n=get(H.size,"i32->i32",set)
    if type(n)~="number" or n<0 then return false end
@@ -1802,23 +1802,38 @@ return function(C,M,V)
  function A.aimTarget()
   local free=has("PLAYER::IS_PLAYER_FREE_AIMING") and get("PLAYER::IS_PLAYER_FREE_AIMING","i32->b",0)==true
   if not free and not (V.input and optional(V.input.is_down,0x02)==true) then return nil end
+  local rejected
   for _,native in ipairs({"PLAYER::GET_ENTITY_PLAYER_IS_FREE_AIMING_AT","PLAYER::GET_PLAYER_TARGET_ENTITY"}) do
    if has(native) and get(native,"i32,buf->b",0,aimBuffer)==true then
     local h=buffer.readstring(aimBuffer,0,16)
-    if exists(h) then return h end
+    if A.canAttack(h) then return h end
+    if exists(h) then rejected=h end
    end
   end
-  if V.input and optional(V.input.is_down,0x02)==true then return A.focus() end
+  if V.input and optional(V.input.is_down,0x02)==true and (not free or not rejected) then return A.focus() or rejected end
+  return rejected
  end
  function A.canAttack(h,pursuing)
   local me=player()
   if not me or not exists(h) or me==h or dist(me,h)>(pursuing and 45 or 25) then return false end
-  if get("ENTITY::IS_ENTITY_A_PED","h->b",h)~=true or get("PED::IS_PED_A_PLAYER","h->b",h)~=false or get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",h)~=false then return false end
+  if get("ENTITY::IS_ENTITY_A_PED","h->b",h)~=true or get("PED::IS_PED_A_PLAYER","h->b",h)~=false then return false end
   if get("ENTITY::IS_ENTITY_DEAD","h->b",h)~=false then return false end
   if h==get("PLAYER::_GET_PARTNER_PED","->h") then return false end
   for _,v in pairs(A.active) do if v.h==h then return false end end
   for _,original in pairs(A.home) do if original==h then return false end end
+  local managed=get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",h)
+  if A.storyBusy or (managed~=false and not (managed==true and get("PED::IS_PED_IN_COMBAT","h,h->b",h,me)==true)) then return false,"protected" end
   return get("ENTITY::GET_IS_ANIMAL","h->b",h)==false
+ end
+ local function scanCombat(me,match)
+  if not me then return end
+  local x,y,z=coords(me)
+  if not x then return end
+  local found
+  itemset(x,y,z,function(h)
+   if not found and A.canAttack(h) and match(h) then found=h end
+  end,{},25)
+  return found
  end
  local function orderCombat(a,target)
   return has("TASK::TASK_COMBAT_PED") and call("TASK::TASK_COMBAT_PED","h,h,u32,i32,i32,i32->",a.h,target,0,16,0,0)
@@ -1833,7 +1848,11 @@ return function(C,M,V)
   if not a then return false,"attack_home" end
   if not target then return false,"aim_lost" end
   if a.temporary then return false,"attack_scripted" end
-  if not A.canAttack(target) then return false,"aim_invalid" end
+  local valid,reason=A.canAttack(target)
+  if not valid then
+   trace("attack","rejected="..(reason or "invalid").." distance="..tostring(exists(target) and dist(player(),target)))
+   return false,"aim_invalid"
+  end
   if a.owner~=player() or a.verifying or a.cleanup or a.pauseAt or a.storyReturn or a.recalling
    or A.fetching(p.id) or A.blocked(p.species) or A.waterOnly(p) or not same(a.h,p.model)
    or get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)~=false then return false,"unavailable" end
@@ -1841,12 +1860,13 @@ return function(C,M,V)
   local charge="TASK::TASK_COMBAT_ANIMAL_CHARGE_PED"
   if not has(charge) then charge="0x30660C9711C55BEB" end
   local gap=dist(a.h,target)
-  local charging=gap>2.5 and has(charge) and call(charge,"h,h,b,i32->",a.h,target,false,0)
+  local clear=get("ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY","h,h,b,b->b",a.h,target,true,false)
+  local charging=gap>(p.species=="bear" and 3.2 or 2.5) and clear==true and has(charge) and call(charge,"h,h,b,i32->",a.h,target,false,0)
   if not charging and not orderCombat(a,target) then return false,"unavailable" end
   a.mode="attack"
   a.enemy=target
   a.endCombat=A.elapsed+30
-  a.fight={ownerHit=damageFlag(a,a.owner),charging=charging,lastGap=gap,approaches=0,switchAt=A.elapsed+1.5,checkAt=A.elapsed+.2,retryAt=A.elapsed+2,previous=damageFlag(a,target)}
+  a.fight={ownerHit=damageFlag(a,a.owner),charging=charging,lastGap=gap,approaches=0,switchAt=A.elapsed+(clear==false and 0 or 1.5),checkAt=A.elapsed+.2,retryAt=A.elapsed+2,previous=damageFlag(a,target)}
   if (p.species=="dog" and M.carrierEligible(p)) or longBody[p.species] then
    a.fight.gripRange=longBody[p.species] and 3.2 or 2.6
    a.fight.checkAt=A.elapsed
@@ -1857,36 +1877,51 @@ return function(C,M,V)
  end
 
  function A.attack(p,target)
+  if not A.canAttack(target) and has("PLAYER::IS_PLAYER_FREE_AIMING_AT_ENTITY") then
+   target=scanCombat(player(),function(h)
+    return get("PLAYER::IS_PLAYER_FREE_AIMING_AT_ENTITY","i32,h->b",0,h)==true
+   end) or target
+  end
   return startAttack(p,target,false)
  end
  -- Sample health every frame, but only query the damage source on a new loss.
  -- Do not clear the game's shared damage history or write player health.
- local guardHero,guardHP,guardUntil,guardSource
+ local scanAt=0
+ local guardHero,guardHP,guardUntil
  function A.guardOwner(findPet)
-  if A.storyBusy or not next(A.active) or not N.available() then guardHero=nil;guardHP=nil;guardUntil=nil;guardSource=nil;return end
+  if A.storyBusy or not next(A.active) or not N.available() then guardHero=nil;guardHP=nil;guardUntil=nil;return end
   local me=player()
   local hp=me and get("ENTITY::GET_ENTITY_HEALTH","h->i32",me)
   local loss=me and me==guardHero and type(hp)=="number" and hp>0 and guardHP and hp<guardHP
-  if me~=guardHero then guardUntil=nil;guardSource=nil end
+  if me~=guardHero then guardUntil=nil end
   guardHero=me;guardHP=type(hp)=="number" and hp or nil
-  if loss then guardUntil=A.elapsed+.45;guardSource=nil end
-  if not guardUntil or A.elapsed>guardUntil or get("ENTITY::IS_ENTITY_DEAD","h->b",me)~=false then return end
-  local h=guardSource
-  if not h then
-   for _,native in ipairs({"ENTITY::GET_LAST_ENTITY_TO_DAMAGE_ENTITY","ENTITY::_GET_ENTITY_MOST_RECENT_DAMAGER"}) do
+  if loss then guardUntil=A.elapsed+.6;scanAt=0 end
+  if not guardUntil then return end
+  if A.elapsed>guardUntil then guardUntil=nil;trace("guard","no confirmed shot or strike");return end
+  if get("ENTITY::IS_ENTITY_DEAD","h->b",me)~=false then return end
+  local h,reason
+  local function threat(source)
+   if get("PED::IS_PED_IN_COMBAT","h,h->b",source,me)~=true then return end
+   if get("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY","h,h,b,b->b",me,source,false,false)~=true then return end
+   if get("PED::IS_PED_SHOOTING","h->b",source)==true then return "shot" end
+   if dist(source,me)<=4 and get("PED::IS_PED_IN_MELEE_COMBAT","h->b",source)==true
+    and get("PED::GET_MELEE_TARGET_FOR_PED","h->h",source)==me then return "strike" end
+  end
+  for _,native in ipairs({"ENTITY::GET_LAST_ENTITY_TO_DAMAGE_ENTITY","ENTITY::_GET_ENTITY_MOST_RECENT_DAMAGER"}) do
+   if has(native) then
     local source=get(native,"h->h",me)
-    if A.canAttack(source) and get("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY","h,h,b,b->b",me,source,false,false)==true then
-     h=source;guardSource=source;break
-    end
+    if A.canAttack(source) then reason=threat(source);if reason then h=source;break end end
    end
   end
-  if not h or get("PED::IS_PED_IN_COMBAT","h,h->b",h,me)~=true then return end
-  local distance=dist(h,me)
-  local shot=get("PED::IS_PED_SHOOTING","h->b",h)==true
-  local strike=not shot and distance<=4 and get("PED::IS_PED_IN_MELEE_COMBAT","h->b",h)==true
-    and get("PED::GET_MELEE_TARGET_FOR_PED","h->h",h)==me
-  if not shot and not strike then return end
-  guardUntil=nil;guardSource=nil
+  if not h and A.elapsed>=scanAt then
+   scanAt=A.elapsed+.08
+   h=scanCombat(me,function(candidate)
+    reason=threat(candidate)
+    return reason
+   end)
+  end
+  if not h then return end
+  guardUntil=nil
   for id,a in pairs(A.active) do
    local p=findPet(id)
    if p and a.mode=="follow" and a.owner==me and not a.ride and not a.storyReturn and not a.recalling
@@ -1896,7 +1931,7 @@ return function(C,M,V)
     local ok=startAttack(p,h,true)
     if ok then
      a.fight.guard=true
-     trace("guard","pet="..id.." reason="..(strike and "strike" or "shot"))
+     trace("guard","pet="..id.." reason="..reason)
     end
    end
   end
@@ -1949,7 +1984,7 @@ return function(C,M,V)
   fight.previous=flag
   local held=get("PED::GET_PED_IS_BEING_GRAPPLED","h->b",target)==true
   if held and get("PED::_GET_PED_GRAPPLER","h->h",target)~=a.h then return end
-  local reach=longBody[p.species] and 2.8 or 1.8
+  local reach=longBody[p.species] and 2.8 or p.species=="bear" and 3.0 or 1.8
   if not held and not fresh then
    if gap>reach or fighting~=true or fight.charging then return end
    if get("ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY","h,h,b,b->b",a.h,target,true,false)~=true then return end
@@ -1963,12 +1998,13 @@ return function(C,M,V)
   local after=get("ENTITY::GET_ENTITY_HEALTH","h->i32",target)
   trace("attack","pet="..p.id.." damage="..amount.." sent="..tostring(sent).." hp="..before.." -> "..tostring(after))
   if fresh or (type(after)=="number" and after<before) then fight.hit=true end
-  return type(after)=="number" and after<=0
+  return get("ENTITY::IS_ENTITY_DEAD","h->b",target)==true
  end
  local function updateAttack(a,p,me)
   local fight=a.fight
   if not fight or (fight.guard and get("ENTITY::IS_ENTITY_DEAD","h->b",me)~=false) or A.elapsed>=a.endCombat or not A.canAttack(a.enemy,true) then
-   trace("attack","pet="..p.id.." finished hitObserved="..tostring(fight and fight.hit==true))
+   local dead=exists(a.enemy) and get("ENTITY::IS_ENTITY_DEAD","h->b",a.enemy)==true
+   trace("attack","pet="..p.id.." finished targetDead="..tostring(dead).." hitObserved="..tostring(fight and fight.hit==true))
    call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false)
    a.enemy=nil
    a.fight=nil
@@ -1981,27 +2017,48 @@ return function(C,M,V)
   local gap=dist(a.h,a.enemy)
   fight.checkAt=A.elapsed+(fight.gripRange and gap<6 and .05 or .2)
   local fighting=get("PED::IS_PED_IN_COMBAT","h,h->b",a.h,a.enemy)
-  if contactDamage(a,p,fight,gap,fighting) then
-   a.endCombat=A.elapsed
-   return
+  local clear=get("ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY","h,h,b,b->b",a.h,a.enemy,true,false)
+  local reach=(longBody[p.species] or p.species=="bear") and 3.2 or 2.5
+  if clear==true then
+   if contactDamage(a,p,fight,gap,fighting) then
+    a.endCombat=A.elapsed
+    return
+   end
+   if grappleTick(a,p,fight,gap) then return end
   end
-  if grappleTick(a,p,fight,gap) then return end
   if fighting~=fight.fighting then
    trace("attack","pet="..p.id.." combat="..tostring(fighting).." distance="..gap)
    fight.fighting=fighting
   end
-  local reach=longBody[p.species] and 3.2 or 2.5
-  if gap>reach and A.elapsed>=fight.switchAt then
+  -- Let the engine finish a detour even if it temporarily increases distance.
+  if clear==false or gap>reach then
+   if A.elapsed<fight.switchAt then return end
    local stalled=gap>=fight.lastGap-.5
    fight.lastGap=gap
    fight.switchAt=A.elapsed+1.5
-   if stalled and fight.approaches<3 then
-    local sent=call("TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY","h,h,v3,f32,i32,f32,b,b,b,b,b->",a.h,a.enemy,0,0,0,3.0*(1+.10*p.levels.speed),6000,1.0,true,false,false,false,false)
-    fight.approaches+=1
-    fight.charging=sent
-    trace("attack","pet="..p.id.." approach="..fight.approaches.." distance="..gap.." sent="..tostring(sent))
+   if not stalled and clear~=false then return end
+   local speed=3.0*(1+.10*p.levels.speed)
+   local sent,route=false,"seek"
+   if clear==false and fight.route~="seek" and has("TASK::TASK_SEEK_CLEAR_LOS_TO_ENTITY") then
+    sent=call("TASK::TASK_SEEK_CLEAR_LOS_TO_ENTITY","h,h,f32,f32,f32->",a.h,a.enemy,1.0,12.0,speed)
    end
+   if not sent and fight.route~="direct" and has("TASK::TASK_GO_TO_ENTITY") then
+    route="direct"
+    sent=call("TASK::TASK_GO_TO_ENTITY","h,h,i32,f32,f32->",a.h,a.enemy,6000,1.0,speed)
+   end
+   if not sent then
+    route="flank"
+    fight.side=-(fight.side or 1.5)
+    sent=call("TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY","h,h,v3,f32,i32,f32,b,b,b,b,b->",a.h,a.enemy,fight.side,0,0,speed,6000,.6,false,false,false,false,false)
+   end
+   fight.approaches+=1
+   fight.charging=sent
+   fight.route=route
+   fight.switchAt=A.elapsed+3
+   trace("attack","pet="..p.id.." route="..route.." attempt="..fight.approaches.." distance="..gap.." sent="..tostring(sent))
+   return
   end
+  fight.route=nil
   local transition=fight.charging and gap<=reach
   local retry=gap<=reach and not fight.charging and fighting==false and A.elapsed>=fight.retryAt
   if transition or retry then
