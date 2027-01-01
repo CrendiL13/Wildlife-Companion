@@ -84,7 +84,6 @@ Object.assign(msgs,{
  coat_missing:["Другой окрас не найден. Подойди к животному той же модели.","No alternative found. Move near another animal of the same model."],
  coat_first:["Сначала призови питомца и сохрани текущий окрас.","Summon the pet and save its current coat first."],
  coat_saved:["Выбор сохранён. Проверь статус окраса.","Selection saved. Check coat status."],
- reported:["Состояние записано в vise.log. Ищи Wildlife 0.8 и report.","Status logged. Look for Wildlife 0.8 and report in vise.log."],
  recall_retry:["Проверяем питомца. Повтори через 2 с.","Checking pet. Retry in 2 s."],
  bag_unverified:["Не удалось сверить содержимое. Сумка не закреплена.","Cannot verify contents. Bag was not attached."],
  returning:["Ждём завершения вызова перед отменой.","Waiting for spawn before cancellation."],
@@ -149,7 +148,7 @@ function heroSkills(){
 function home(){
  const active=data.activeCount??data.pets.filter(p=>["active","stay","pending","verifying"].includes(p.state)).length;
  return '<div class="hero"><div class="eyebrow">'+t("ТВОЯ ПРИРОДА","YOUR WILDLIFE")+'</div><h1>'+t("Мир ближе, когда вдвоём.","Every trail is better together.")+'</h1><div class="feedback">'+t("Нашли ошибку или есть вопрос? Напишите в комментариях. Мы стараемся отвечать всем.","Found a bug or have a question? Leave a comment. We try to reply to everyone.")+'</div><div class="balance">'+money(data.cash)+'</div><div class="count"><span>'+t("Наличные ","Cash ")+money(data.wallet)+" · BuckMe "+money(data.bank) +'</span></div><div class="count"><span>'+t("Всего","Total")+'</span><span>'+(data.petCount??data.pets.length)+' '+t("питомцев","pets")+' · '+active+' '+t("в мире","out")+'</span></div></div>'+
- button(t("Мои питомцы","My companions"),()=>push("pets"),{icon:"♥",sub:t("Команды и уход","Commands and care"),right:String(data.petCount??data.pets.length)})+
+ button(t("Мои питомцы","My companions"),()=>push("pets"),{icon:"♥",sub:t("Уход и тренировки","Care and training"),right:String(data.petCount??data.pets.length)})+
  button(t("Навыки персонажа","Character skills"),()=>push("heroSkills"),{icon:"★",right:t("Ранг ","Rank ")+(data.skillsHero?.rank||1)})+
  button(t("Выбор лакомства","Choose treat"),()=>push("treatChoice"),{icon:"◎",sub:t("Приоритет для Ctrl+T","Priority for Ctrl+T")})+
  button(t("Каталог животных","Animal catalog"),()=>push("catalog"),{icon:"🐾",right:String(data.speciesCount??Object.keys(data.species).length)})+
@@ -190,25 +189,6 @@ Object.assign(msgs,{
  bed_stand:["Припаркуй подходящий пикап и встань по центру открытого кузова.","Park a supported pickup and stand in the center of the open bed."],
  bed_calibrated:["Точка в кузове записана для этого пикапа.","Bed position recorded for this pickup."]
 });
-Object.assign(msgs,{
- trick_requested:["Запускаем анимацию…","Starting animation…"],
- trick_unavailable:["Этот клип недоступен для питомца.","This clip is unavailable for this companion."],
- trick_near:["Подойди к активному питомцу пешком. Он должен быть свободен и вне боя.","Approach your active companion on foot while it is out of combat and free."],
- trick_playing:["Питомец выполняет действие.","Companion is performing the action."],
- trick_busy:["Другой питомец уже выполняет трюк.","Another companion is performing a trick."]
-});
-const trickNames={
- sit:["Сидеть","Sit"],rest:["Отдыхать","Rest"],sleep:["Спать","Sleep"],
- howl:["Выть","Howl"],beg:["Просить лакомство","Beg for a treat"],
- hind:["На задние лапы","Stand on hind legs"],roll:["Валяться в грязи","Roll in mud"]
-};
-function tricks(p){
- const active=p.state==="active"||p.state==="stay";
- return heading(t("Действия","Actions"),p.name)+
- (p.trick?button(t("Остановить","Stop"),()=>act("pet_trick",{id:p.id,trick:"stop"})):"")+
- (p.tricks||[]).filter(k=>trickNames[k]).map(k=>button(t(...trickNames[k]),
-  ()=>act("pet_trick",{id:p.id,trick:k}),{disabled:!active||!!p.transport||p.temporary})).join("")+status();
-}
 function coatStatus(p){
  if(!p.coatSaved)return t("Окрас ещё не сохранён","No saved coat yet");
  const states={matched:["Данные окраса совпадают","Coat data matches"],loading:["Проверяем окрас…","Checking coat…"],unsupported:["Игра не применила окрас","Coat unavailable"],unverified:["Окрас не подтверждён","Coat not verified"],cancelled:["Проверка прервана","Check interrupted"]};
@@ -235,15 +215,12 @@ function pet(p){
  (p.temporary?'<p>'+t("Животным управляет сценарий игры. Доступны следование, ожидание и отправка домой.","Script-controlled animal. Follow, wait and send home are available.")+'</p>':"")+
  '<div class="pair">'+meter(t("Привязанность","Bond"),p.bond,100)+meter(t("Здоровье, %","Health, %"),p.condition,100)+'</div>'+
  status()+together(p)+
- (p.trick?button(t("Остановить действие","Stop action"),()=>act("pet_trick",{id:p.id,trick:"stop"})):"")+
- (p.tricks?.length?button(t("Действия","Actions"),()=>push("tricks",p.id)):"")+
  button(t("Тренировки","Training"),()=>push("training",p.id),{icon:"↑"})+
  button(t("Экипировка","Equipment"),()=>push("equipment",p.id),{icon:"◇"})+
  button(t("Уход и ветеринар","Care & vet"),()=>push("care",p.id),{icon:"+"})+
  button(t("Окрас","Coat"),()=>push("coat",p.id),{icon:"◈",sub:coatStatus(p)})+
  button(t("Переименовать","Rename"),()=>push("rename",p.id),{icon:"✎"})+
- '<p style="overflow-wrap:anywhere">'+esc(p.model)+" · "+esc(p.modelHash||"")+'</p>'+
- button(t("Записать в vise.log","Log pet status"),()=>act("report",{id:p.id}),{icon:"↗",sub:t("Модель, поведение, метка и сумка","Model, AI, marker and bag")})
+ '<p style="overflow-wrap:anywhere">'+esc(p.model)+" · "+esc(p.modelHash||"")+'</p>';
 }
 function treatChoice(){
  const preferred=data.preferredTreat||"ordinary";
@@ -425,7 +402,7 @@ function render(focus=false){
  let markup;
  actions.length=0;
  if(!data){markup=heading("Wildlife Companion",busy?t("Связь с модом…","Connecting…"):t("Нет связи с модом","Backend unavailable"))+status()+button(t("Повторить","Retry"),()=>act("home"),{icon:"↻",disabled:busy});}
- else{lang=data.lang||lang; const page=current().page,p=getPet();const pages={home,heroSkills,catalog,pets,pet:()=>pet(p),coat:()=>p?coat(p):pets(),treatChoice,shop,supplies,tricks:()=>p?tricks(p):pets(),training:()=>p?training(p):pets(),equipment:()=>p?equipment(p):pets(),transfer:()=>p?transfer(p):pets(),care:()=>p?care(p):pets(),rename:()=>p?rename(p):pets(),settings,colorPicker,language,predators};
+ else{lang=data.lang||lang; const page=current().page,p=getPet();const pages={home,heroSkills,catalog,pets,pet:()=>pet(p),coat:()=>p?coat(p):pets(),treatChoice,shop,supplies,training:()=>p?training(p):pets(),equipment:()=>p?equipment(p):pets(),transfer:()=>p?transfer(p):pets(),care:()=>p?care(p):pets(),rename:()=>p?rename(p):pets(),settings,colorPicker,language,predators};
  markup=(page==="home"?"":button(t("Назад","Back"),back,{cls:"back",right:""}))+ (pages[page]||home)();
  }
  const badge=document.querySelector(".brand small");
@@ -547,7 +524,7 @@ async function pulse(){
  const delivery=inventory&&!!data.rifle?.pending;
  if(inventory&&!delivery&&data.ready)return;
  if(view==="treatChoice"&&!(data.retry>0||data.calming))return;
- if(!inventory&&!["coat","tricks","pet","pets","equipment","care","transfer","heroSkills","treatChoice"].includes(view))return;
+ if(!inventory&&!["coat","pet","pets","equipment","care","transfer","heroSkills","treatChoice"].includes(view))return;
  const request=serial;
  probing=true;
  try{

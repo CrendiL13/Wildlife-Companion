@@ -903,7 +903,7 @@ return function(C,M,V)
    if Draw.backend()=="game" then
     for id,a in pairs(A.active) do
      local p=getPet(id)
-     local distance=p and displayed(id,a,p) and dist(a.h,me)
+     local distance=p and (not a.ride or a.ride.method=="carry") and displayed(id,a,p) and dist(a.h,me)
      if distance and distance<=math.max(nameDistance,C.worldDotDistance) and A.visible(a.h) then
       local x,y,z=nameAnchor(a)
       if x then
@@ -5000,8 +5000,6 @@ return function(C,M,A,V)
    local ride=active and active.ride
    p.transport=ride and (ride.exiting and "returning" or ride.confirmed and ride.method or "boarding") or nil
    p.carrying=ride and ride.method=="carry" or nil
-   p.tricks=A.trickOptions(p)
-   p.trick=active and active.trick or nil
    p.poseMissing=ride and ride.confirmed and (ride.method=="seat" or ride.method=="carry") and not ride.rig and not ride.stock or nil
    p.portable=A.portable(p) and (p.state=="active" or p.state=="stay") and not p.temporary or nil
    p.levels={damage=p.levels.damage,speed=p.levels.speed,vitality=p.levels.vitality}
@@ -5252,7 +5250,7 @@ return function(C,M,A,V)
  -- weapon, inventory, balance or catalog queries on an idle refresh.
  local function viewKey(view,id)
   local key={tostring(s.revision),tostring(A.ready>=C.minimumReady)}
-  if view=="coat" or view=="tricks" or view=="pet" or view=="pets" or view=="care" or view=="equipment" or view=="transfer" then
+  if view=="coat" or view=="pet" or view=="pets" or view=="care" or view=="equipment" or view=="transfer" then
    for _,p in ipairs(s.pets) do
     if view=="pets" or id==p.id then
      local a=A.active[p.id]
@@ -5260,7 +5258,6 @@ return function(C,M,A,V)
      local ride=a and a.ride
      local mode=ride and (ride.exiting and "exit" or ride.confirmed and ride.method or "boarding") or "-"
      key[#key+1]=(A.status[p.id] or "home").."/"..mode.."/"..A.bagState(p.id)
-     if view=="tricks" or view=="pet" then key[#key+1]=a and a.trick or "-" end
      if view=="pet" then
       key[#key+1]=tostring(walk and walk.id==p.id and math.floor(walk.meters) or 0)
       key[#key+1]=tostring(math.max(0,math.ceil((affectionAt[p.id] or 0)-A.elapsed)))
