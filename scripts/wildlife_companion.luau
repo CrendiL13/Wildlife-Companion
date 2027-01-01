@@ -2942,7 +2942,11 @@ return function(C,M,V)
  end
  local largeRide={bear=true,cattle=true,horse=true,deer=true,goat=true,pig=true,sheep=true,boar=true,tiger=true,cougar=true}
  local carrySpecies={cat=true,rabbit=true,raccoon=true,skunk=true,opossum=true,armadillo=true}
- local cabinSpecies={dog=true,cat=true,rabbit=true,fox=true,raccoon=true,skunk=true,opossum=true,armadillo=true,otter=true}
+ -- Only land-capable pets can enter the cabin. Large reptiles keep hidden transport.
+ local cabinSpecies={dog=true,cat=true,rabbit=true,fox=true,raccoon=true,skunk=true,opossum=true,armadillo=true,otter=true,
+  frog=true,toad=true,crab=true,tarantula=true,fly=true,bat=true,bobcat=true,chimpanzee=true,macaque=true,
+  monkey=true,mouse=true,muskrat=true,nutria=true,chicken=true,rat=true,squirrel=true,iguana=true,monitor=true,
+  snake=true,tortoise=true,turtle=true,coyote=true}
  function A.portable(p)
   return carrySpecies[p.species]==true or (p.species=="dog" and not M.carrierEligible(p))
  end
@@ -3417,8 +3421,60 @@ return function(C,M,V)
    end
    n.dict,n.clip=nil,nil
   end
+  -- Species-specific dictionary paths from the game animation index.
+  -- Never retarget a dog pose onto an unrelated skeleton.
+  local rest={
+   cat={"cat@sit","cat@resting","cat@sleeping"},bobcat={"bobcat@sit","bobcat@rest"},
+   fox={"fox@sit","fox@rest","fox@sleep"},rabbit={"rabbit@rest"},otter={"otter@rest"},nutria={"nutria@rest"},
+   monkey={"capuchin@sitting","capuchin@sleeping"},
+   chimpanzee={"chimpanzee@sit@ground@happy@pose_a","chimpanzee@rest@ground@pose_a","chimpanzee@sleep@ground@happy@pose_a"},
+   chicken={"air@bird@chicken@land@rest","air@bird@chicken@land@sleep"},
+   iguana={"land@reptile@iguana@bask"}
+  }
+  local neutral={frog="land@amphibian@frog",monitor="land@reptile@monitor",iguana="land@reptile@iguana",
+   bat="air@mammal@bat@land@idle",crab="land@arthropod@crab@normal@left@idle",cat="land@mammal@cat@sit"}
+  for _,kind in ipairs({"raccoon","skunk","opossum","armadillo","rat","squirrel","rabbit","otter","nutria","bobcat"}) do
+   neutral[kind]="land@mammal@"..kind
+  end
+  local function wildlifeClips(kind,model)
+   local tries={}
+   local function base(path)
+    if not path:match("^air@") and not path:match("^land@") then path="land@mammal@"..path end
+    tries[#tries+1]={"ambient@scenarios@creatures@"..path.."@base","base"}
+   end
+   for _,path in ipairs(rest[kind] or {}) do base(path) end
+   local idle=neutral[kind]
+   if kind=="turtle" then
+    local shell=model:match("turtle_(%a+)florida_")
+    if shell=="box" or shell=="snapping" or shell=="softshell" then idle="land@reptile@"..shell.."turtle" end
+   elseif kind=="snake" then
+    if model:find("_coraleastern_") then base("land@reptile@coraleastern@terrarium@rest")
+    elseif model:find("_corn_") then base("land@reptile@corn_snake@terrarium@jason_safehouse@rest") end
+    idle="land@reptile@snake@"..(model:find("_coraleastern_") and "small" or "medium")
+   end
+   if idle then
+    local dict="gameplay@creatures@"..idle..(idle:match("@idle$") and "" or "@normal@idle")
+    tries[#tries+1]={dict,"idle"}
+    tries[#tries+1]={dict,"idle_a"}
+   end
+   return tries
+  end
   function P.nativeSeat(a,p,ride)
-   if not (anim and anim.request_dict and anim.has_dict_loaded and anim.play and anim.is_playing and anim.stop) then return false end
+   local supported=anim and anim.request_dict and anim.has_dict_loaded and anim.play and anim.is_playing and anim.stop
+   if p.species~="dog" then
+    local model=p.model or a.model or ""
+    local key=p.species..":"..model
+    local tries=supported and wildlifeClips(p.species,model) or {}
+    if supported and known[key] then
+     for i,pair in ipairs(tries) do
+      if pair[1]==known[key][1] and pair[2]==known[key][2] then table.insert(tries,1,table.remove(tries,i));break end
+     end
+    end
+    ride.stock={h=a.h,model=a.model,breed=key,tries=tries,i=1,at=0,wildlife=true}
+    transportLog(ride,"stock sit","species="..key.." candidates="..#tries)
+    return true
+   end
+   if not supported then return false end
    local breed=string.match(p.model or a.model or "","crm_dog_([^_]+)") or ""
    breed=string.gsub(breed,"stray$","")
    local big=({rottweiler=true,boxer=true,malinoisbelgian=true,pinscherdoberman=true,shepherdgerman=true,terrierbullpitamerican=true})[breed]
@@ -3439,7 +3495,7 @@ return function(C,M,V)
   end
   function P.updateStock(ride)
    local n=ride.stock
-   if not n or not ride.confirmed or ride.exiting or A.elapsed<n.at or not same(n.h,n.model) then return end
+   if not n or n.neutral or not ride.confirmed or ride.exiting or A.elapsed<n.at or not same(n.h,n.model) then return end
    n.at=A.elapsed+.12
    if n.clip then
     if optional(anim.is_playing,n.h,n.dict,n.clip,3)==true then
@@ -3462,8 +3518,13 @@ return function(C,M,V)
    local pair=n.tries[n.i]
    if not pair then
     releaseClip(n,false)
-    ride.stock=nil
-    transportLog(ride,"stock sit unavailable","using unmodified dog skeleton")
+    if n.wildlife then
+     n.neutral=true
+     transportLog(ride,"stock sit unavailable","natural pose "..n.breed)
+    else
+     ride.stock=nil
+     transportLog(ride,"stock sit unavailable","using unmodified dog skeleton")
+    end
     return
    end
    local dict,clip=pair[1],pair[2]
@@ -4053,7 +4114,7 @@ return function(C,M,V)
  -- hulls omit interior geometry, so reject floors, doors and exterior hits.
  function Posture.fitCabin(a,r)
   local fit=r.fit
-  if not fit or not r.stock or not r.stock.live or not r.confirmed or r.missedAt then return end
+  if not fit or not r.stock or not (r.stock.live or r.stock.neutral) or not r.confirmed or r.missedAt then return end
   if not fit.at then fit.at=A.elapsed+.55;return end
   if A.elapsed<fit.at then return end
   local car,h=r.parent,a.h
@@ -4110,17 +4171,36 @@ return function(C,M,V)
    l,right=height("L_Hand"),height("R_Hand")
    if l and right then l=l-.055;right=right-.055 end
   end
-  if not hx or not l or not right or math.abs(l-right)>.14 or math.abs(hx)>.22 or math.abs(hy)>.7 then
+  local pad=fit.pad or z
+  local stable=hx and l and right and math.abs(l-right)<=.14 and math.abs(hx)<=.22 and math.abs(hy)<=.7
+  if not stable and not r.stock.wildlife then
    transportLog(r,"seat fit skipped","unstable landmarks");return
   end
-  local pad=fit.pad or z
-  local paws=(l+right)*.5
-  local lift=pad+.018-paws
+  local lift
+  if r.stock.wildlife then
+   -- Resting, perched and coiled animals may not have supporting forepaws.
+   -- Use the lowest available contact, otherwise keep the model base offset.
+   local lowest
+   for _,name in ipairs({"L_Finger10","R_Finger10","L_Toe0","R_Toe0","L_Foot","R_Foot","Pelvis"}) do
+    local v=height(name)
+    if v and v>-.65 and v<.4 then
+     if name=="Pelvis" then v=v-.045 end
+     lowest=math.min(lowest or v,v)
+    end
+   end
+   lift=lowest and pad+.012-lowest or r.target[3]+pad-z
+   if not stable then hx,hy=0,0 end
+  else
+   lift=pad+.018-(l+right)*.5
+  end
   local ceiling=fit.roof or (r.room and z+r.room-.055)
   if ceiling and head then lift=math.max(lift-.045,math.min(lift,ceiling-head-.09)) end
   local t=r.target
   local dx=math.clamp(-hx,-.045,.045)
   local goalY=fit.back and fit.back+fit.thickness-hy or y-fit.depth-math.clamp(hy*.25,-.065,.065)
+  if r.stock.wildlife then
+   goalY=fit.back and math.clamp(goalY,y-.07,y+.07) or y
+  end
   local dy=math.clamp(goalY-t[2],-.11,.11)
   local dz=math.clamp(lift-t[3],-.14,.10)
   transportLog(r,"cabin fit",string.format("model=%s seat=%s pad=%s back=%s roof=%s delta=%.3f,%.3f,%.3f",
@@ -4135,19 +4215,23 @@ return function(C,M,V)
   if not bone then bone,cx,cy,cz=vehicleBone(car,"bodyshell") end
   if not bone or not exitPoint(car,seat) then return false end
   local ride={id=p.id,parent=car,parentModel=model,method=method,seat=seat,anchor=anchor,bone=bone,target={tx,ty,tz}}
-  if method=="seat" and p.species=="dog" then
+  if method=="seat" then
    -- The model top includes roof trim and sometimes accessories. Treat it
    -- as an upper bound only, in the same vehicle frame as the seat.
    local _,_,_,_,_,top=dimensions(model)
    local room=top and top-tz
    if room and room>.38 and room<1.6 then ride.room=room end
   end
-  if method=="seat" and p.species=="dog" and Posture.nativeSeat(a,p,ride) then
+  if method=="seat" and Posture.nativeSeat(a,p,ride) then
    -- Stock clips use the root at ground level. Align the paws to the seat.
    local root=V.mm3_64(p.model or a.model)
    local _,_,bottom=dimensions(root)
    ride.target[3]=tz+((bottom and bottom<0 and bottom>-.7) and -bottom or 0)
    ride.target[2]=ty-.045
+   if ride.stock.wildlife then
+    ride.target[2]=ty
+    ride.target[3]=tz+math.clamp(-(bottom or 0),0,.45)
+   end
    local _,_,otherY=vehicleBone(car,seat==0 and "seat_pside_r" or "seat_pside_f")
    local pitch=otherY and math.abs(otherY-ty) or 0
    if pitch<.45 or pitch>1.65 then pitch=.84 end
@@ -4348,10 +4432,7 @@ return function(C,M,V)
   local model=hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",car))
   if not model or not (cargoVehicle(model) or get("0x53852E42645E00E9","u64->b",model)==true) then return false end
   if largeRide[p.species] then
-   if bedPoint and bedPoint.owner==me and bedPoint.parent==car and bedPoint.parentModel==model and not reserved(car,"bed",nil) then
-    local dx,dy,dz=bedFits(p)
-    if dx and requestAttachedRide(a,p,car,model,"bed",nil,"calibrated_bed",bedPoint.x+dx,bedPoint.y+dy,bedPoint.z+dz) then return true end
-   end
+   -- Keep large animals invisible even if a pickup was calibrated.
    if cargoVehicle(model) then
     trace("ride","id="..p.id.." bed unavailable model="..tostring(model))
     return startHidden(a,p,car,model)
@@ -4363,7 +4444,7 @@ return function(C,M,V)
    end
    return false
   end
-  if cabinSpecies[p.species] then
+  if cabinSpecies[p.species] and not (p.species=="snake" and (p.model or ""):find("_python")) then
    local count=get("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS","h->i32",car)
    if type(count)=="number" and count>=1 and count<=15 then
     for seat=0,math.min(count-1,2) do

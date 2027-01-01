@@ -370,3 +370,53 @@ print("PASS cabin probes, foreign hits rejected, moving car fallback, single adj
 assert(A.releaseAttachedRide(pet,false,"exit"))
 assert(stops==2 and loads==releases and not pet.ride and idle and baseIdle)
 print("PASS stock sit verification, no manual pose, stop and release")
+
+-- Simulate playback confirmation and failure separately from dictionary loading.
+local function rideSpecies(kind,model,expected,refuse)
+ local p={id=21,species=kind,model=model or kind}
+ pet.model=p.model
+ V.anim.is_playing=function()return not refuse end
+ assert(requestAttachedRide(pet,p,"car","model","seat",0,seatBones[0],.4,.2,.3))
+ local r=pet.ride
+ assert(r.stock.wildlife and not r.rig)
+ for _,pair in ipairs(r.stock.tries) do
+  assert(not pair[1]:find("@dog@"))
+  -- DICTIONARY_AUDIT
+ end
+ if expected then assert(r.stock.tries[1][1]:find(expected,1,true),kind)
+ else assert(#r.stock.tries==0,kind) end
+ r.confirmed=true
+ for i=1,36 do A.elapsed+=.2;Posture.updateStock(r) end
+ if expected and not refuse then assert(r.stock.live) else assert(r.stock.neutral) end
+ local savedPoints=points
+ if kind=="snake" then points={} end
+ slow=function()return false end
+ call=function(name,sig,h,car,bone,x,y,z)
+  assert(name=="ENTITY::ATTACH_ENTITY_TO_ENTITY" and attached and car=="car" and x and y and z)
+  return true
+ end
+ Posture.fitCabin(pet,r)
+ A.elapsed+=.6
+ Posture.fitCabin(pet,r)
+ assert(not r.fit and math.abs(r.target[3]-.7)<=.141)
+ points=savedPoints
+ call=oldCall
+ slow=function()return true end
+ assert(A.releaseAttachedRide(pet,false,"exit"))
+ assert(not attached and solid and shown and idle and baseIdle and loads==releases)
+end
+for kind,name in pairs({cat="cat@sit",fox="fox@sit",rabbit="rabbit@rest",nutria="nutria@rest",otter="otter@rest",
+ chicken="chicken@land@rest",bobcat="bobcat@sit",iguana="iguana@bask",chimpanzee="chimpanzee@sit",monkey="capuchin@sitting",
+ rat="rat@normal",squirrel="squirrel@normal",skunk="skunk@normal",raccoon="raccoon@normal",opossum="opossum@normal",
+ armadillo="armadillo@normal",bat="bat@land",crab="crab@normal",frog="frog@normal",monitor="monitor@normal"}) do
+ rideSpecies(kind,nil,name)
+end
+for _,shell in ipairs({"box","snapping","softshell"}) do
+ rideSpecies("turtle","crr_turtle_"..shell.."florida_m_00",shell.."turtle")
+end
+rideSpecies("snake","crr_snake_corn_m_00","corn_snake")
+rideSpecies("snake","crr_snake_coraleastern_m_00","coraleastern")
+rideSpecies("snake","crr_snake_kingflorida_m_00","snake@medium")
+for _,kind in ipairs({"mouse","muskrat","toad","tarantula","fly","macaque","tortoise","coyote"}) do rideSpecies(kind) end
+rideSpecies("cat",nil,"cat@sit",true)
+print("PASS wildlife profiles, missing clips, natural pose, detach and cleanup")
