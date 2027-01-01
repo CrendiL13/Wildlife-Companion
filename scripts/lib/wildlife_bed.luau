@@ -124,15 +124,51 @@ return function(A,get,call,dimensions,worldPoint,localPoint,vehicleBone,boneInde
   r.nextPose=A.elapsed+.18
   return true
  end
+ -- Burmese python has two branches sharing a root. Curl in opposite
+ -- directions, tightening both arcs towards their tips.
+ local function spiral(b,tailSign)
+  local rows={}
+  for k,run in ipairs(b.branches) do
+   local span,dist,carry=0,0,0
+   for i=2,#run do span+=run[i].len end
+   local outer=math.clamp(math.min(b.right-b.left,b.front-b.back)*.33,.32,.43)
+   for i=2,#run-1 do
+    local u,v=run[i],run[i+1]
+    dist+=u.len
+    local radius=outer*(1-.46*dist/span)
+    local turn=math.atan2(u.ux*v.uy-u.uy*v.ux,u.ux*v.ux+u.uy*v.uy)
+    carry+=(k==1 and 1 or -1)*(u.len+v.len)*.5/radius-turn
+    if i%2==0 or i==#run-1 then
+     local angle=math.clamp(carry,-1.15,1.15)
+     carry-=angle
+     table.insert(rows,row(u.i,b.chosen,angle*.12/b.response*(k==2 and tailSign or 1)))
+    end
+   end
+  end
+  return rows
+ end
  local function curl(r,b,pts,score,low,high)
   if b.finished then return false end
   if not b.run then
-   b.run=chain(pts)
+   if b.pythonRig then
+    local head,tail={},{}
+    for _,v in ipairs(pts) do
+     if v.i>=5 and v.i<=35 then table.insert(head,v)
+     elseif v.i>=37 and v.i<=61 then table.insert(tail,v) end
+    end
+    head,tail=chain(head),chain(tail)
+    if #head>=27 and #tail>=22 then
+     b.branches={head,tail}
+     b.run=head
+     transportLog(r,"snake branches","head="..#head.." tail="..#tail)
+    end
+   end
+   if not b.run then b.run=chain(pts) end
    b.base=score
    local ids={}
    for _,v in ipairs(pts) do
     ids[#ids+1]=string.format("%d:%.2f,%.2f,%.2f",v.i,v[1],v[2],v[3])
-    if #ids==12 then transportLog(r,"snake skeleton",table.concat(ids," "));ids={} end
+    if #ids==8 then transportLog(r,"snake skeleton",table.concat(ids," "));ids={} end
    end
    if #ids>0 then transportLog(r,"snake skeleton",table.concat(ids," ")) end
    transportLog(r,"snake chain","joints="..#b.run)
@@ -142,6 +178,21 @@ return function(A,get,call,dimensions,worldPoint,localPoint,vehicleBone,boneInde
   end
   local run=b.run
   if b.bending then
+   if b.branches and not b.tested and score>=1 then
+    b.tested=true
+    b.firstScore=high-low<=.62 and score or math.huge
+    b.firstRows=r.snakeRows
+    Bed.clearSnake(r)
+    if apply(r,spiral(b,-1)) then b.settle=A.elapsed+.45;return true end
+    score=math.huge
+   end
+   if b.firstRows and b.firstScore<b.base*.96 and (score>b.firstScore or high-low>.62) then
+    Bed.clearSnake(r)
+    b.finished=true
+    apply(r,b.firstRows)
+    b.settle=A.elapsed+.45
+    return true
+   end
    b.finished=true
    if score>=b.base*.96 or high-low>.62 then
     Bed.clearSnake(r)
@@ -199,6 +250,7 @@ return function(A,get,call,dimensions,worldPoint,localPoint,vehicleBone,boneInde
     end
     table.insert(rows,row(run[i].i,b.chosen,math.clamp(correction*.12/b.response,-.42,.42)))
    end
+   if b.branches then rows=spiral(b,1) end
    if apply(r,rows) then
     transportLog(r,"snake bend","axis="..b.chosen.." joints="..#rows)
     b.bending=true;b.settle=A.elapsed+.45;return true
@@ -212,6 +264,7 @@ return function(A,get,call,dimensions,worldPoint,localPoint,vehicleBone,boneInde
  local function fitSnake(a,r,b)
   local n=r.stock
   local total=get("VISE::_PED_BONE_COUNT","h->i32",a.h)
+  b.pythonRig=total==88 and string.find(a.model,"_pythonburmese_",1,true)~=nil
   local pts={}
   local low,high=math.huge,-math.huge
   if type(total)=="number" and total>1 and total<=1024 then
@@ -219,7 +272,7 @@ return function(A,get,call,dimensions,worldPoint,localPoint,vehicleBone,boneInde
    for k=0,samples-1 do
     local i=1+math.floor(k*(total-2)/math.max(1,samples-1))
     local x,y,z=localPoint(a.h,boneWorld(a.h,i))
-    if x and math.abs(x)<6 and math.abs(y)<6 and math.abs(z)<3 and x*x+y*y+z*z>.00001 then
+    if not (b.pythonRig and i>=62 and i<=80) and x and math.abs(x)<6 and math.abs(y)<6 and math.abs(z)<3 and x*x+y*y+z*z>.00001 then
      pts[#pts+1]={x,y,z,i=i}
      high=math.max(high,z)
      low=math.min(low,z)
