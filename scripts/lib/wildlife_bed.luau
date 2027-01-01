@@ -95,7 +95,7 @@ return function(A,get,call,dimensions,worldPoint,localPoint,vehicleBone,boneInde
   r.bed=nil
   local minX,maxX,minY,maxY,lowest=10,-10,10,-10,10
   local count=0
-  for _,name in ipairs({"Pelvis","Spine2","Neck_1","Head","Tail1","Tail3","Tail5","Tail7","Tail9","L_Hand","R_Hand","L_Foot","R_Foot","L_Toe0","R_Toe0","L_Finger10","R_Finger10"}) do
+  for _,name in ipairs({"Pelvis","Spine2","Neck_1","Head","L_Hand","R_Hand","L_Foot","R_Foot","L_Toe0","R_Toe0","L_Finger10","R_Finger10"}) do
    local i=boneIndex(a.h,"SKEL_"..name)
    if type(i)=="number" and i>0 then
     local x,y,z=localPoint(a.h,boneWorld(a.h,i))
@@ -107,22 +107,36 @@ return function(A,get,call,dimensions,worldPoint,localPoint,vehicleBone,boneInde
     end
    end
   end
+  -- Centre the supporting body. A hanging tail does not need floor space.
   local x,y,lift=b.x,b.y,b.offset
   local length,width=b.span,b.breadth
   if count>=3 and maxY-minY>.15 then
    length,width=maxY-minY+.12,maxX-minX+.14
-   x-=(maxX+minX)/2
-   y-=(maxY+minY)/2
+
    lift=math.clamp(.055-lowest,b.offset-.42,b.offset+.24)
   end
   transportLog(r,"bed fit",string.format("grid=%s manual=%s bones=%d pet=%.2fx%.2f bed=%.2fx%.2f",tostring(b.measured),tostring(b.manual),count,width,length,b.right-b.left,b.front-b.back))
-  if width>b.right-b.left or length>b.front-b.back+.12 then
-   r.exiting="bed_too_small"
-   return
+  local yaw=0
+  local depth=b.front-b.back
+  local breadth=b.right-b.left
+  if count>=3 and maxY-minY>.15 then
+   local midX,midY=(maxX+minX)/2,(maxY+minY)/2
+   -- Use the wider axis for long resting poses. Rotate the root offset too.
+   if length>depth+.08 and breadth>depth and width<=depth+.12 then
+    yaw=math.pi/2
+    x+=midY
+    y-=midX
+   else
+    x-=midX
+    y-=midY
+    -- Allow overhang at the tailgate while keeping the head clear of the cab.
+    y-=math.clamp((length-depth)/2,0,.32)
+   end
   end
+  transportLog(r,"bed alignment",string.format("yaw=%.2f center=%.2f,%.2f",yaw,x,y))
   local z=b.z+lift
   local ok=call("ENTITY::ATTACH_ENTITY_TO_ENTITY","h,h,i32,v3,v3,b,b,b,b,i32->",a.h,r.parent,r.bone,
-   x-b.cx,y-b.cy,z-b.cz,0,0,0,false,false,false,true,0)
+   x-b.cx,y-b.cy,z-b.cz,0,0,yaw,false,false,false,true,0)
   if ok then r.target={x,y,z} else r.exiting="native_error" end
  end
  return Bed

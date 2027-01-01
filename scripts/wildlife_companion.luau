@@ -4330,6 +4330,11 @@ return function(C,M,V)
     if collision==false then call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",a.h,false,true,false) end
    end
   end
+  -- Attached entities and moving vehicles can report coordinates from
+  -- different frames. Once verified, trust the live parent link in the bed.
+  if ride.method=="bed" and ride.confirmed and attached==true then
+   return true
+  end
   if attached~=true or collision~=true or visible~=true or not A.visible(a.h) then return false end
   local x,y,z=coords(a.h)
   local u,v,w
@@ -4337,7 +4342,7 @@ return function(C,M,V)
   else u,v,w=boneWorld(ride.parent,ride.bone) end
   if not x or not u then return false end
   local errorDistance=math.sqrt((x-u)^2+(y-v)^2+(z-w)^2)
-  return errorDistance<=(ride.method=="carry" and .65 or .45),errorDistance
+  return errorDistance<=(ride.method=="bed" and 1.5 or ride.method=="carry" and .65 or .45),errorDistance
  end
  local function rideWithOwner(a,p,me)
   local ride=a.ride
@@ -4384,7 +4389,7 @@ return function(C,M,V)
      if reason=="phone_open" then A.transportNote="carry_down"
      elseif reason~="put_down" then A.transportNote=ride.confirmed and "carry_down" or "carry_unavailable" end
     elseif car==ride.parent and transportReady(a,p,me) and a.mode=="follow"
-     and (reason=="lost" or reason=="unconfirmed" or reason=="native_error" or reason=="seat_occupied" or reason=="bed_too_small") then
+     and (reason=="lost" or reason=="unconfirmed" or reason=="native_error" or reason=="seat_occupied") then
      if ride.method=="seat" then
       a.retryRide=A.elapsed+.5
       a.failedSeat={car=car,seat=ride.seat,untilTime=A.elapsed+3}
