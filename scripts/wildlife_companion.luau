@@ -1,4 +1,4 @@
--- Wildlife Companion 1.0.2e | original game logic; phone-kit dependency
+-- Wildlife Companion 1.0.2f | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -365,7 +365,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 1.0.2e t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 1.0.2f t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -682,7 +682,7 @@ return function(C,M,V)
   end
   if not wheel.open then
    wheel.open=true; wheel.drawn=false; wheel.choice=0; wheel.target=nil; wheel.lastAim=nil
-   wheel.trickPage=false; wheel.keyboard=keyboard
+   wheel.trickPage=keyboard and wheel.lastTrickPage==true; wheel.keyboard=keyboard
   end
   wheel.lang=lang; wheel.count=#pets; wheel.pad=pad
   local step=0
@@ -695,6 +695,7 @@ return function(C,M,V)
   local changedPage=keyboard and (scroll or key.just_pressed(0x30) or key.just_pressed(0x60))
   if changedPage then
    wheel.trickPage=not wheel.trickPage
+   wheel.lastTrickPage=wheel.trickPage
    wheel.choice=0; wheel.target=nil; wheel.lastAim=nil; wheel.drawn=false
   end
   if wheel.trickPage then
@@ -704,7 +705,7 @@ return function(C,M,V)
    local available=active and a and not a.ride and not a.temporary and not a.cleanup
     and not a.pauseAt and (a.mode=="follow" or a.mode=="stay") and not A.fetching(id)
    local allowed={}
-   if available and not running then
+   if available then
     for _,name in ipairs(supported or {}) do allowed[name]=true end
    end
    wheel.allowed={}
@@ -3063,12 +3064,19 @@ return function(C,M,V)
    if key=="stop" and a and a.trick then A.stopTrick(a,"stopped");return true,"done" end
    local name=dictionary(p,key)
    if not name then return false,"trick_unavailable" end
-   if current then return false,"trick_busy" end
+   if current and current.pet~=a then return false,"trick_busy" end
    if A.storyBusy or not me or not a or a.ride or not onFoot(me) or dist(a.h,me)>6
     or not same(a.h,a.model) or not transportReady(a,p,me) then return false,"trick_near" end
    if not all({"STREAMING::DOES_ANIM_DICT_EXIST","STREAMING::REQUEST_ANIM_DICT",loaded,
     "STREAMING::REMOVE_ANIM_DICT","TASK::PLAY_ENTITY_SCRIPTED_ANIM",playing,"ENTITY::STOP_ENTITY_ANIM"}) then
     return false,"trick_unavailable"
+   end
+   if current and current.key==key then return true,"trick_playing" end
+   if current then
+    -- Release the previous task and its dictionary before requesting the
+    -- replacement. Leave a.mode untouched, including on a failed switch.
+    A.stopTrick(a,"switched")
+    A.trickNote=nil
    end
    local r={pet=a,key=key,name=name,dict=V.joaat(name),clip=V.joaat("base"),
     expires=A.elapsed+3,loop=key=="sit" or key=="rest" or key=="sleep"}
@@ -5140,7 +5148,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.2e: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.2f: reply failed. See vise.log"})
   end
  end
  local function sendHome(id)
@@ -5190,7 +5198,7 @@ return function(C,M,A,V)
   v.viewKey=viewKey(view,petId)
   local pets=v.pets
   v.pets={}
-  v.backend="1.0.2e"
+  v.backend="1.0.2f"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -5304,7 +5312,7 @@ return function(C,M,A,V)
     local messages={no_ground={"Надень сумку и сбрось рядом. Нужна свободная сумка.","Wear and drop a free bag nearby."},busy_fetch={"Передача уже идёт.","Transfer busy."},no_carrier={"Нужен спокойный питомец рядом.","Bring your pet closer, out of combat."},bag_error={"Проверь сумку рядом с питомцем.","Check the bag by your pet."},water_only={"Нужен исходный водный питомец рядом.","Original aquatic pet required."},recall_retry={"Проверяем питомца. Повтори через 2 с.","Checking pet. Retry in 2 s."}}
     messages.trick_near={"Подойди к свободному питомцу пешком.","Approach your free companion on foot."}
     messages.trick_unavailable={"Клип недоступен для питомца.","This clip is unavailable for the companion."}
-    messages.trick_busy={"Сначала останови текущее действие.","Stop the current action first."}
+    messages.trick_busy={"Другой питомец уже выполняет трюк.","Another companion is performing a trick."}
     messages.put_down_first={"Сначала опусти питомца через G + 9.","Use G + 9 to put the pet down first."}
     messages.carry_near={"Подойди пешком на 2,5 м. Нести можно одного.","Approach within 2.5 m on foot. Carry one pet at a time."}
     messages.carry_unavailable={"Закрой телефон и подойди к свободному питомцу.","Close the phone and approach a free pet."}
@@ -5431,11 +5439,11 @@ return function(C,M,A,V)
   end
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 1.0.2e: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 1.0.2f: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 1.0.2e phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 1.0.2f phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
