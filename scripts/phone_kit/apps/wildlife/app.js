@@ -187,6 +187,26 @@ Object.assign(msgs,{
  bed_stand:["Припаркуй подходящий пикап и встань по центру открытого кузова.","Park a supported pickup and stand in the center of the open bed."],
  bed_calibrated:["Точка в кузове записана для этого пикапа.","Bed position recorded for this pickup."]
 });
+Object.assign(msgs,{
+ trick_requested:["Запускаем анимацию…","Starting animation…"],
+ trick_unavailable:["Этот клип недоступен для питомца.","This clip is unavailable for this companion."],
+ trick_near:["Подойди к активному питомцу пешком. Он должен быть свободен и вне боя.","Approach your active companion on foot while it is out of combat and free."],
+ trick_finished:["Питомец закончил действие.","Companion finished the action."],
+ trick_playing:["Питомец выполняет действие.","Companion is performing the action."],
+ trick_busy:["Дождись окончания текущего действия.","Wait for the current action to finish."]
+});
+const trickNames={
+ sit:["Сидеть","Sit"],rest:["Отдыхать","Rest"],sleep:["Спать","Sleep"],
+ howl:["Выть","Howl"],beg:["Просить лакомство","Beg for a treat"],
+ hind:["На задние лапы","Stand on hind legs"],roll:["Валяться в грязи","Roll in mud"]
+};
+function tricks(p){
+ const active=p.state==="active"||p.state==="stay";
+ return heading(t("Действия","Actions"),p.name)+
+ (p.trick?button(t("Остановить","Stop"),()=>act("pet_trick",{id:p.id,trick:"stop"})):"")+
+ (p.tricks||[]).filter(k=>trickNames[k]).map(k=>button(t(...trickNames[k]),
+  ()=>act("pet_trick",{id:p.id,trick:k}),{disabled:!active||!!p.transport||p.temporary||!!p.trick})).join("")+status();
+}
 function pet(p){
  if(!p)return heading(t("Питомец не найден","Pet not found"));
  return '<div class="hero pethead"><div class="animal">'+symbol(p.species)+'</div><div><h1>'+esc(p.name)+'</h1><p>'+label(p.species)+' · '+label(p.temperament)+'</p><span class="chip">'+label(p.state)+'</span></div></div>'+
@@ -198,6 +218,7 @@ function pet(p){
  (p.temporary?'<p>'+t("Животным управляет сценарий игры. Доступны следование, ожидание и отправка домой.","Script-controlled animal. Follow, wait and send home are available.")+'</p>':"")+
  '<div class="pair">'+meter(t("Привязанность","Bond"),p.bond,100)+meter(t("Здоровье, %","Health, %"),p.condition,100)+'</div>'+
  status()+together(p)+
+ (p.tricks?.length?button(t("Действия","Actions"),()=>push("tricks",p.id)):"")+
  button(t("Тренировки","Training"),()=>push("training",p.id),{icon:"↑"})+
  button(t("Экипировка","Equipment"),()=>push("equipment",p.id),{icon:"◇"})+
  button(t("Уход и ветеринар","Care & vet"),()=>push("care",p.id),{icon:"+"})+
@@ -331,7 +352,7 @@ function markerToggle(field,title){
 function settings(){return heading(t("Настройки","Settings"))+button(t("Язык","Language"),()=>push("language"),{icon:"◎",right:lang==="ru"?"Русский":"English"})+button(t("Имена над питомцами","Pet name tags"),()=>act("names_toggle",{enabled:data.showNames===false}),{right:data.showNames===false?t("Выкл.","Off"):t("Вкл.","On")})+
  markerToggle("showMapDots",t("Метки на карте","Map markers"))+
  markerToggle("showWorldDots",t("Кружки над питомцами","Dots above pets"))+
- ["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Отметить точку в кузове","Mark pickup bed"),()=>act("calibrate_bed"),{sub:t("Встань по центру кузова припаркованного пикапа","Stand in the center of the parked pickup bed")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 1.0.2","Version 1.0.2")+'</p>'+cheatControls()}
+ ["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Отметить точку в кузове","Mark pickup bed"),()=>act("calibrate_bed"),{sub:t("Встань по центру кузова припаркованного пикапа","Stand in the center of the parked pickup bed")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 1.0.2c","Version 1.0.2c")+'</p>'+cheatControls()}
 function cheatControls(){
  const placeholder=t("Код","Code");
  return '<input id="testcode" class="field" autocomplete="off" spellcheck="false" maxlength="8" aria-label="'+placeholder+'" placeholder="'+placeholder+'">'+
@@ -384,7 +405,7 @@ function render(focus=false){
  let markup;
  actions.length=0;
  if(!data){markup=heading("Wildlife Companion",busy?t("Связь с модом…","Connecting…"):t("Нет связи с модом","Backend unavailable"))+status()+button(t("Повторить","Retry"),()=>act("home"),{icon:"↻",disabled:busy});}
- else{lang=data.lang||lang; const page=current().page,p=getPet();const pages={home,heroSkills,catalog,pets,pet:()=>pet(p),treatChoice,shop,supplies,training:()=>p?training(p):pets(),equipment:()=>p?equipment(p):pets(),transfer:()=>p?transfer(p):pets(),care:()=>p?care(p):pets(),rename:()=>p?rename(p):pets(),settings,colorPicker,language,predators};
+ else{lang=data.lang||lang; const page=current().page,p=getPet();const pages={home,heroSkills,catalog,pets,pet:()=>pet(p),treatChoice,shop,supplies,tricks:()=>p?tricks(p):pets(),training:()=>p?training(p):pets(),equipment:()=>p?equipment(p):pets(),transfer:()=>p?transfer(p):pets(),care:()=>p?care(p):pets(),rename:()=>p?rename(p):pets(),settings,colorPicker,language,predators};
  markup=(page==="home"?"":button(t("Назад","Back"),back,{cls:"back",right:""}))+ (pages[page]||home)();
  }
  const badge=document.querySelector(".brand small");
@@ -455,7 +476,7 @@ async function act(op,args={},submittedCode=null){
   }
  }catch(e){
   err=String(e?.message||e);
-  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 1.0.2 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 1.0.2 timed out. Check vise.log and scripts/wildlife_companion.luau.");
+  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 1.0.2c не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 1.0.2c timed out. Check vise.log and scripts/wildlife_companion.luau.");
  }
  finally{busy=false;document.querySelector("#live").textContent="●";render(initial)}
 }
@@ -506,11 +527,11 @@ async function pulse(){
  const delivery=inventory&&!!data.rifle?.pending;
  if(inventory&&!delivery&&data.ready)return;
  if(view==="treatChoice"&&!(data.retry>0||data.calming))return;
- if(!inventory&&!["pet","pets","equipment","care","transfer","heroSkills","treatChoice"].includes(view))return;
+ if(!inventory&&!["tricks","pet","pets","equipment","care","transfer","heroSkills","treatChoice"].includes(view))return;
  const request=serial;
  probing=true;
  try{
-  const v=await phone.call("wildlife.action","pulse",{view,pet:page.id,delivery});
+  const v=await phone.call("wildlife.action","pulse",{view,petId:page.id,delivery});
   if(request!==serial||busy||closed||document.hidden||current()!==page||!v)return;
   if(v.rifle&&delivery){
    data.rifle=v.rifle;

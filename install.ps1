@@ -143,6 +143,7 @@ try {
                 if ($headerVersion -eq '1.0.2a') { $headerVersion = '1.0.8' }
                 if ($headerVersion -eq '1.0.2b') { $headerVersion = '1.0.9' }
                 if ($headerVersion -eq '1.0.2') { $headerVersion = '1.0.10' }
+                if ($headerVersion -eq '1.0.2c') { $headerVersion = '1.0.11' }
                 $installed = [version]$headerVersion
                 $owned = $shared
                 $legacyPackage = Assert-LocalPath ($keystone + 'mod.json')
