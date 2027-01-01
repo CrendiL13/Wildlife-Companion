@@ -218,6 +218,10 @@ print("PASS hip centering and forepaw slide recovery")
 skeleton(1.35,true,.03)
 ride=seat(.794)
 local high,padError=evaluate(ride)
+for _,id in ipairs({ids.SKEL_L_UpperArm,ids.SKEL_R_UpperArm}) do
+ assert(math.abs(batch[id][4])>=math.cos(math.rad(52)/2)-.0001)
+end
+assert(batch[ids.SKEL_Head] and math.abs(batch[ids.SKEL_Head][4])<1)
 assert(high<=ride.headLimit+.001 and padError<.003)
 assert(math.abs(batch[ids.SKEL_Neck_1][4])>=math.cos(math.rad(27)/2)-.0001)
 release(ride)

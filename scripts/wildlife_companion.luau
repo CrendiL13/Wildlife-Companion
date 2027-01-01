@@ -3306,6 +3306,22 @@ return function(C,M,V)
    local elbow=add(mul(axis,along),mul(bend,math.sqrt(math.max(0,a*a-along*along))))
    local wrist=sub(mul(axis,reach),elbow)
    local upper=aim(chain.a,turn(parent,elbow))
+   -- Keep the shoulder inside its bend cone. Aim the lower link from
+   -- the actual elbow after limiting the swing, preserving segment length.
+   if upper and chain.swingLimit and upper[4]<math.cos(chain.swingLimit*.5) then
+    local v=unit(upper)
+    if not v then return false end
+    local u=mul(v,math.sin(chain.swingLimit*.5))
+    upper={u[1],u[2],u[3],math.cos(chain.swingLimit*.5)}
+    local actual=turn(upper,chain.a)
+    wrist=sub(turn(parent,mul(axis,reach)),actual)
+    wrist=turn({-parent[1],-parent[2],-parent[3],parent[4]},wrist)
+    -- Slide the paw along the cushion instead of lifting it.
+    local dz=math.clamp(wrist[3],-b,b)
+    local horizontal=math.sqrt(math.max(0,b*b-dz*dz))
+    local lateral=math.clamp(wrist[1],-horizontal,horizontal)
+    wrist={lateral,(wrist[2]<0 and -1 or 1)*math.sqrt(math.max(0,horizontal^2-lateral^2)),dz}
+   end
    if not upper then return false end
    local undoUpper={-upper[1],-upper[2],-upper[3],upper[4]}
    local lower=aim(chain.b,turn(undoUpper,turn(parent,wrist)))
@@ -3626,6 +3642,7 @@ return function(C,M,V)
       return false
      end
      leg.rear=rear
+     if dog and size>.55 and not rear then leg.swingLimit=math.rad(52) end
      leg.side=side
      leg.origin=sub(leg.upper.pos,pelvis.pos)
      leg.reach=length(leg.a)+length(leg.b)-.009
@@ -3681,6 +3698,13 @@ return function(C,M,V)
      leg.pawY=leg.rear and math.min(fore*.48,height*.95) or fore
     end
    end
+   local split=dog and head and head.index~=neck.index and frame(h,head)
+   if split and angle>0 then
+    -- Moving less at the collar raises the skull. Leave that space under the roof.
+    local gain=length(sub(head.pos,neck.pos))*math.sin(math.min(angle+nod,math.rad(27))*.45)
+    local room=budget-height-rise-turn(pitchRotation(angle),back)[3]
+    if gain>room then angle=math.max(minPitch,angle-(gain-room)/math.max(.08,radius*.65)) end
+   end
    local waist=dog and joint(h,"Spine0",23553)
    if waist and (waist.index==pelvis.index or waist.index==neck.index or not frame(h,waist)
     or length(sub(waist.pos,pelvis.pos))>size*.48) then waist=nil end
@@ -3692,11 +3716,22 @@ return function(C,M,V)
     local undo={-sit[1],0,0,sit[4]}
     local rows={}
     local neckPitch=dog and math.clamp(angle+nod,-.18,math.rad(27)) or angle+nod
-    local neckRot=pitchRotation(-neckPitch)
+    local skull=split and neckPitch*.45 or 0
+    if split and skull>0 then
+     local d=sub(head.pos,neck.pos)
+     local r=math.sqrt(d[2]^2+d[3]^2)
+     if r>.01 and d[2]>0 then
+      local clearance=budget-height-turn(sit,back)[3]
+      local limit=math.asin(math.clamp(clearance/r,-1,1))-math.atan2(d[3],d[2])
+      skull=math.clamp(limit-angle+neckPitch,0,skull)
+     else skull=0 end
+    end
+    local neckRot=pitchRotation(skull-neckPitch)
     if waist and not rotate(rows,h,waist,pitchRotation(correction)) then return false end
     if not rotate(rows,h,pelvis,sit) or not rotate(rows,h,neck,neckRot) then
      ride.poseIssue="pelvis or neck frame";return false
     end
+    if split and not rotate(rows,h,head,pitchRotation(-skull)) then return false end
     for _,leg in ipairs(legs) do
      local base=turn(sit,leg.origin)
      local goal
@@ -3744,14 +3779,14 @@ return function(C,M,V)
     local hipAnchor=ride.target[2]+hipY
     rig.contacts=legs
     if waist then
-     local target=math.clamp(slope+angle,math.rad(12),math.rad(35))
+     local target=math.clamp(slope+angle,math.rad(12),math.rad(31))
      rig.stabilize=function()
       local _,hy,hz=localPoint(ride.parent,boneWorld(h,pelvis.index))
       local _,ny,nz=localPoint(ride.parent,boneWorld(h,neck.index))
       if not hy or not ny or ny-hy<size*.25 or ny-hy>size*1.3 then return end
       local err=target-math.atan2(nz-hz,ny-hy)
       if math.abs(err)<math.rad(2) then return end
-      local nextAngle=math.clamp(correction+math.clamp(err*.52,-.092,.092),-.30,.37)
+      local nextAngle=math.clamp(correction+math.clamp(err*.52,-.065,.065),-.21,.24)
       if nextAngle==correction then return end
       correction=nextAngle
       -- Only the waist row changes; preserve the hind legs and the slower paw solver.
@@ -3822,6 +3857,7 @@ return function(C,M,V)
      end
     end
    end
+   if dog and size>.55 then transportLog(ride,"shoulder guard", "limit=52 split="..tostring(split~=nil and split~=false)) end
    transportLog(ride,"seat fit",string.format("pitch=%.1f hip=%.3f nod=%.1f room=%.3f head_limit=%.3f toes=%d",
     math.deg(angle),height,math.deg(nod),ride.room or -1,budget,contacts))
    local target=ride.target
