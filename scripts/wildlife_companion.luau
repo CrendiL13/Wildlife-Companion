@@ -158,6 +158,7 @@ return function(C,modelHash)
   if (s.nameColor~=nil and not M.colors[s.nameColor]) or (s.dotColor~=nil and not M.colors[s.dotColor]) then return false end
   if s.showMapDots~=nil and type(s.showMapDots)~="boolean" then return false end
   if s.showWorldDots~=nil and type(s.showWorldDots)~="boolean" then return false end
+  if s.boldNames~=nil and type(s.boldNames)~="boolean" then return false end
   if s.showNames~=nil and type(s.showNames)~="boolean" then return false end
   if s.socialEnabled~=nil and type(s.socialEnabled)~="boolean" then return false end
   if (s.predatorChoice~=nil and type(s.predatorChoice)~="boolean") or type(s.predatorTest)~="boolean" then return false end
@@ -301,6 +302,10 @@ return function(C,modelHash)
    if type(a.enabled)~="boolean" then return nil,"invalid" end
    s[a.field]=a.enabled
    return 0
+  end
+  if op=="name_font" then
+   if type(a.enabled)~="boolean" then return nil,"invalid" end
+   s.boldNames=a.enabled;return 0
   end
   if op=="names_toggle" then
    if type(a.enabled)~="boolean" then return nil,"invalid" end
@@ -852,7 +857,7 @@ return function(C,M,V)
    Draw.round_rect(x-width/2,y-23,width,46,16,{9,21,31,.92})
    Draw.text(treatNotice.text,x,y-size*.55,{size=size,align="center",color={235,252,248,1}})
   end
-  function A.presentation(dt,getPet,showNames,nameColor,dotColor,showWorldDots)
+  function A.presentation(dt,getPet,showNames,nameColor,dotColor,showWorldDots,boldNames)
    if treatNotice and A.elapsed>=treatNotice.expires then treatNotice=nil end
    if not drawNames or (A.dartHUD==nil and not treatNotice and not wheel.open and (nameDistance==0 or not next(A.active))) then return end
    if ui and ui.phone and optional(ui.phone.is_open)==true then return end
@@ -875,8 +880,14 @@ return function(C,M,V)
          Draw.round_rect(px-4,py-11,8,8,4,M.colors[dotColor or "blue"])
         end
         if showNames~=false and distance<=nameDistance and Draw.need_text(p.name) then
-         Draw.text(p.name,px+1,py+1,{size=20,align="center",color={0,0,0,.9}})
-         Draw.text(p.name,px,py,{size=20,align="center",color=M.colors[nameColor or "blue"]})
+         local bold=boldNames~=false
+         local size=bold and 22 or 20
+         local face=bold and "bold" or nil
+         local style={size=size,face=face,align="center",color=M.colors[nameColor or "blue"]}
+         Draw.text(p.name,px+1,py+1,{size=size,face=face,align="center",color={0,0,0,.9}})
+         Draw.text(p.name,px,py,style)
+         -- Russian glyphs may fall back to a regular-weight atlas.
+         if bold and string.find(p.name,"[\208\209]") then Draw.text(p.name,px+0.9,py,style) end
         end
        end
       end
@@ -5421,7 +5432,7 @@ return function(C,M,A,V)
    if not ok then retryMap=A.elapsed+2;A.trace("map","retry "..tostring(err)) end
   end
   if A.elapsed>=retryDraw then
-   local ok,err=pcall(A.presentation,dt,profileFor,s.showNames,s.nameColor,s.dotColor,s.showWorldDots)
+   local ok,err=pcall(A.presentation,dt,profileFor,s.showNames,s.nameColor,s.dotColor,s.showWorldDots,s.boldNames)
    if not ok then retryDraw=A.elapsed+2;A.trace("labels","retry "..tostring(err)) end
   end
  end)
