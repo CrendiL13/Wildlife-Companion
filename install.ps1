@@ -8,7 +8,8 @@ $ErrorActionPreference = 'Stop'
 $app = 'scripts/phone_kit/apps/wildlife/'
 $backend = 'scripts/wildlife_companion.luau'
 $disc = 'scripts/wildlife_disc.png'
-$shared = @($backend, $disc, 'scripts/wildlife_whistle.wav',
+$shared = @($backend, $disc, 'scripts/lib/wildlife_pet_marks.luau',
+    'scripts/lib/wildlife_bag_diagnostics.luau', 'scripts/wildlife_whistle.wav',
     'scripts/wildlife_summon.wav',
     'scripts/wildlife_stay.wav',
     'scripts/wildlife_attack.wav',
@@ -49,6 +50,11 @@ function Read-Package([string]$Path) {
     } else {
         $zip = [IO.Compression.ZipFile]::OpenRead($Path)
         try { $files = Read-ZipPackage $zip $names } finally { $zip.Dispose() }
+    }
+    foreach ($name in $payload) {
+        if ($name.EndsWith('.luau') -and $files[$name].Length -gt 262144) {
+            throw "VISE source limit exceeded for $name ($($files[$name].Length) bytes, maximum 262144)."
+        }
     }
     $meta = [Text.Encoding]::UTF8.GetString($files['mod.json']) | ConvertFrom-Json
     if ($meta.id -ne 'wildlife.companion' -or $meta.entry -ne ($app + 'app.json') -or $meta.version -cnotmatch '^\d+\.\d+\.\d+[a-z]?$') { throw 'Not a supported Wildlife Companion phone package.' }
