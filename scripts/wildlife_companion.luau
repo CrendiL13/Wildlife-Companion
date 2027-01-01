@@ -336,6 +336,15 @@ return function(C,modelHash)
   end
   local p=M.pet(s,a.id); if not p then return nil,"no_pet" end
   if op=="toggle_collar" and p.collar then p.showCollar=p.showCollar==false; return 0 end
+  if op=="remove_pet" then
+   if a.confirmed~=true or a.name~=p.name or a.model~=p.model then return nil,"refresh" end
+   for k,count in pairs(p.bag.items) do
+    if (s.supplies[k] or 0)+count>9999 then return nil,"capacity" end
+   end
+   for k,count in pairs(p.bag.items) do change(s.supplies,k,count) end
+   table.remove(s.pets,table.find(s.pets,p))
+   return 0
+  end
   if op=="rename" then
    if type(a.name)~="string" or #a.name<1 or #a.name>60 or string.find(a.name,"[%c]") or not string.find(a.name,"%S") then return nil,"invalid" end
    p.name=a.name; return 0
@@ -2582,6 +2591,15 @@ return function(C,M,V)
   local x,y=coords(me);local px,py=coords(a.h)
   if not x or not px then return nil,"unavailable" end
   return {owner=me,pet=a.h,x=x,y=y,px=px,py=py}
+ end
+ function A.unlinkPet(id)
+  local g=guarded[id]
+  if g and same(g.h,g.model) and get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",g.h)==false then
+   pcall(restore,g.h,g.old,g.blocked,g.model,false)
+  end
+  forgetHome(id,"removed")
+  A.status[id]=nil
+  clearMark(id)
  end
  function A.guarded(id) return guarded[id]~=nil end
  function A.report(p)
@@ -5151,6 +5169,23 @@ return function(C,M,A,V)
   if op=="attention" or op=="walk" or op=="walk_cancel" then return socialAction(op,a.id) end
   local n=M.copy(s); local cost,msg=M.apply(n,op,a,A.heroKey())
   if cost==nil then return false,msg end
+  if op=="remove_pet" then
+   local id=a.id
+   if A.bagState(id)~="empty" then return false,"unload_first" end
+   if A.storyBusy or A.pending[id] then return false,"pet_busy" end
+   local actor=A.active[id]
+   if actor then
+    if actor.ride then return false,actor.ride.method=="carry" and "put_down_first" or "pet_in_car" end
+    if actor.cleanup or actor.verifying or actor.storyReturn then return false,"pet_busy" end
+    A.undoAdopt(id)
+    if A.active[id] then return false,"pet_busy" end
+   end
+   if not commit(n) then return false,"save_failed" end
+   if walk and walk.id==id then walk=nil end
+   affectionAt[id]=nil;walkAt[id]=nil
+   A.unlinkPet(id)
+   return true,"pet_removed"
+  end
   if (op=="vet" or op=="care") and A.active[a.id] then
    local old=M.pet(s,a.id)
    local edited=M.pet(n,a.id)

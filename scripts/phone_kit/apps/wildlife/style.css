@@ -31,3 +31,5 @@ button{cursor:pointer;color:var(--paper);border:1px solid var(--line);background
 .hero .feedback + .balance{margin-top:8px}
 
 :lang(zh) body{font-family:"Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif}html:lang(fr) .row .left{min-width:0;overflow-wrap:anywhere}html:lang(fr) .row .price{white-space:normal;max-width:42%}
+
+button.row.removePet{margin-top:14px;background:#492526;border-color:#a95650;color:#ffe1dc}button.row.removePet:focus{outline:2px solid #ffaaa0;background:#753531}

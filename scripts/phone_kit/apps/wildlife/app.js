@@ -4,6 +4,13 @@ let data=null, busy=false, err="", stack=[{page:"home"}], serial=0, lang="en";
 const session=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const languages={en:"English",ru:"Русский",fr:"Français",zh:"简体中文"};
 const translations={
+ "Remove companion":["Retirer le compagnon","移除宠物"],
+ "Remove this companion?":["Retirer ce compagnon ?","确定移除这只宠物吗？"],
+ "This frees one slot. Training, equipment and coats will be lost permanently.":["Une place sera libérée. Les entraînements, l’équipement et les apparences seront définitivement perdus.","将腾出一个名额。训练进度、装备和外观将永久丢失。"],
+ "Keep companion":["Garder le compagnon","保留宠物"],
+ "Yes, remove":["Oui, retirer","确认移除"],
+ "Companion removed. Slot available.":["Compagnon retiré. Une place est libre.","宠物已移除，已腾出一个名额。"],
+ "Wait for the companion to finish its action.":["Attends la fin de l’action du compagnon.","请等待宠物完成当前动作。"],
 "Chicken":["Poule", "鸡"],
 "Turtle":["Tortue aquatique", "水龟"],
 "Tortoise":["Tortue terrestre", "陆龟"],
@@ -404,7 +411,7 @@ const labels={
  calm:["Спокойный","Calm"],curious:["Любопытный","Curious"],loyal:["Преданный","Loyal"],shy:["Осторожный","Shy"],
  home:["Дома","Home"],pending:["В пути","On the way"],active:["Рядом","Active"],stay:["Ожидает","Waiting"],verifying:["Проверка…","Checking…"],returning:["Отмена / возврат","Returning"],cleanup:["Безопасное удаление","Cleanup"],failed:["Не удалось","Failed"]
 };
-const msgs={calming:["Животное успокаивается…","Animal calming down…"],calm_failed:["Животное не успокоилось. Повтори попытку.","Animal did not settle. Try again."],combat_unknown:["Игра не вернула состояние животного.","Animal state unavailable."],animal_dead:["Животное погибло.","This animal is dead."],tamed_managed:["Питомец сохранён. Сценарий игры может прервать следование.","Pet saved. Game scripts may interrupt following."],sent_home:["Питомец дома","Companion home"],called:["Питомец идёт к тебе","Companion is coming"],unload_first:["Сначала сними сумку","Unload first"],water_only:["Водный питомец вне зоны загрузки","Aquatic companion unloaded"],too_far:["Питомец дальше 100 м","Companion over 100 m away"],spawn_unavailable:["Вызов сейчас недоступен","Recall unavailable"],
+const msgs={pet_removed:["Питомец удалён. Место свободно.","Companion removed. Slot available."],pet_busy:["Подожди, пока питомец закончит действие.","Wait for the companion to finish its action."],calming:["Животное успокаивается…","Animal calming down…"],calm_failed:["Животное не успокоилось. Повтори попытку.","Animal did not settle. Try again."],combat_unknown:["Игра не вернула состояние животного.","Animal state unavailable."],animal_dead:["Животное погибло.","This animal is dead."],tamed_managed:["Питомец сохранён. Сценарий игры может прервать следование.","Pet saved. Game scripts may interrupt following."],sent_home:["Питомец дома","Companion home"],called:["Питомец идёт к тебе","Companion is coming"],unload_first:["Сначала сними сумку","Unload first"],water_only:["Водный питомец вне зоны загрузки","Aquatic companion unloaded"],too_far:["Питомец дальше 100 м","Companion over 100 m away"],spawn_unavailable:["Вызов сейчас недоступен","Recall unavailable"],
  pet_in_car:["Останови машину и выйди вместе с питомцем.","Stop the car and exit together."],closer:["Подойди на 3 м.","Move within 3 m."],
  released:["Животное отпущено.","Animal released."],marked:["Положи эту сумку на землю рядом с питомцем за 60 секунд.","Put this bag down near your pet within 60 seconds."],
  carried:["Сумка закреплена. Перед уходом сними её.","Bag attached. Unload before leaving."],dropped:["Сумка снята. Подбери её в игре.","Bag detached. Pick it up in game."],
@@ -516,7 +523,7 @@ function home(){
  button(t("Рюкзак","Inventory"),()=>push("supplies"),{icon:"◆",right:String(sum()+(data.rifle?.owned?1:0))})+
  button(t("Настройки","Settings"),()=>push("settings"),{icon:"⚙"})+status()
 }
-function pets(){return heading(t("Моя стая","My companions"),t("Каждый питомец — отдельная история.","Each animal has its own story."))+(data.pets.length?data.pets.map(p=>button(p.name,()=>push("pet",p.id),{icon:symbol(p.species),sub:label(p.species)+" · "+label(p.state)})).join(""):'<div class="empty"><div class="big">♡</div><strong>'+t("Пока никого","No companions yet")+'</strong><p>'+t("Найди животное в мире.","Find an animal in the world.")+'</p></div>'+button(t("Искать животное","Find animal"),()=>push("tame"),{icon:"◎"}))}
+function pets(){return (data.note==="pet_removed"?status():"")+heading(t("Моя стая","My companions"),t("Каждый питомец — отдельная история.","Each animal has its own story."))+(data.pets.length?data.pets.map(p=>button(p.name,()=>push("pet",p.id),{icon:symbol(p.species),sub:label(p.species)+" · "+label(p.state)})).join(""):'<div class="empty"><div class="big">♡</div><strong>'+t("Пока никого","No companions yet")+'</strong><p>'+t("Найди животное в мире.","Find an animal in the world.")+'</p></div>'+button(t("Искать животное","Find animal"),()=>push("tame"),{icon:"◎"}))}
 function together(p){
  if(data.socialEnabled===false||p.attentionWait==null)return "";
  const live=["active","stay"].includes(p.state);
@@ -599,7 +606,14 @@ function pet(p){
  button(t("Уход и ветеринар","Care & vet"),()=>push("care",p.id),{icon:"+"})+
  button(t("Окрас","Coat"),()=>push("coat",p.id),{icon:"◈",sub:coatStatus(p)})+
  button(t("Переименовать","Rename"),()=>push("rename",p.id),{icon:"✎"})+
- '<p style="overflow-wrap:anywhere">'+esc(p.model)+" · "+esc(p.modelHash||"")+'</p>';
+ '<p style="overflow-wrap:anywhere">'+esc(p.model)+" · "+esc(p.modelHash||"")+'</p>'+
+ button(t("Удалить питомца","Remove companion"),()=>push("removePet",p.id),{cls:"row removePet",icon:"×"});
+}
+function removePet(p){
+ return heading(t("Удалить этого питомца?","Remove this companion?"),p.name+" · "+label(p.species)+" #"+p.id)+
+ "<p>"+esc(t("Освободится одно место. Тренировки, экипировка и окрасы этого питомца будут потеряны навсегда.","This frees one slot. Training, equipment and coats will be lost permanently."))+"</p>"+
+ status()+button(t("Оставить питомца","Keep companion"),back,{right:""})+
+ button(t("Да, удалить","Yes, remove"),()=>act("remove_pet",{id:p.id,name:p.name,model:p.model,confirmed:true}),{cls:"row removePet",right:""});
 }
 function treatChoice(){
  const preferred=data.preferredTreat||"ordinary";
@@ -780,7 +794,7 @@ function render(focus=false){
  let markup;
  actions.length=0;
  if(!data){markup=heading("Wildlife Companion",busy?t("Связь с модом…","Connecting…"):t("Нет связи с модом","Backend unavailable"))+status()+button(t("Повторить","Retry"),()=>act("home"),{icon:"↻",disabled:busy});}
- else{lang=data.lang||lang; const page=current().page,p=getPet();const pages={home,heroSkills,catalog,pets,pet:()=>pet(p),coat:()=>p?coat(p):pets(),coatShop:()=>p?coatShop(p):pets(),treatChoice,shop,supplies,training:()=>p?training(p):pets(),equipment:()=>p?equipment(p):pets(),transfer:()=>p?transfer(p):pets(),care:()=>p?care(p):pets(),rename:()=>p?rename(p):pets(),settings,colorPicker,language,predators};
+ else{lang=data.lang||lang; const page=current().page,p=getPet();const pages={home,heroSkills,catalog,pets,pet:()=>pet(p),removePet:()=>p?removePet(p):pets(),coat:()=>p?coat(p):pets(),coatShop:()=>p?coatShop(p):pets(),treatChoice,shop,supplies,training:()=>p?training(p):pets(),equipment:()=>p?equipment(p):pets(),transfer:()=>p?transfer(p):pets(),care:()=>p?care(p):pets(),rename:()=>p?rename(p):pets(),settings,colorPicker,language,predators};
  markup=(page==="home"?"":button(t("Назад","Back"),back,{cls:"back",right:""}))+ (pages[page]||home)();
  }
  const badge=document.querySelector(".brand small");
@@ -847,6 +861,10 @@ async function act(op,args={},submittedCode=null){
   if(res.note==="coat_search"&&res.coatShop&&!res.coatShop.searching)res.note="coat_checked";
   if(res.note==="coat_preview"&&res.coatShop&&!res.coatShop.trial)res.note="";
   data=res; lang=languages[res.lang]?res.lang:"en";
+  if(op==="remove_pet"&&!res.pets.some(p=>p.id===args.id)){
+   stack=[{page:"home"},{page:"pets",offset:0}];
+   render(true);
+  }
   if(op==="debug_roll"){
    if(res.debugRoll!==args.enabled)throw Error(t("Игра не подтвердила код.","The game did not confirm the code."));
    const field=root.querySelector("#testcode");
