@@ -83,6 +83,12 @@ Object.assign(msgs,{
  walk_done:["Прогулка завершена. Привязанность выросла.","Walk complete. Bond increased."],
  coat_missing:["Другой окрас не найден. Подойди к животному той же модели.","No alternative found. Move near another animal of the same model."],
  coat_first:["Сначала призови питомца и сохрани текущий окрас.","Summon the pet and save its current coat first."],
+ coat_checked:["Поиск завершён.","Search complete."],
+ coat_search:["Ищу варианты в игре…","Looking for in-game coats…"],
+ coat_bought:["Окрас куплен и сохранён.","Coat purchased and saved."],
+ coat_preview:["Примерка на 60 секунд.","Preview for 60 seconds."],
+ coat_try:["Сначала примерь окрас и дождись подтверждения.","Preview the coat and wait for confirmation first."],
+ coat_shop:["Новый вариант доступен в разделе «Изменить окрас».","New look available under Change coat."],
  coat_saved:["Выбор сохранён. Проверь статус окраса.","Selection saved. Check coat status."],
  recall_retry:["Проверяем питомца. Повтори через 2 с.","Checking pet. Retry in 2 s."],
  bag_unverified:["Не удалось сверить содержимое. Сумка не закреплена.","Cannot verify contents. Bag was not attached."],
@@ -107,7 +113,7 @@ function button(title,fn,{sub="",icon="",right="›",disabled=false,cls="row"}={
 }
 async function push(page,id){
  const from=current();
- if(data?.brief||page==="shop"||page==="supplies"||from.page==="home"){
+ if(data?.brief||page==="coatShop"||page==="shop"||page==="supplies"||from.page==="home"){
   await act("state",{view:page,petId:id});
   if(err||!data||data.brief||closed||current()!==from)return;
  }
@@ -194,14 +200,33 @@ function coatStatus(p){
  const states={matched:["Данные окраса совпадают","Coat data matches"],loading:["Проверяем окрас…","Checking coat…"],unsupported:["Игра не применила окрас","Coat unavailable"],unverified:["Окрас не подтверждён","Coat not verified"],cancelled:["Проверка прервана","Check interrupted"]};
  return states[p.coatStatus]?t(...states[p.coatStatus]):t("Сохранён в профиле","Saved in profile");
 }
+function coatShop(p){
+ const m=data.coatShop;
+ if(!m||m.id!==p.id)return heading(t("Изменить окрас","Change coat"))+button(t("Обновить","Refresh"),()=>act("state"));
+ const active=["active","stay"].includes(p.state)&&!p.transport&&!p.temporary;
+ const locked=!!p.transport||p.temporary||p.coatStatus==="loading";
+ const choose=(source,slot)=>act("choose_coat",{id:p.id,source,slot});
+ let html=heading(t("Изменить окрас","Change coat"),p.name)+"<p>"+esc(coatStatus(p))+"</p>"+status();
+ if(!p.coatSaved)return html+"<p>"+t("Сначала призови питомца и сохрани текущий окрас.","Summon the pet and save its current coat first.")+"</p>";
+ if(!m.searching&&m.count===m.owned)html+="<p>"+t("Новых вариантов пока нет. Поиск может повторить уже известные окрасы.","No new variants yet. Searches can return known coats.")+"</p>";
+ if(m.trial)html+=button(t("Отменить примерку","Cancel preview"),()=>choose("cancel"));
+ html+=button(m.searching?t("Поиск…","Searching…"):t("Найти варианты","Find variants"),()=>choose("search"),{disabled:!active||locked||m.searching,sub:!active?t("Призови питомца","Summon your pet"):p.waterOnly?t("Поиск в воде рядом","Search nearby water"):t("Бесплатно · варианты могут повторяться","Free · variants may repeat")});
+ for(let slot=1;slot<=m.count;slot++){
+  const owned=slot<=m.owned,trial=slot===m.trial,current=slot===m.current&&!m.trial;
+  const buy=trial&&p.coatStatus==="matched";
+  const label=slot===1?t("Исходный окрас","Original coat"):t("Окрас №","Coat #")+slot;
+  const sub=owned?(current?t("Выбран","Equipped"):t("Применить бесплатно","Equip for free")):buy?t("Купить этот окрас","Buy this coat"):t("Примерить на 60 секунд","Preview for 60 seconds");
+  html+=button(label,()=>choose(owned?"equip":buy?"buy":"preview",slot),{disabled:locked||current||(!owned&&!active),sub,right:owned?"✓":money(m.cost)});
+ }
+ return html;
+}
 function coat(p){
  const choose=source=>act("choose_coat",{id:p.id,source});
  const locked=!!p.transport||p.temporary||p.coatStatus==="loading";
  return heading(t("Окрас","Coat"))+'<p>'+esc(coatStatus(p))+'</p>'+
  button(t("Сохранить текущий","Save current coat"),()=>choose("current"),{disabled:locked||!["active","stay"].includes(p.state),sub:t("Для уже призванного питомца","For a summoned pet")})+
  button(t("Исходный окрас","Original coat"),()=>choose("original"),{disabled:locked||!p.coatSaved,right:p.coatOriginal?"✓":"›",sub:t("При приручении или первом сохранении","At taming or first save")})+
- button(t("Взять окрас у животного рядом","Copy a nearby coat"),()=>choose("nearby"),{disabled:locked,sub:t("Ближайший другой вариант той же модели","Nearest different look of the same model")})+
- data.pets.filter(q=>q.id!==p.id&&q.model===p.model&&q.coatSaved).map(q=>button(q.name,()=>choose(q.id),{disabled:locked,sub:t("Скопировать окрас питомца","Copy this pet’s coat")})).join("")+
+ button(t("Изменить окрас","Change coat"),()=>push("coatShop",p.id),{disabled:locked,sub:t("Примерка и коллекция","Preview and collection")})+
  '<p>'+t("Игра может передавать вместе с окрасом другие детали внешности.","Other appearance details may change with the coat.")+'</p>'+status();
 }
 function pet(p){
@@ -402,7 +427,7 @@ function render(focus=false){
  let markup;
  actions.length=0;
  if(!data){markup=heading("Wildlife Companion",busy?t("Связь с модом…","Connecting…"):t("Нет связи с модом","Backend unavailable"))+status()+button(t("Повторить","Retry"),()=>act("home"),{icon:"↻",disabled:busy});}
- else{lang=data.lang||lang; const page=current().page,p=getPet();const pages={home,heroSkills,catalog,pets,pet:()=>pet(p),coat:()=>p?coat(p):pets(),treatChoice,shop,supplies,training:()=>p?training(p):pets(),equipment:()=>p?equipment(p):pets(),transfer:()=>p?transfer(p):pets(),care:()=>p?care(p):pets(),rename:()=>p?rename(p):pets(),settings,colorPicker,language,predators};
+ else{lang=data.lang||lang; const page=current().page,p=getPet();const pages={home,heroSkills,catalog,pets,pet:()=>pet(p),coat:()=>p?coat(p):pets(),coatShop:()=>p?coatShop(p):pets(),treatChoice,shop,supplies,training:()=>p?training(p):pets(),equipment:()=>p?equipment(p):pets(),transfer:()=>p?transfer(p):pets(),care:()=>p?care(p):pets(),rename:()=>p?rename(p):pets(),settings,colorPicker,language,predators};
  markup=(page==="home"?"":button(t("Назад","Back"),back,{cls:"back",right:""}))+ (pages[page]||home)();
  }
  const badge=document.querySelector(".brand small");
@@ -464,6 +489,8 @@ async function act(op,args={},submittedCode=null){
   if(res?.petCount!=null&&res.petCount!==res.pets?.length)throw Error("Wildlife: incomplete profiles");
   if(!res||!Array.isArray(res.pets)||!res.species)throw Error(t("Неверный ответ мода","Invalid backend response"));
   res.supplies=res.supplies||{}; for(const p of res.pets)p.bag.items=p.bag.items||{};
+  if(res.note==="coat_search"&&res.coatShop&&!res.coatShop.searching)res.note="coat_checked";
+  if(res.note==="coat_preview"&&res.coatShop&&!res.coatShop.trial)res.note="";
   data=res; lang=res.lang==="ru"?"ru":"en";
   if(op==="debug_roll"){
    if(res.debugRoll!==args.enabled)throw Error(t("Игра не подтвердила код.","The game did not confirm the code."));
@@ -524,7 +551,7 @@ async function pulse(){
  const delivery=inventory&&!!data.rifle?.pending;
  if(inventory&&!delivery&&data.ready)return;
  if(view==="treatChoice"&&!(data.retry>0||data.calming))return;
- if(!inventory&&!["coat","pet","pets","equipment","care","transfer","heroSkills","treatChoice"].includes(view))return;
+ if(!inventory&&!["coatShop","coat","pet","pets","equipment","care","transfer","heroSkills","treatChoice"].includes(view))return;
  const request=serial;
  probing=true;
  try{

@@ -190,6 +190,10 @@ return function(C,modelHash)
   for _,p in ipairs(s.pets) do
    if type(p)~="table" or not integer(p.bondExtra or 0,0,99) or not integer(p.homeWear or 0,0,999) then return false end
    if type(p)~="table" or (p.carrierDouble~=nil and (type(p.carrierDouble)~="boolean" or (p.carrierDouble and p.carrier~=true))) or (p.carrier~=nil and type(p.carrier)~="boolean") or (p.showCollar~=nil and type(p.showCollar)~="boolean") or not integer(p.id,1,s.nextId-1) or seen[p.id] or type(p.name)~="string" or #p.name<1 or #p.name>60 or string.find(p.name,"[%c]") or not string.find(p.name,"%S") or not M.model(p.species,p.model) or not integer(p.bond,0,100) or not integer(p.condition,0,100) or type(p.levels)~="table" or type(p.bag)~="table" or not integer(p.bag.size,0,C.species[p.species].bag) or not validItems(p.bag.items) or M.used(p.bag)>M.capacity(p.bag) or type(p.collar)~="boolean" then return false end
+   if p.wardrobe then
+    if type(p.wardrobe)~="table" or #p.wardrobe>64 then return false end
+    for _,v in pairs(p.wardrobe) do if not M.validCoat(v,p.model) then return false end end
+   end
    if not M.validCoat(p.coat,p.model) or not M.validCoat(p.originalCoat,p.model) then return false end
    if p.modelHash~=nil and p.modelHash~=modelHash(p.model) then return false end
    for _,k in ipairs(legacySkills) do if not integer(p.levels[k],0,C.maxLevel) then return false end end
@@ -2119,6 +2123,17 @@ return function(C,M,V)
   end
  end
 
+ function A.waterCoats(a,observe)
+  local x,y,z=coords(a.h)
+  if not x then return end
+  local found=0
+  itemset(x,y,z,function(h)
+   if found<6 and h~=a.h and same(h,a.model) then
+    found+=1
+    observe(A.readCoat(h,a.model))
+   end
+  end,{},80)
+ end
  function A.scan()
   if A.ready<C.minimumReady or not N.available() then return nil,"game_not_ready" end
   if A.elapsed-A.scanAt<1 then return nil,"wait" end; A.scanAt=A.elapsed
@@ -4989,7 +5004,7 @@ return function(C,M,A,V)
    p.coatSaved=p.coat~=nil
    p.coatOriginal=p.originalCoat~=nil and A.coatKey(p.coat)==A.coatKey(p.originalCoat)
    p.coatStatus=active and active.coatStatus or nil
-   p.coat=nil;p.originalCoat=nil
+   p.coat=nil;p.originalCoat=nil;p.wardrobe=nil
    if p.species=="dog" or p.species=="cat" or p.species=="pig" then
     p.attentionWait=math.max(0,math.ceil((affectionAt[p.id] or 0)-A.elapsed))
     p.walkWait=math.max(0,math.ceil((walkAt[p.id] or 0)-A.elapsed))
@@ -5061,43 +5076,7 @@ return function(C,M,A,V)
    if op=="debug_roll" and type(a.enabled)=="boolean" then
     debugRoll=a.enabled;A.trace("debug","DEBUG 100% enabled="..tostring(debugRoll));return true,"done"
    end
-   if op=="choose_coat" then
-    if A.storyBusy or A.calming or s.journal then return false,"unavailable" end
-    local p=M.pet(s,a.id)
-    if not p then return false,"no_pet" end
-    local active=A.active[p.id]
-    if active and (active.ride or active.cleanup or active.temporary or active.coatStatus=="loading") then return false,"unavailable" end
-    local v
-    if a.source=="original" then v=p.originalCoat
-    elseif a.source=="current" then
-     if active and not active.verifying then v=A.readCoat(active.h,p.model) end
-    elseif a.source=="nearby" then
-     local found,reason=A.scan()
-     if not found then return false,reason or "coat_missing" end
-     for _,c in ipairs(A.nearby) do
-      if c.model==p.model and (not active or c.h~=active.h) then
-       v=A.readCoat(c.h,p.model)
-       if v and A.coatKey(v)~=A.coatKey(p.coat) then break end
-       v=nil
-      end
-     end
-    elseif type(a.source)=="number" then
-     local other=M.pet(s,a.source)
-     if other and other.model==p.model then v=other.coat end
-    end
-    if not v or not M.validCoat(v,p.model) then return false,"coat_missing" end
-    local n=M.copy(s)
-    local edited=M.pet(n,p.id)
-    if not edited.originalCoat then
-     local initial=edited.coat or (active and A.readCoat(active.h,p.model))
-     if not initial and a.source~="current" then return false,"coat_first" end
-     edited.originalCoat=M.copy(initial or v)
-    end
-    edited.coat=M.copy(v)
-    if not commit(n) then return false,"save_failed" end
-    if active then active.coatRef=nil;active.coatKey=nil;active.coatStatus="loading" end
-    return true,"coat_saved"
-   end
+   if op=="choose_coat" then return A.shopCoat(s,a,pay) end
    if op=="report" then
     local p=M.pet(s,a.id)
     if not p then return false,"no_pet" end
@@ -5250,7 +5229,8 @@ return function(C,M,A,V)
  -- weapon, inventory, balance or catalog queries on an idle refresh.
  local function viewKey(view,id)
   local key={tostring(s.revision),tostring(A.ready>=C.minimumReady)}
-  if view=="coat" or view=="pet" or view=="pets" or view=="care" or view=="equipment" or view=="transfer" then
+  if view=="coatShop" then key[#key+1]=tostring(A.coatVersion) end
+  if view=="coatShop" or view=="coat" or view=="pet" or view=="pets" or view=="care" or view=="equipment" or view=="transfer" then
    for _,p in ipairs(s.pets) do
     if view=="pets" or id==p.id then
      local a=A.active[p.id]
@@ -5273,6 +5253,7 @@ return function(C,M,A,V)
  local firstReply=true
  local function sendState(id,view,petId)
   local v=state(view)
+  if view=="coatShop" then v.coatShop=A.coatMenu(M.pet(s,petId),s) end
   v.viewKey=viewKey(view,petId)
   local pets=v.pets
   v.pets={}

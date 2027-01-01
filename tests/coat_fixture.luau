@@ -34,7 +34,10 @@ local function get(name,sig,x,y)
  error(name)
 end
 local function call(...)return true,get(...) end
+local function bindCoats()
 -- INSERT_COATS
+end
+bindCoats()
 local s=M.new()
 local p=M.add(s,"tiger","crm_tiger_bengal_m_00")
 assert(M.valid(s))
@@ -65,3 +68,71 @@ tick(4);assert(requests==1)
 A.active={};tick(1)
 assert(collections==0 and requests==0)
 print("PASS coat capture, recall, profile copy, change, refusal, cancellation and cleanup")
+
+-- Native trial must match before charging, and ownership survives reload.
+ready=true;refuse=false;actual=orange
+p.coat=M.copy(p.originalCoat)
+assert(summon()=="matched" and actual==white)
+local charged=0
+local function buy(source,slot)
+ return A.shopCoat(s,{id=p.id,source=source,slot=slot},function(n,cost)
+  assert(M.valid(n))
+  charged+=cost;s=M.copy(n);p=s.pets[1];return true
+ end)
+end
+local menu=A.coatMenu(p,s)
+assert(menu.count==2 and menu.owned==1 and menu.cost==1000)
+assert(not buy("nearby") and not buy("buy",2) and not buy("equip",2))
+assert(buy("preview",2));tick(22)
+assert(actual==orange and charged==0 and p.coat.parts[1]==white)
+assert(not buy("current"))
+tick(245);tick(22)
+assert(actual==white and charged==0)
+refuse=true
+assert(buy("preview",2));tick(22)
+assert(not buy("buy",2) and charged==0)
+refuse=false
+assert(buy("preview",2));tick(22)
+assert(buy("buy",2) and charged==1000)
+tick(22)
+assert(A.coatMenu(p,s).owned==2 and p.coat.parts[1]==orange)
+assert(not buy("buy",2))
+assert(buy("equip",1));tick(22)
+assert(actual==white)
+assert(buy("equip",2));tick(22)
+assert(actual==orange and charged==1000)
+assert(A.coatMenu({id=88,species="chicken",model="chicken"},s).cost==50)
+print("PASS coat shop ownership, preview, expiry, failure and pricing")
+local previousGet,previousCall,previousSame=get,call,same
+local spawned,released,removed=0,0,0
+A.waterOnly=function()return false end
+A.removeSpawn=function(h,m)
+ assert(h=="sample" and m==p.model)
+ removed+=1;return true
+end
+same=function(h,m)return h=="sample" or previousSame(h,m) end
+get=function(name,...)
+ if name=="VISE::_CREATE_PED_TRACKED" then spawned+=1;return spawned end
+ return previousGet(name,...)
+end
+call=function(name,...)
+ if name=="ENTITY::GET_ENTITY_COORDS" then return true,1,2,3 end
+ if name=="VISE::_CREATE_RESULT" then return true,2,"sample" end
+ if name=="VISE::_CREATE_RELEASE" then released+=1;return true end
+ if name=="ENTITY::SET_ENTITY_VISIBLE" or name=="ENTITY::FREEZE_ENTITY_POSITION" then return true end
+ if name=="VISE::_GET_OUTFIT_COLLECTION_ITEM" then
+  local sig,h,i=...
+  if i==0 then return true,"0x1234567890ABCDEF" end
+  return true,nil
+ end
+ return previousCall(name,...)
+end
+-- Re-register to bind the simulated native wrappers.
+bindCoats()
+assert(buy("search"))
+assert(not buy("search"))
+tick(50)
+assert(spawned==6 and removed==6 and released==6)
+assert(A.coatMenu(p,s).count==3 and not A.coatMenu(p,s).searching)
+assert(charged==1000)
+print("PASS variant discovery, deduplication and cleanup")
