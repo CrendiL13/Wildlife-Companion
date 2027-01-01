@@ -191,7 +191,6 @@ Object.assign(msgs,{
  trick_requested:["Запускаем анимацию…","Starting animation…"],
  trick_unavailable:["Этот клип недоступен для питомца.","This clip is unavailable for this companion."],
  trick_near:["Подойди к активному питомцу пешком. Он должен быть свободен и вне боя.","Approach your active companion on foot while it is out of combat and free."],
- trick_finished:["Питомец закончил действие.","Companion finished the action."],
  trick_playing:["Питомец выполняет действие.","Companion is performing the action."],
  trick_busy:["Дождись окончания текущего действия.","Wait for the current action to finish."]
 });
@@ -218,6 +217,7 @@ function pet(p){
  (p.temporary?'<p>'+t("Животным управляет сценарий игры. Доступны следование, ожидание и отправка домой.","Script-controlled animal. Follow, wait and send home are available.")+'</p>':"")+
  '<div class="pair">'+meter(t("Привязанность","Bond"),p.bond,100)+meter(t("Здоровье, %","Health, %"),p.condition,100)+'</div>'+
  status()+together(p)+
+ (p.trick?button(t("Остановить действие","Stop action"),()=>act("pet_trick",{id:p.id,trick:"stop"})):"")+
  (p.tricks?.length?button(t("Действия","Actions"),()=>push("tricks",p.id)):"")+
  button(t("Тренировки","Training"),()=>push("training",p.id),{icon:"↑"})+
  button(t("Экипировка","Equipment"),()=>push("equipment",p.id),{icon:"◇"})+
@@ -352,7 +352,7 @@ function markerToggle(field,title){
 function settings(){return heading(t("Настройки","Settings"))+button(t("Язык","Language"),()=>push("language"),{icon:"◎",right:lang==="ru"?"Русский":"English"})+button(t("Имена над питомцами","Pet name tags"),()=>act("names_toggle",{enabled:data.showNames===false}),{right:data.showNames===false?t("Выкл.","Off"):t("Вкл.","On")})+
  markerToggle("showMapDots",t("Метки на карте","Map markers"))+
  markerToggle("showWorldDots",t("Кружки над питомцами","Dots above pets"))+
- ["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Отметить точку в кузове","Mark pickup bed"),()=>act("calibrate_bed"),{sub:t("Встань по центру кузова припаркованного пикапа","Stand in the center of the parked pickup bed")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 1.0.2c","Version 1.0.2c")+'</p>'+cheatControls()}
+ ["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Отметить точку в кузове","Mark pickup bed"),()=>act("calibrate_bed"),{sub:t("Встань по центру кузова припаркованного пикапа","Stand in the center of the parked pickup bed")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 1.0.2d","Version 1.0.2d")+'</p>'+cheatControls()}
 function cheatControls(){
  const placeholder=t("Код","Code");
  return '<input id="testcode" class="field" autocomplete="off" spellcheck="false" maxlength="8" aria-label="'+placeholder+'" placeholder="'+placeholder+'">'+
@@ -476,7 +476,7 @@ async function act(op,args={},submittedCode=null){
   }
  }catch(e){
   err=String(e?.message||e);
-  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 1.0.2c не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 1.0.2c timed out. Check vise.log and scripts/wildlife_companion.luau.");
+  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 1.0.2d не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 1.0.2d timed out. Check vise.log and scripts/wildlife_companion.luau.");
  }
  finally{busy=false;document.querySelector("#live").textContent="●";render(initial)}
 }

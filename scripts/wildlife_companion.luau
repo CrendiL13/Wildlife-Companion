@@ -1,4 +1,4 @@
--- Wildlife Companion 1.0.2c | original game logic; phone-kit dependency
+-- Wildlife Companion 1.0.2d | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -351,7 +351,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 1.0.2c t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 1.0.2d t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -2563,6 +2563,7 @@ return function(C,M,V)
   if a.owner~=player() or a.verifying or a.cleanup or a.pauseAt or a.storyReturn or a.recalling
    or A.fetching(p.id) or A.blocked(p.species) or A.waterOnly(p) or not same(a.h,p.model)
    or get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)~=false then return false,"unavailable" end
+  if a.trick then A.stopTrick(a,"attack") end
   call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false)
   local charge="TASK::TASK_COMBAT_ANIMAL_CHARGE_PED"
   if not has(charge) then charge="0x30660C9711C55BEB" end
@@ -2570,7 +2571,6 @@ return function(C,M,V)
   local clear=get("ENTITY::HAS_ENTITY_CLEAR_LOS_TO_ENTITY","h,h,b,b->b",a.h,target,true,false)
   local charging=gap>(p.species=="bear" and 3.2 or 2.5) and clear==true and has(charge) and call(charge,"h,h,b,i32->",a.h,target,false,0)
   if not charging and not orderCombat(a,target) then return false,"unavailable" end
-  if a.trick then A.stopTrick(a,"attack") end
   a.mode="attack"
   a.enemy=target
   a.endCombat=A.elapsed+30
@@ -2974,9 +2974,9 @@ return function(C,M,V)
    pig={roll="pig@roll_mud"}
   }
   local birds={
-   chicken={rest={"rest",6},sleep={"sleep",5.333}},
-   duck={rest={"rest",8.667}},
-   flamingo={rest={"rest",17.5},sleep={"sleep@ground",8}}
+   chicken={rest="rest",sleep="sleep"},
+   duck={rest="rest"},
+   flamingo={rest="rest",sleep="sleep@ground"}
   }
   local order={"sit","rest","sleep","howl","beg","hind","roll"}
   local small={"chihuahua","dachshund","maltese"}
@@ -2997,8 +2997,7 @@ return function(C,M,V)
    elseif p.species=="alligator" and key=="rest" then
     return "ambient@scenarios@creatures@land@reptile@alligator@rest@head_down@base"
    elseif birds[p.species] and birds[p.species][key] then
-    local clip=birds[p.species][key]
-    return bird..p.species.."@land@"..clip[1].."@base",clip[2]
+    return bird..p.species.."@land@"..birds[p.species][key].."@base"
    elseif groups[p.species] and groups[p.species][key] then
     return mammal..groups[p.species][key].."@base"
    end
@@ -3027,13 +3026,13 @@ return function(C,M,V)
    end
    if r.requested then call("STREAMING::REMOVE_ANIM_DICT","u32->",r.dict) end
    result(r,reason)
-   A.trickNote=reason=="finished" and "trick_finished" or "done"
+   A.trickNote="done"
   end
   function A.trick(p,key)
    if type(key)~="string" then return false,"invalid" end
    local a,me=A.active[p.id],player()
    if key=="stop" and a and a.trick then A.stopTrick(a,"stopped");return true,"done" end
-   local name,seconds=dictionary(p,key)
+   local name=dictionary(p,key)
    if not name then return false,"trick_unavailable" end
    if current then return false,"trick_busy" end
    if A.storyBusy or not me or not a or a.ride or not onFoot(me) or dist(a.h,me)>6
@@ -3043,7 +3042,7 @@ return function(C,M,V)
     return false,"trick_unavailable"
    end
    local r={pet=a,key=key,name=name,dict=V.joaat(name),clip=V.joaat("base"),
-    expires=A.elapsed+3,seconds=seconds or 7}
+    expires=A.elapsed+3,loop=key=="sit" or key=="rest" or key=="sleep"}
    if get("STREAMING::DOES_ANIM_DICT_EXIST","u32->b",r.dict)~=true then
     result(r,"dictionary unavailable");return false,"trick_unavailable"
    end
@@ -3055,42 +3054,65 @@ return function(C,M,V)
    a.trick=key
    return true,"trick_requested"
   end
+  local function playTrick(r)
+   -- VISE 1.2.6 §5.2. OpenSix StartClip uses -1 for natural duration
+   -- and eAnimFlags bit 0 for the engine's loop.
+   local params=buffer.create(0x90)
+   buffer.writeu32(params,0x08,r.dict)
+   buffer.writeu32(params,0x0C,r.clip)
+   buffer.writef32(params,0x14,1)
+   buffer.writef32(params,0x18,1)
+   buffer.writef32(params,0x20,.20)
+   buffer.writef32(params,0x24,.20)
+   buffer.writei32(params,0x28,-1)
+   if r.loop then buffer.writeu32(params,0x38,1) end
+   buffer.writef32(params,0x50,-1)
+   if not call("TASK::PLAY_ENTITY_SCRIPTED_ANIM","h,buf->",r.pet.h,params) then
+    A.stopTrick(r.pet,"native failed")
+    A.trickNote="trick_unavailable"
+    return false
+   end
+   r.sent=A.elapsed
+   r.confirmed=false
+   r.missingAt=nil
+   return true
+  end
   function A.tickTrick(a,p,me)
    local r=current
    if not r or r.pet~=a then return false end
-   if not me or a.ride or not onFoot(me) or dist(a.h,me)>12 or not transportReady(a,p,me) then
-    A.stopTrick(a,"interrupted");return false
+   if not me or a.ride or not onFoot(me) or not transportReady(a,p,me) then
+    A.stopTrick(a,"interrupted")
+    return false
    end
    if not r.sent then
-    if get(loaded,"u32->b",r.dict)~=true then
-     if A.elapsed<r.expires then return true end
-     A.stopTrick(a,"dictionary timeout");A.trickNote="trick_unavailable";return false
-    end
-    -- VISE 1.2.6, ped-flags-anims-tasks §5.2. Full-body, one bounded play.
-    local params=buffer.create(0x90)
-    buffer.writeu32(params,0x08,r.dict)
-    buffer.writeu32(params,0x0C,r.clip)
-    buffer.writef32(params,0x14,1)
-    buffer.writef32(params,0x18,1)
-    buffer.writef32(params,0x20,.20)
-    buffer.writef32(params,0x24,.20)
-    buffer.writei32(params,0x28,math.floor(r.seconds*1000))
-    buffer.writef32(params,0x50,-1)
-    if not call("TASK::PLAY_ENTITY_SCRIPTED_ANIM","h,buf->",a.h,params) then
-     A.stopTrick(a,"native failed");A.trickNote="trick_unavailable";return false
-    end
-    r.sent=A.elapsed
-    return true
+    if get(loaded,"u32->b",r.dict)==true then return playTrick(r) end
+    if A.elapsed<r.expires then return true end
+    A.stopTrick(a,"dictionary timeout")
+    A.trickNote="trick_unavailable"
+    return false
    end
-   if A.elapsed-r.sent>=r.seconds+.25 then A.stopTrick(a,"finished");return false end
-   if get(playing,"h,u32,u32,i32->b",a.h,r.dict,r.clip,1)==true then
-    if not r.confirmed then
-     result(r,"confirmed");r.confirmed=true;A.trickNote="trick_playing"
+
+   local live=get(playing,"h,u32,u32,i32->b",a.h,r.dict,r.clip,1)
+   if live==true then
+    r.confirmed=true
+    r.missingAt=nil
+    if not r.logged then
+     result(r,"confirmed")
+     r.logged=true
+     A.trickNote="trick_playing"
     end
     return true
    end
-   if r.confirmed then A.stopTrick(a,"finished");return false end
-   if A.elapsed-r.sent<1.25 then return true end
+   if r.confirmed and live==false then
+    -- Confirm that the previous cycle really stopped. A short gap in
+    -- the query must not restart a running loop or double-submit a trick.
+    if not r.missingAt then
+     r.missingAt=A.elapsed
+     return true
+    end
+    if A.elapsed-r.missingAt<.24 then return true end
+    if get(loaded,"u32->b",r.dict)==true then return playTrick(r) end
+   elseif not r.confirmed and A.elapsed-r.sent<1.25 then return true end
    A.stopTrick(a,"clip not confirmed")
    A.trickNote="trick_unavailable"
    return false
@@ -4569,7 +4591,9 @@ return function(C,M,A,V)
     if not p then return false,"no_pet" end
     return A.report(p)
    end
-  if A.calming and op~="walk_cancel" then return false,"calming" end
+  if A.calming and op~="walk_cancel" and not (op=="pet_trick" and a.trick=="stop") then
+   return false,"calming"
+  end
 
   if op=="buy_darts" then
    if A.storyBusy or A.ready<C.minimumReady then return false,"unavailable" end
@@ -4691,7 +4715,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.2c: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.2d: reply failed. See vise.log"})
   end
  end
  local function sendHome(id)
@@ -4721,7 +4745,7 @@ return function(C,M,A,V)
      local ride=a and a.ride
      local mode=ride and (ride.exiting and "exit" or ride.confirmed and ride.method or "boarding") or "-"
      key[#key+1]=(A.status[p.id] or "home").."/"..mode.."/"..A.bagState(p.id)
-     if view=="tricks" then key[#key+1]=a and a.trick or "-" end
+     if view=="tricks" or view=="pet" then key[#key+1]=a and a.trick or "-" end
      if view=="pet" then
       key[#key+1]=tostring(walk and walk.id==p.id and math.floor(walk.meters) or 0)
       key[#key+1]=tostring(math.max(0,math.ceil((affectionAt[p.id] or 0)-A.elapsed)))
@@ -4740,7 +4764,7 @@ return function(C,M,A,V)
   v.viewKey=viewKey(view,petId)
   local pets=v.pets
   v.pets={}
-  v.backend="1.0.2c"
+  v.backend="1.0.2d"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -4975,11 +4999,11 @@ return function(C,M,A,V)
   end
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 1.0.2c: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 1.0.2d: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 1.0.2c phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 1.0.2d phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
