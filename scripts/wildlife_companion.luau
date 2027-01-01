@@ -857,6 +857,41 @@ return function(C,M,V)
    Draw.round_rect(x-width/2,y-23,width,46,16,{9,21,31,.92})
    Draw.text(treatNotice.text,x,y-size*.55,{size=size,align="center",color={235,252,248,1}})
   end
+  local widths=require("wildlife_names")
+  local function atlasName(name,x,y,color)
+   if not widths or not Draw.picture or not Draw.image then return false end
+   local tex=Draw.picture("wildlife_names.png","wildlife_pet_names")
+   if not tex then return false end
+   local chars,total={},0
+   local pos=1
+   while pos<=#name do
+    local cp=string.byte(name,pos)
+    pos+=1
+    if cp==208 or cp==209 then
+     local tail=string.byte(name,pos)
+     if not tail or tail<128 or tail>191 then return false end
+     cp=(cp-192)*64+tail-128
+     pos+=1
+    end
+    local i=cp>=32 and cp<=126 and cp-32 or cp>=1040 and cp<=1103 and cp-945 or cp==1025 and 159 or cp==1105 and 160
+    if not i or not widths[i+1] then return false end
+    total+=widths[i+1]
+    table.insert(chars,i)
+   end
+   local scale=math.min(.46,400/math.max(1,total))
+   x-=total*scale/2
+   for _,i in ipairs(chars) do
+    if i~=0 then
+     local u,v=i%12*84,math.floor(i/12)*72
+     local uv={(u+.5)/1024,(v+.5)/1024,(u+83.5)/1024,(v+71.5)/1024}
+     local left,top=x-8.5*scale,y+11-35*scale
+     Draw.image(tex,left+1,top+1,83*scale,71*scale,{0,0,0,.9},uv)
+     Draw.image(tex,left,top,83*scale,71*scale,color,uv)
+    end
+    x+=widths[i+1]*scale
+   end
+   return true
+  end
   function A.presentation(dt,getPet,showNames,nameColor,dotColor,showWorldDots,boldNames)
    if treatNotice and A.elapsed>=treatNotice.expires then treatNotice=nil end
    if not drawNames or (A.dartHUD==nil and not treatNotice and not wheel.open and (nameDistance==0 or not next(A.active))) then return end
@@ -879,7 +914,7 @@ return function(C,M,V)
         if showWorldDots~=false and distance<=C.worldDotDistance and Draw.round_rect then
          Draw.round_rect(px-4,py-11,8,8,4,M.colors[dotColor or "blue"])
         end
-        if showNames~=false and distance<=nameDistance and Draw.need_text(p.name) then
+        if showNames~=false and distance<=nameDistance and (boldNames==false or not atlasName(p.name,px,py,M.colors[nameColor or "blue"])) and Draw.need_text(p.name) then
          local bold=boldNames~=false
          local size=bold and 22 or 20
          local face=bold and "bold" or nil
