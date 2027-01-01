@@ -2905,16 +2905,17 @@ return function(C,M,V)
  -- Cabin hitch and carry adapted from gta6-companion-pets v1.0.4 (MIT).
  -- See LICENSES.txt for the source and full notice.
  local openBeds={}
- for _,name in ipairs({"bison","bobcatxl","caracara4x4","sandking_4dr","sandkingxt"}) do
+ for _,name in ipairs({"bison","bison1800","bison3800","bison900","bison4","bobcatxl","caracara4x4","sandking_4dr","sandkingxt",
+  "contender","declasse500","montagnepu","rebel","walton","yosemite","yosemite1500","guardiantx2","kamacho"}) do
   openBeds[hashkey(V.mm3_64(name))]=true
  end
- local largeRide={bear=true,cattle=true,horse=true,deer=true,goat=true,pig=true,sheep=true,boar=true,tiger=true,cougar=true}
+ local largeRide={alligator=true,crocodile=true,caiman=true,bear=true,cattle=true,horse=true,deer=true,goat=true,pig=true,sheep=true,boar=true,tiger=true,cougar=true}
  local carrySpecies={cat=true,rabbit=true,raccoon=true,skunk=true,opossum=true,armadillo=true}
- -- Only land-capable pets can enter the cabin. Large reptiles keep hidden transport.
+ -- Only land-capable pets can enter the cabin.
  local cabinSpecies={dog=true,cat=true,rabbit=true,fox=true,raccoon=true,skunk=true,opossum=true,armadillo=true,otter=true,
   frog=true,toad=true,crab=true,tarantula=true,fly=true,bat=true,bobcat=true,chimpanzee=true,macaque=true,
   monkey=true,mouse=true,muskrat=true,nutria=true,chicken=true,rat=true,squirrel=true,iguana=true,monitor=true,
-  snake=true,tortoise=true,turtle=true,coyote=true}
+  tortoise=true,turtle=true,coyote=true}
  function A.portable(p)
   return carrySpecies[p.species]==true or (p.species=="dog" and not M.carrierEligible(p))
  end
@@ -3399,6 +3400,11 @@ return function(C,M,V)
   -- Species-specific dictionary paths from the game animation index.
   -- Never retarget a dog pose onto an unrelated skeleton.
   local rest={
+   bear={"bear@rest","bear@sit","bear@sleep"},tiger={"bengal_tiger@rest","bengal_tiger@sit","bengal_tiger@sleep"},
+   cougar={"panther@rest","panther@sit","panther@sleep"},boar={"boar@sit","boar@sleep"},
+   cattle={"cow@rest","cow@sleep"},horse={"horse@rest","horse@sleep"},
+   deer={"deer@rest","deer@sleep"},sheep={"sheep@rest","sheep@sleep"},
+   alligator={"land@reptile@alligator@rest@head_down","land@reptile@alligator@rest@head_left"},
    cat={"cat@sit","cat@resting","cat@sleeping"},bobcat={"bobcat@sit","bobcat@rest"},
    fox={"fox@sit","fox@rest","fox@sleep"},rabbit={"rabbit@rest"},otter={"otter@rest"},nutria={"nutria@rest"},
    monkey={"capuchin@sitting","capuchin@sleeping"},
@@ -3425,7 +3431,9 @@ return function(C,M,V)
    elseif kind=="snake" then
     if model:find("_coraleastern_") then base("land@reptile@coraleastern@terrarium@rest")
     elseif model:find("_corn_") then base("land@reptile@corn_snake@terrarium@jason_safehouse@rest") end
-    idle="land@reptile@snake@"..(model:find("_coraleastern_") and "small" or "medium")
+    if model:find("_python") then base("land@reptile@python@terrarium")
+    elseif model:find("_rattle") then base("land@reptile@rattle@terrarium") end
+    idle="land@reptile@snake@"..(model:find("_python") and "large" or model:find("_coraleastern_") and "small" or "medium")
    end
    if idle then
     local dict="gameplay@creatures@"..idle..(idle:match("@idle$") and "" or "@normal@idle")
@@ -4046,7 +4054,7 @@ return function(C,M,V)
   if ride.method~="hidden" and not all({"ENTITY::ATTACH_ENTITY_TO_ENTITY","ENTITY::DETACH_ENTITY","ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY"}) then return false end
   if not (ride.method=="seat" and a.seatPrep and ride.rig and ride.rig.contacts)
    and not call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false) then return false end
-  if ride.method=="seat" and (ride.stock or (ride.rig and ride.rig.contacts)) then
+  if (ride.method=="seat" or ride.method=="bed") and (ride.stock or (ride.rig and ride.rig.contacts)) then
    ride.dogIdle=true
    call("PED::SET_PED_CAN_HEAD_IK","h,b->",a.h,false)
    call("TASK::TASK_CLEAR_LOOK_AT","h->",a.h)
@@ -4185,7 +4193,7 @@ return function(C,M,V)
    h,car,r.bone,t[1]+dx-fit.cx,t[2]+dy-fit.cy,t[3]+dz-fit.cz,0,0,0,false,false,false,true,0)
   if sent then r.target={t[1]+dx,t[2]+dy,t[3]+dz} end
  end
- local function requestAttachedRide(a,p,car,model,method,seat,anchor,tx,ty,tz)
+ local function requestAttachedRide(a,p,car,model,method,seat,anchor,tx,ty,tz,bed)
   local bone,cx,cy,cz=vehicleBone(car,"chassis")
   if not bone then bone,cx,cy,cz=vehicleBone(car,"bodyshell") end
   if not bone or not exitPoint(car,seat) then return false end
@@ -4197,7 +4205,11 @@ return function(C,M,V)
    local room=top and top-tz
    if room and room>.38 and room<1.6 then ride.room=room end
   end
-  if method=="seat" and Posture.nativeSeat(a,p,ride) then
+  if method=="bed" and bed then
+   bed.cx,bed.cy,bed.cz=cx,cy,cz
+   ride.bed=bed
+   Posture.nativeSeat(a,p,ride)
+  elseif method=="seat" and Posture.nativeSeat(a,p,ride) then
    -- Stock clips use the root at ground level. Align the paws to the seat.
    local root=V.mm3_64(p.model or a.model)
    local _,_,bottom=dimensions(root)
@@ -4226,12 +4238,11 @@ return function(C,M,V)
   local centered=x<0 and math.min(-.08,x+inward) or math.max(.08,x-inward)
   return centered,y-(small and .015 or .075),z+lift
  end
- local function bedFits(p)
-  local xl,yl,zl,xh,yh,zh=dimensions(V.mm3_64(p.model))
-  if xl and xh-xl<=1.05 and yh-yl<=1.7 and zh-zl<=1.45 then
-   return -(xl+xh)/2,-(yl+yh)/2,math.max(0,-zl)+.05
-  end
+ local function bedFits(p,car,model,me,point)
+  local calibration=point and point.owner==me and point.parent==car and point.parentModel==model and point
+  return Posture.bed.prepare(car,model,V.mm3_64(p.model),calibration)
  end
+ Posture.bed=require("wildlife_bed")(A,get,call,dimensions,worldPoint,localPoint,vehicleBone,boneIndex,boneWorld,slow,transportLog)
  local lastPickup,bedPoint
  function A.calibrateBed()
   local me=player()
@@ -4274,7 +4285,11 @@ return function(C,M,V)
   if ride.method=="carry" and phoneDrawn(a.owner) then
    local released=A.releaseAttachedRide(a,false,"phone_open")
    A.transportNote=released and "carry_down" or "carry_returning"
-  elseif ride.stock then Posture.updateStock(ride);Posture.fitCabin(a,ride)
+  elseif ride.stock then
+   Posture.updateStock(ride)
+   if ride.method=="bed" then
+    if parentMatches(ride) and same(a.h,a.model) and attachedToParent(a,ride)==true then Posture.bed.update(a,ride) end
+   else Posture.fitCabin(a,ride) end
   elseif ride.rig then Posture.update(a) end
  end
  function A.carry(p,release)
@@ -4310,7 +4325,7 @@ return function(C,M,V)
   local attached=attachedToParent(a,ride)
   if attached==true then
    ride.wasAttached=true
-   if ride.method=="seat" then
+   if ride.method=="seat" or ride.method=="bed" then
     if visible==false then call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,true) end
     if collision==false then call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",a.h,false,true,false) end
    end
@@ -4344,7 +4359,7 @@ return function(C,M,V)
     local confirmed,delta=verifyTransport(a,ride)
     -- Streaming and camera switches can briefly lose the drawable or a transform.
     -- A real occupant or an owner change still takes precedence above.
-    if ride.method=="seat" then
+    if ride.method=="seat" or ride.method=="bed" then
      if confirmed then
       if ride.missedAt then transportLog(ride,"recovered") end
       ride.missedAt=nil
@@ -4369,7 +4384,7 @@ return function(C,M,V)
      if reason=="phone_open" then A.transportNote="carry_down"
      elseif reason~="put_down" then A.transportNote=ride.confirmed and "carry_down" or "carry_unavailable" end
     elseif car==ride.parent and transportReady(a,p,me) and a.mode=="follow"
-     and (reason=="lost" or reason=="unconfirmed" or reason=="native_error" or reason=="seat_occupied") then
+     and (reason=="lost" or reason=="unconfirmed" or reason=="native_error" or reason=="seat_occupied" or reason=="bed_too_small") then
      if ride.method=="seat" then
       a.retryRide=A.elapsed+.5
       a.failedSeat={car=car,seat=ride.seat,untilTime=A.elapsed+3}
@@ -4406,8 +4421,14 @@ return function(C,M,V)
   if car==a.rejectedRide or not exists(car) or not slow(car,1) or dist(a.h,car)>8 or not transportReady(a,p,me) then return false end
   local model=hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",car))
   if not model or not (cargoVehicle(model) or get("0x53852E42645E00E9","u64->b",model)==true) then return false end
-  if largeRide[p.species] then
-   -- Keep large animals invisible even if a pickup was calibrated.
+  if largeRide[p.species] or p.species=="snake" then
+   if openBeds[model] and not reserved(car,"bed",nil) then
+    local bed=bedFits(p,car,model,me,bedPoint)
+    if bed and requestAttachedRide(a,p,car,model,"bed",nil,"pickup_bed",bed.x,bed.y,bed.z+bed.offset,bed) then
+     return true
+    end
+    if a.ride then return true end
+   end
    if cargoVehicle(model) then
     trace("ride","id="..p.id.." bed unavailable model="..tostring(model))
     return startHidden(a,p,car,model)
@@ -4419,7 +4440,7 @@ return function(C,M,V)
    end
    return false
   end
-  if cabinSpecies[p.species] and not (p.species=="snake" and (p.model or ""):find("_python")) then
+  if cabinSpecies[p.species] then
    local count=get("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS","h->i32",car)
    if type(count)=="number" and count>=1 and count<=15 then
     for seat=0,math.min(count-1,2) do
