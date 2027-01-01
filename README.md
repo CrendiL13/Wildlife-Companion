@@ -1,10 +1,18 @@
-# Wildlife Companion 1.0.2
+# Wildlife Companion 1.1.1
 
 [Русский](descriptions/RU.txt) · [Français](descriptions/FR.txt)
 
 Useful pets for your travels across Leonida. Tame a dog, a pig, or even an alligator and bring them along as a companion. Pets can defend you and carry in-game bags with their contents intact. Give orders from the companion wheel.
 
-WHAT'S NEW IN 1.0.2
+WHAT'S NEW IN 1.1.1
+
+- Small and medium pets take free passenger seats. A compatible open pickup bed carries one large or giant pet. Name tags and overhead dots disappear during rides. Enabled minimap markers stay visible.
+
+- Open Coat → Change coat in a pet’s profile to try available looks for 60 seconds. Each pet keeps its purchased coats and can switch between them for free. Available looks depend on the animal model.
+
+- Pet names now use a bold font with Cyrillic and Latin characters. Switch back to Regular in Settings. Use the G wheel for commands and tricks.
+
+FEATURES
 
 - Buy the Wildlife Laird 350 for $500 in iFruit → Wildlife → Shop. A dart puts an animal to sleep for up to 60 seconds. Approach it and press Ctrl + T with the right treat to attempt taming.
 
@@ -13,8 +21,6 @@ WHAT'S NEW IN 1.0.2
 - Hold G and select 9 to pick up a rabbit or another small pet. Repeat the command to put it down.
 
 - The Wildlife home screen opens faster. Pet profiles load when you open their section.
-
-FEATURES
 
 - Using a treat shows how many of that type remain. A failed taming attempt shows the odds for that attempt. After six failures, the mod suggests upgrading your treats or taming skill.
 
