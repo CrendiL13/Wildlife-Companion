@@ -1,5 +1,5 @@
 -- Local vehicle coordinates in metres. Probe once while loading the pose.
-return function(A,get,call,dimensions,worldPoint,localPoint,vehicleBone,boneIndex,boneWorld,slow,transportLog)
+return function(A,get,call,dimensions,worldPoint,localPoint,vehicleBone,boneIndex,boneWorld,slow,transportLog,pose)
  local Bed={}
  function Bed.prepare(car,model,petModel,calibration)
   local left,rear,bottom,right,front,top=dimensions(model)
@@ -87,18 +87,141 @@ return function(A,get,call,dimensions,worldPoint,localPoint,vehicleBone,boneInde
 
  -- A snake's head and neck can be over a metre from the root. Measure
  -- the animated chain, including the tail, instead of fitting three joints.
+ -- Measure a contiguous run of vertebrae before attempting additive FK.
+ local function chain(pts)
+  local longest,run={},{}
+  for _,v in ipairs(pts) do
+   local p=run[#run]
+   if p then
+    local dx,dy,dz=v[1]-p[1],v[2]-p[2],v[3]-p[3]
+    local len=math.sqrt(dx*dx+dy*dy)
+    local ux,uy=dx/math.max(len,.001),dy/math.max(len,.001)
+    if len<.012 or len>.34 or math.abs(dz)>len or v.i~=p.i+1 or p.ux and p.ux*ux+p.uy*uy<.55 then
+     run={}
+    else
+     v.ux,v.uy,v.len=ux,uy,len
+    end
+   end
+   table.insert(run,v)
+   if #run>#longest then longest=run end
+  end
+  return longest
+ end
+ local function row(i,axis,theta)
+  local q={x=0,y=0,z=0,w=math.cos(theta/2)}
+  q[axis]=math.sin(theta/2)
+  return {bone=i,rot=q}
+ end
+ function Bed.clearSnake(r)
+  if not r.snakeRows then return end
+  for _,v in ipairs(r.snakeRows) do pcall(pose.clear,r.stock.h,v.bone) end
+  r.snakeRows=nil
+ end
+ local function apply(r,rows)
+  local ok,sent=pcall(pose.set_many,r.stock.h,rows,{additive=true,weight=1,ttl_ms=650})
+  if not ok or sent~=true then return false end
+  r.snakeRows=rows
+  r.nextPose=A.elapsed+.18
+  return true
+ end
+ local function curl(r,b,pts,score,low,high)
+  if b.finished then return false end
+  if not b.run then
+   b.run=chain(pts)
+   b.base=score
+   local ids={}
+   for _,v in ipairs(pts) do
+    ids[#ids+1]=string.format("%d:%.2f,%.2f,%.2f",v.i,v[1],v[2],v[3])
+    if #ids==12 then transportLog(r,"snake skeleton",table.concat(ids," "));ids={} end
+   end
+   if #ids>0 then transportLog(r,"snake skeleton",table.concat(ids," ")) end
+   transportLog(r,"snake chain","joints="..#b.run)
+   if #b.run<8 or not pose or not pose.set_many or not pose.clear then b.finished=true;return false end
+   b.pivot=math.floor(#b.run*.4)
+   b.axis=0
+  end
+  local run=b.run
+  if b.bending then
+   b.finished=true
+   if score>=b.base*.96 or high-low>.62 then
+    Bed.clearSnake(r)
+    transportLog(r,"snake bend","reverted: no improvement or vertical twist")
+    b.settle=A.elapsed+.4
+    return true
+   end
+   transportLog(r,"snake bend","verified smaller footprint")
+   return false
+  end
+  local p=run[b.pivot]
+  if b.axis>0 then
+   Bed.clearSnake(r)
+   local map={}
+   for _,v in ipairs(pts) do map[v.i]=v end
+   local v=map[p.i]
+   local sum,count,vertical=0,0,0
+   if v then
+    for i=b.pivot+1,#run do
+     local ref=run[i]
+     local now=map[ref.i]
+     local dx,dy=ref[1]-p[1],ref[2]-p[2]
+     if now and dx*dx+dy*dy>.04 then
+      local x,y=now[1]-v[1],now[2]-v[2]
+      sum+=math.atan2(dx*y-dy*x,dx*x+dy*y)
+      vertical+=math.abs(now[3]-v[3]-ref[3]+p[3])/math.sqrt(dx*dx+dy*dy)
+      count+=1
+     end
+    end
+   end
+   local angle=sum/math.max(1,count)
+   local tilt=vertical/math.max(1,count)
+   transportLog(r,"snake probe",string.format("bone=%d axis=%s angle=%.4f tilt=%.4f samples=%d",p.i,b.axisName,angle,tilt,count))
+   if count>=3 and math.abs(angle)>.065 and math.abs(angle)<.17 and tilt<.045 and math.abs(angle)>math.abs(b.response or 0) then
+    b.response=angle;b.chosen=b.axisName
+   end
+  end
+  if b.axis<3 then
+   b.axis+=1
+   b.axisName=({"z","y","x"})[b.axis]
+   if apply(r,{row(p.i,b.axisName,.12)}) then b.settle=A.elapsed+.32;return true end
+   transportLog(r,"snake probe","pose rejected")
+  elseif b.chosen then
+   local span=0
+   for i=2,#run do span+=run[i].len end
+   local radius=math.clamp(span/5.6,.33,math.clamp((math.min(b.right-b.left,b.front-b.back)-.24)/2,.33,.62))
+   local rows={}
+   local stride=math.ceil((#run-2)/30)
+   for i=2,#run-1,stride do
+    local correction=0
+    for j=i,math.min(i+stride-1,#run-1) do
+     local u,v=run[j],run[j+1]
+     local turn=math.atan2(u.ux*v.uy-u.uy*v.ux,u.ux*v.ux+u.uy*v.uy)
+     correction+=v.len/radius-turn
+    end
+    table.insert(rows,row(run[i].i,b.chosen,math.clamp(correction*.12/b.response,-.42,.42)))
+   end
+   if apply(r,rows) then
+    transportLog(r,"snake bend","axis="..b.chosen.." joints="..#rows)
+    b.bending=true;b.settle=A.elapsed+.45;return true
+   end
+  end
+  b.finished=true;b.settle=A.elapsed+.38
+  transportLog(r,"snake bend","no reliable horizontal response; retaining visible pose")
+  return true
+ end
+
  local function fitSnake(a,r,b)
   local n=r.stock
   local total=get("VISE::_PED_BONE_COUNT","h->i32",a.h)
   local pts={}
-  local low=math.huge
+  local low,high=math.huge,-math.huge
   if type(total)=="number" and total>1 and total<=1024 then
    local samples=math.min(total-1,96)
    for k=0,samples-1 do
     local i=1+math.floor(k*(total-2)/math.max(1,samples-1))
     local x,y,z=localPoint(a.h,boneWorld(a.h,i))
     if x and math.abs(x)<6 and math.abs(y)<6 and math.abs(z)<3 and x*x+y*y+z*z>.00001 then
-     pts[#pts+1]={x,y}
+     pts[#pts+1]={x,y,z,i=i}
+     high=math.max(high,z)
      low=math.min(low,z)
     end
    end
@@ -128,22 +251,10 @@ return function(A,get,call,dimensions,worldPoint,localPoint,vehicleBone,boneInde
   end
   local fits=best and best.w<=w and best.d<=d and best.w+best.d>5*radius and math.abs(low)<1.5
   transportLog(r,"snake fit",string.format("phase=%.2f samples=%d pose=%.2fx%.2f bed=%.2fx%.2f fits=%s",n.phase or .5,#pts,best and best.w or 0,best and best.d or 0,w,d,tostring(fits==true)))
-  if not fits then
-   if n.live and not n.phase then n.phase=.12
-   elseif n.live and n.phase==.12 then n.phase=.82
-   else
-    r.bed=nil
-    r.snakeMasked=true
-    call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,false)
-    transportLog(r,"snake hidden","no compact pose fits the bed")
-    return
-   end
-   n.refit=true
-   b.settle=nil
-   return
-  end
+  if not best or math.abs(low)>1.5 then b.settle=A.elapsed+2;return end
+  if (not fits or b.run) and curl(r,b,pts,best.score,low,high) then return end
   local x=b.x-best.mx
-  local y=math.clamp(b.y,b.back+best.d/2,b.front-best.d/2)-best.my
+  local y=math.min(b.y,b.front-best.d/2)-best.my
   local z=b.z+radius-low
   if b.aligned and b.yaw==best.yaw and math.abs(b.x0-x)+math.abs(b.y0-y)+math.abs(b.z0-z)<.065 then
    b.settle=A.elapsed+4
@@ -163,12 +274,16 @@ return function(A,get,call,dimensions,worldPoint,localPoint,vehicleBone,boneInde
  function Bed.update(a,r)
   local b=r.bed
   if not b or not r.confirmed or r.missedAt then return end
+  if r.snakeRows and A.elapsed>=r.nextPose and not apply(r,r.snakeRows) then
+   Bed.clearSnake(r);b.finished=true
+   transportLog(r,"snake bend","renewal failed")
+  end
   if not b.done then b.done=sample(a,r,b) end
   if not b.done or not r.stock or not (r.stock.live or r.stock.neutral) then return end
   b.settle=b.settle or A.elapsed+.55
   if A.elapsed<b.settle then return end
   if b.snake then
-   if not r.stock.refit then fitSnake(a,r,b) end
+   fitSnake(a,r,b)
    return
   end
   r.bed=nil
