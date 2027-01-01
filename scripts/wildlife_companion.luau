@@ -4418,10 +4418,12 @@ return function(C,M,V)
     if collision==false then call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",a.h,false,true,false) end
    end
   end
-  -- Attached entities and moving vehicles can report coordinates from
-  -- different frames. Once verified, trust the live parent link in the bed.
-  if ride.method=="bed" and ride.confirmed and attached==true then
-   return true
+  -- Vehicle and passenger transforms may be sampled one frame apart.
+  -- Keep repairing visibility/collision above, even during drawable streaming.
+  -- Validate the actual seat offset on boarding and again at rest.
+  if ride.confirmed and attached==true then
+   if ride.method=="bed" then return true end
+   if ride.method=="seat" and not slow(ride.parent,.45) then return true end
   end
   if attached~=true or collision~=true or visible~=true or not A.visible(a.h) then return false end
   local x,y,z=coords(a.h)

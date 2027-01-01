@@ -433,3 +433,42 @@ rideSpecies("alligator",nil,"alligator@rest@head_down")
 rideSpecies("snake","crr_snake_pythonburmese_m_00","python@terrarium")
 rideSpecies("snake","crr_snake_rattlediamondbackeastern_m_00","rattle@terrarium")
 print("PASS large animal and snake clip selection")
+
+do
+ local moving,linked,visible=true,true,true
+ local function slow()return not moving end
+ local function attachedToParent()return linked end
+ local function get(name)
+  if name=="ENTITY::IS_ENTITY_VISIBLE" then return visible end
+  return true
+ end
+ local function call(name,h,pet,value)
+  assert(name=="ENTITY::SET_ENTITY_VISIBLE" and value==true)
+  visible=true
+ end
+ local A={visible=function()return visible end}
+ local delta=0
+ local function coords()return delta,0,0 end
+ local function worldPoint()return 0,0,0 end
+ -- INSERT_VERIFY
+ local passenger={h="dog"}
+ local r={method="seat",parent="car",target={0,0,0}}
+ assert(verifyTransport(passenger,r))
+ delta=.762
+ assert(not verifyTransport(passenger,r))
+ r.confirmed=true
+ for _,d in ipairs({.638,.534,.762,.717,.673}) do
+  delta=d
+  for i=1,20 do assert(verifyTransport(passenger,r)) end
+ end
+ visible=false
+ assert(verifyTransport(passenger,r) and visible)
+ linked=false
+ assert(not verifyTransport(passenger,r))
+ linked=true
+ moving=false
+ assert(not verifyTransport(passenger,r))
+ delta=.01
+ assert(verifyTransport(passenger,r))
+ print("PASS moving seat drift, visibility repair, detachment and stopped checks")
+end
