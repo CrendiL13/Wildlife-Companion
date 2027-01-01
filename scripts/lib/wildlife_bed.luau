@@ -85,6 +85,81 @@ return function(A,get,call,dimensions,worldPoint,localPoint,vehicleBone,boneInde
   return true
  end
 
+ -- A snake's head and neck can be over a metre from the root. Measure
+ -- the animated chain, including the tail, instead of fitting three joints.
+ local function fitSnake(a,r,b)
+  local n=r.stock
+  local total=get("VISE::_PED_BONE_COUNT","h->i32",a.h)
+  local pts={}
+  local low=math.huge
+  if type(total)=="number" and total>1 and total<=1024 then
+   local samples=math.min(total-1,96)
+   for k=0,samples-1 do
+    local i=1+math.floor(k*(total-2)/math.max(1,samples-1))
+    local x,y,z=localPoint(a.h,boneWorld(a.h,i))
+    if x and math.abs(x)<6 and math.abs(y)<6 and math.abs(z)<3 and x*x+y*y+z*z>.00001 then
+     pts[#pts+1]={x,y}
+     low=math.min(low,z)
+    end
+   end
+  end
+  local python=string.find(a.model,"_python",1,true)
+  local radius=python and .095 or .04
+  local w,d=b.right-b.left,b.front-b.back
+  local best
+  if #pts>=6 then
+   for k=-9,8 do
+    local yaw=k*math.pi/18
+    local c,s=math.cos(yaw),math.sin(yaw)
+    local l,h,rear,front=10,-10,10,-10
+    for _,v in ipairs(pts) do
+     local x,y=c*v[1]-s*v[2],s*v[1]+c*v[2]
+     l,h=math.min(l,x),math.max(h,x)
+     rear,front=math.min(rear,y),math.max(front,y)
+    end
+    local width,depth=h-l+2*radius,front-rear+2*radius
+    local score=math.max(width/w,depth/d)+.001*math.abs(k)
+    if width<=w and depth<=d then score-=1 end
+    if b.yaw==yaw then score-=.05 end
+    if not best or score<best.score then
+     best={score=score,yaw=yaw,w=width,d=depth,mx=(h+l)/2,my=(front+rear)/2}
+    end
+   end
+  end
+  local fits=best and best.w<=w and best.d<=d and best.w+best.d>5*radius and math.abs(low)<1.5
+  transportLog(r,"snake fit",string.format("phase=%.2f samples=%d pose=%.2fx%.2f bed=%.2fx%.2f fits=%s",n.phase or .5,#pts,best and best.w or 0,best and best.d or 0,w,d,tostring(fits==true)))
+  if not fits then
+   if n.live and not n.phase then n.phase=.12
+   elseif n.live and n.phase==.12 then n.phase=.82
+   else
+    r.bed=nil
+    r.snakeMasked=true
+    call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,false)
+    transportLog(r,"snake hidden","no compact pose fits the bed")
+    return
+   end
+   n.refit=true
+   b.settle=nil
+   return
+  end
+  local x=b.x-best.mx
+  local y=math.clamp(b.y,b.back+best.d/2,b.front-best.d/2)-best.my
+  local z=b.z+radius-low
+  if b.aligned and b.yaw==best.yaw and math.abs(b.x0-x)+math.abs(b.y0-y)+math.abs(b.z0-z)<.065 then
+   b.settle=A.elapsed+4
+   return
+  end
+  b.yaw=best.yaw
+  local ok=call("ENTITY::ATTACH_ENTITY_TO_ENTITY","h,h,i32,v3,v3,b,b,b,b,i32->",a.h,r.parent,r.bone,
+   x-b.cx,y-b.cy,z-b.cz,0,0,best.yaw,false,false,false,true,0)
+  if not ok then r.exiting="native_error";return end
+  r.target={x,y,z}
+  transportLog(r,"snake aligned",string.format("yaw=%.2f root=%.2f,%.2f,%.2f",best.yaw,x,y,z))
+  -- Recheck after blending and periodically while the stock clip moves.
+  b.settle=A.elapsed+(b.aligned and 3 or .85)
+  b.aligned=true;b.x0=x;b.y0=y;b.z0=z
+ end
+
  function Bed.update(a,r)
   local b=r.bed
   if not b or not r.confirmed or r.missedAt then return end
@@ -92,6 +167,10 @@ return function(A,get,call,dimensions,worldPoint,localPoint,vehicleBone,boneInde
   if not b.done or not r.stock or not (r.stock.live or r.stock.neutral) then return end
   b.settle=b.settle or A.elapsed+.55
   if A.elapsed<b.settle then return end
+  if b.snake then
+   if not r.stock.refit then fitSnake(a,r,b) end
+   return
+  end
   r.bed=nil
   local minX,maxX,minY,maxY,lowest=10,-10,10,-10,10
   local count=0

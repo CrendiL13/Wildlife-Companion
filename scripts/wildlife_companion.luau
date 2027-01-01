@@ -3549,6 +3549,10 @@ return function(C,M,V)
    local n=ride.stock
    if not n or n.neutral or not ride.confirmed or ride.exiting or A.elapsed<n.at or not same(n.h,n.model) then return end
    n.at=A.elapsed+.12
+   if n.refit then
+    n.refit=nil;n.live=false;n.retried=nil
+    if n.clip then optional(anim.stop,n.h,n.dict,n.clip);n.clip=nil end
+   end
    if n.clip then
     if optional(anim.is_playing,n.h,n.dict,n.clip,3)==true then
      if not n.live then
@@ -3596,7 +3600,7 @@ return function(C,M,V)
     end
     return
    end
-   local result=optional(anim.play,n.h,dict,clip,{duration_ms=-1,loop=true,rate=.05,start_phase=.5,block_ik=true,auto_request=false,timeout=.25})
+   local result=optional(anim.play,n.h,dict,clip,{duration_ms=-1,loop=true,rate=ride.bed and ride.bed.snake and .005 or .05,start_phase=n.phase or .5,block_ik=true,auto_request=false,timeout=.25})
    n.clip=clip;n.deadline=A.elapsed+.5
    transportLog(ride,"stock sit try",dict.." / "..clip.." status="..tostring(result and result.status))
   end
@@ -4276,6 +4280,7 @@ return function(C,M,V)
   end
   if method=="bed" and bed then
    bed.cx,bed.cy,bed.cz=cx,cy,cz
+   bed.snake=p.species=="snake"
    ride.bed=bed
    Posture.nativeSeat(a,p,ride)
   elseif method=="seat" and Posture.nativeSeat(a,p,ride) then
@@ -4399,7 +4404,9 @@ return function(C,M,V)
   if attached==true then
    ride.wasAttached=true
    if ride.method=="seat" or ride.method=="bed" then
-    if visible==false then call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,true) end
+    if ride.snakeMasked then
+     if visible then call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,false) end
+    elseif visible==false then call("ENTITY::SET_ENTITY_VISIBLE","h,b->",a.h,true) end
     if collision==false then call("ENTITY::SET_ENTITY_COLLISION","h,b,b,b->",a.h,false,true,false) end
    end
   end
@@ -5024,7 +5031,7 @@ return function(C,M,A,V)
    p.guarded=A.guarded(p.id);p.waterOnly=A.waterOnly(p);p.temporary=A.active[p.id]~=nil and A.active[p.id].temporary==true; p.linked=A.home[p.id]~=nil; p.carrierEligible=M.carrierEligible(p);p.bagLimit=M.bagLimit(p);p.carrierLevel=M.carrierLevel(p);p.canCarry=A.canCarry(p);p.state=A.status[p.id] or "home"; p.used=M.used(p.bag); p.capacity=M.capacity(p.bag)
    local active=A.active[p.id]
    local ride=active and active.ride
-   p.transport=ride and (ride.exiting and "returning" or ride.confirmed and ride.method or "boarding") or nil
+   p.transport=ride and (ride.exiting and "returning" or ride.snakeMasked and "hidden" or ride.confirmed and ride.method or "boarding") or nil
    p.carrying=ride and ride.method=="carry" or nil
    p.poseMissing=ride and ride.confirmed and (ride.method=="seat" or ride.method=="carry") and not ride.rig and not ride.stock or nil
    p.portable=A.portable(p) and (p.state=="active" or p.state=="stay") and not p.temporary or nil
