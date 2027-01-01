@@ -3403,7 +3403,95 @@ return function(C,M,V)
    ride.rig={ped=h,rows=rows,nextUpdate=0,absolute=absolute}
    return true
   end
+  -- Only use stock animation dictionaries. Their clip keys must be verified
+  -- by is_playing: a successful play call merely dispatches the task.
+  local anim=V.anim
+  local refs,known={},{}
+  local function releaseClip(n,stop)
+   if not n.dict then return end
+   if stop and n.clip then optional(anim.stop,n.h,n.dict,n.clip) end
+   refs[n.dict]=refs[n.dict]-1
+   if refs[n.dict]==0 then
+    refs[n.dict]=nil
+    optional(anim.release_dict,n.dict)
+   end
+   n.dict,n.clip=nil,nil
+  end
+  function P.nativeSeat(a,p,ride)
+   if not (anim and anim.request_dict and anim.has_dict_loaded and anim.play and anim.is_playing and anim.stop) then return false end
+   local breed=string.match(p.model or a.model or "","crm_dog_([^_]+)") or ""
+   breed=string.gsub(breed,"stray$","")
+   local big=({rottweiler=true,boxer=true,malinoisbelgian=true,pinscherdoberman=true,shepherdgerman=true,terrierbullpitamerican=true})[breed]
+   local sizes=A.portable(p) and {"small"} or big and {"x-large","medium"} or {"medium"}
+   local tries={}
+   if known[breed] then tries[1]=known[breed] end
+   for _,size in ipairs(sizes) do
+    local suffix="creatures@land@mammal@dog@"..size
+    local base="ambient@scenarios@"..suffix.."@sitting@base"
+    local idle="gameplay@"..suffix.."@generic@sit@normal@idle"
+    for _,pair in ipairs({{base,"base"},{idle,"idle"},{base,"base_a"},{idle,"idle_a"},{base,"sitting"},{idle,"sit"}}) do
+     tries[#tries+1]=pair
+    end
+   end
+   ride.stock={h=a.h,model=a.model,breed=breed,tries=tries,i=1,at=0}
+   transportLog(ride,"stock sit","breed="..breed)
+   return true
+  end
+  function P.updateStock(ride)
+   local n=ride.stock
+   if not n or not ride.confirmed or ride.exiting or A.elapsed<n.at or not same(n.h,n.model) then return end
+   n.at=A.elapsed+.12
+   if n.clip then
+    if optional(anim.is_playing,n.h,n.dict,n.clip,3)==true then
+     if not n.live then
+      transportLog(ride,"stock sit confirmed",n.dict.." / "..n.clip)
+      known[n.breed]={n.dict,n.clip}
+     end
+     n.live=true
+     n.at=A.elapsed+.65
+     return
+    end
+    if n.live and not n.retried then
+     n.retried=true
+     n.live=false
+    elseif A.elapsed<n.deadline then return
+    else n.i=n.i+1;n.live=false end
+    optional(anim.stop,n.h,n.dict,n.clip)
+    n.clip=nil
+   end
+   local pair=n.tries[n.i]
+   if not pair then
+    releaseClip(n,false)
+    ride.stock=nil
+    transportLog(ride,"stock sit unavailable","using unmodified dog skeleton")
+    return
+   end
+   local dict,clip=pair[1],pair[2]
+   if dict~=n.dict then
+    releaseClip(n,false)
+    if not refs[dict] and optional(anim.request_dict,dict)~=true then n.i=n.i+1;return end
+    refs[dict]=(refs[dict] or 0)+1
+    n.dict=dict
+    n.untilLoaded=A.elapsed+2
+   end
+   if optional(anim.has_dict_loaded,dict)~=true then
+    if A.elapsed>=n.untilLoaded then
+     transportLog(ride,"stock sit load timeout",dict)
+     local remaining={}
+     for i=n.i+1,#n.tries do if n.tries[i][1]~=dict then remaining[#remaining+1]=n.tries[i] end end
+     n.tries=remaining;n.i=1;releaseClip(n,false)
+    end
+    return
+   end
+   local result=optional(anim.play,n.h,dict,clip,{duration_ms=-1,loop=true,rate=.05,start_phase=.5,block_ik=true,auto_request=false,timeout=.25})
+   n.clip=clip;n.deadline=A.elapsed+.5
+   transportLog(ride,"stock sit try",dict.." / "..clip.." status="..tostring(result and result.status))
+  end
   function P.clear(ride)
+   if ride.stock then
+    releaseClip(ride.stock,same(ride.stock.h,ride.stock.model))
+    ride.stock=nil
+   end
    local rig=ride.rig
    if not rig then return end
    if rig.live then
@@ -3922,7 +4010,7 @@ return function(C,M,V)
   if ride.method~="hidden" and not all({"ENTITY::ATTACH_ENTITY_TO_ENTITY","ENTITY::DETACH_ENTITY","ENTITY::IS_ENTITY_ATTACHED_TO_ENTITY"}) then return false end
   if not (ride.method=="seat" and a.seatPrep and ride.rig and ride.rig.contacts)
    and not call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false) then return false end
-  if ride.method=="seat" and ride.rig and ride.rig.contacts then
+  if ride.method=="seat" and (ride.stock or (ride.rig and ride.rig.contacts)) then
    ride.dogIdle=true
    call("PED::SET_PED_CAN_HEAD_IK","h,b->",a.h,false)
    call("TASK::TASK_CLEAR_LOOK_AT","h->",a.h)
@@ -3973,7 +4061,13 @@ return function(C,M,V)
    local room=top and top-tz
    if room and room>.38 and room<1.6 then ride.room=room end
   end
-  if method=="seat" and not Posture.seat(a,p,ride) then
+  if method=="seat" and p.species=="dog" and Posture.nativeSeat(a,p,ride) then
+   -- Stock clips use the root at ground level. Align the paws to the seat.
+   local root=V.mm3_64(p.model or a.model)
+   local _,_,bottom=dimensions(root)
+   ride.target[3]=tz+((bottom and bottom<0 and bottom>-.7) and -bottom or 0)
+   ride.target[2]=ty-.045
+  elseif method=="seat" and not Posture.seat(a,p,ride) then
    transportLog(ride,"pose unavailable",ride.poseIssue or "skeleton or pose service")
    if p.species=="dog" then return false end
   end
@@ -4035,6 +4129,7 @@ return function(C,M,V)
   if ride.method=="carry" and phoneDrawn(a.owner) then
    local released=A.releaseAttachedRide(a,false,"phone_open")
    A.transportNote=released and "carry_down" or "carry_returning"
+  elseif ride.stock then Posture.updateStock(ride)
   elseif ride.rig then Posture.update(a) end
  end
  function A.carry(p,release)
@@ -4678,7 +4773,7 @@ return function(C,M,A,V)
    p.carrying=ride and ride.method=="carry" or nil
    p.tricks=A.trickOptions(p)
    p.trick=active and active.trick or nil
-   p.poseMissing=ride and ride.confirmed and (ride.method=="seat" or ride.method=="carry") and not ride.rig or nil
+   p.poseMissing=ride and ride.confirmed and (ride.method=="seat" or ride.method=="carry") and not ride.rig and not ride.stock or nil
    p.portable=A.portable(p) and (p.state=="active" or p.state=="stay") and not p.temporary or nil
    p.levels={damage=p.levels.damage,speed=p.levels.speed,vitality=p.levels.vitality}
    p.costs={}; for _,k in ipairs(C.skills) do p.costs[k]=M.cost(p,k) or 0 end

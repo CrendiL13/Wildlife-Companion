@@ -61,7 +61,7 @@ local function vector(_,__,h,tag,x,y,z)
  if pos then return pos[1]-y,pos[2]+x,pos[3]+z end
 end
 local function get()return -1 end
-local function optional(f)return f() end
+local function optional(f,...)if f then return f(...) end end
 local function same()return true end
 local function attachedToParent()return true end
 local function parentMatches()return true end
@@ -305,3 +305,26 @@ for _,index in ipairs({0,1,2}) do
  for id in pairs(batch) do assert(clears[id]==1) end
 end
 print("PASS three seats, attach, visible ride and exit")
+
+-- Simulate a dispatched but missing base clip, followed by a confirmed idle.
+local plays,stops,loads,releases=0,0,0,0
+V.mm3_64=function(v)return v end
+V.anim.request_dict=function(d) loads=loads+1;return true end
+V.anim.has_dict_loaded=function()return true end
+V.anim.release_dict=function() releases=releases+1 end
+V.anim.stop=function()stops=stops+1 end
+V.anim.play=function(h,d,c,opts)
+ assert(h=="pet" and opts.loop and opts.rate==.05 and opts.auto_request==false)
+ plays=plays+1
+ return {status="playing"}
+end
+V.anim.is_playing=function(h,d,c)return c=="idle" end
+dog.model="crm_dog_rottweiler_f_00"
+assert(requestAttachedRide(pet,dog,"car","model","seat",0,seatBones[0],.4,.2,.3))
+assert(pet.ride.stock and not pet.ride.rig)
+pet.ride.confirmed=true
+for i=1,20 do A.elapsed=A.elapsed+.2;Posture.updateStock(pet.ride) end
+assert(plays==2 and pet.ride.stock.live and stops==1)
+assert(A.releaseAttachedRide(pet,false,"exit"))
+assert(stops==2 and loads==releases and not pet.ride and idle and baseIdle)
+print("PASS stock sit verification, no manual pose, stop and release")
