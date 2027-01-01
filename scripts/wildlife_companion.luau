@@ -1,4 +1,4 @@
--- Wildlife Companion 1.0.2d | original game logic; phone-kit dependency
+-- Wildlife Companion 1.0.2e | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -351,7 +351,7 @@ return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 1.0.2d t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 1.0.2e t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -592,11 +592,17 @@ return function(C,M,V)
  petMarks.dolphin=petMarks.whale
  petMarks.manatee=petMarks.whale
  petMarks.otter=petMarks.skunk
+ local trickSlots={"sit","rest","sleep","howl","beg","hind","roll","stop"}
+ local trickRu={"Сидеть","Отдыхать","Спать","Выть","Лакомство","На задние лапы","В грязи","Остановить"}
+ local trickEn={"Sit","Rest","Sleep","Howl","Beg","Hind legs","Roll in mud","Stop"}
  local function drawWheel()
   if not wheel.open or not wheel.pet or not wheel.allowed then return end
   local cx,cy=Draw.width()/2,Draw.height()/2
   local r=math.min(cx,cy)*.56
-  local labels=wheel.lang=="en" and wheelEn or wheelRu
+  local en=wheel.lang=="en"
+  local tricks=wheel.trickPage
+  local slots=tricks and trickSlots or wheelOps
+  local labels=tricks and (en and trickEn or trickRu) or (en and wheelEn or wheelRu)
   local white={245,250,255,1}
   local function textAt(t,x,y,size,c)
    if Draw.need_text(t) then Draw.text(t,x,y-size*.5,{size=size,align="center",color=c or white}) end
@@ -618,15 +624,15 @@ return function(C,M,V)
   disk(cx,cy,r*1.006,{70,108,124,1})
   disk(cx,cy,r,{15,32,45,1})
   local blue={79,198,255,1}
-  for i=1,#wheelOps do
-   local angle=(i-1)*2*math.pi/#wheelOps-math.pi/2
+  for i=1,#slots do
+   local angle=(i-1)*2*math.pi/#slots-math.pi/2
    local x,y=cx+math.cos(angle)*r*.714,cy+math.sin(angle)*r*.714
    local enabled=wheel.allowed[i]
    local selected=i==wheel.choice and enabled
    local keyY=y-r*.072
-   disk(x,keyY,r*.082,selected and blue or (enabled and {44,75,92,1} or {32,49,63,1}))
+   disk(x,keyY,r*.082,selected and blue or (enabled and (tricks and i==8 and {136,65,45,1} or {44,75,92,1}) or {32,49,63,1}))
    textAt(tostring(i),x,keyY-r*.009,r*.095,selected and dark or (enabled and white or muted))
-   local label=i==9 and wheel.putDown and (wheel.lang=="en" and "Put down" or "Опустить") or labels[i]
+   local label=not tricks and i==9 and wheel.putDown and (wheel.lang=="en" and "Put down" or "Опустить") or labels[i]
    fit(label,x,y+r*.092,r*.09,r*.405,enabled and white or muted)
   end
   disk(cx,cy,r*.432,{65,116,122,1})
@@ -640,7 +646,10 @@ return function(C,M,V)
   end
   fit(wheel.pet.name,cx,cy+r*.015,r*.132,r*.74,white)
   textAt(wheel.index.." / "..wheel.count,cx,cy+r*.164,r*.085,mint)
-  local hint=wheel.pad and "LB / RB   •   RS" or (wheel.lang=="en" and "PgUp / PgDn   •   1–9   •   Release G" or "PgUp / PgDn   •   1–9   •   Отпусти G")
+  if tricks then fit(wheel.trickStatus,cx,cy+r*.29,r*.072,r*.65,mint) end
+  local hint=wheel.pad and "LB / RB   •   RS" or
+   (en and "Wheel / 0: page   •   PgUp / PgDn: pet   •   Release G" or
+    "Колесо / 0: страница   •   PgUp / PgDn: питомец   •   Отпусти G")
   Draw.round_rect(cx-r,cy+r*1.083,2*r,r*.182,r*.091,{9,21,31,.94})
   fit(hint,cx,cy+r*1.174,r*.087,r*1.84,white)
   wheel.drawn=true
@@ -674,15 +683,31 @@ return function(C,M,V)
   if not key or not drawNames or not N.available() or blocked or #pets==0 or (ui and ui.phone and optional(ui.phone.is_open)==true) then
    wheel.open=false; return
   end
-  local pad=optional(key.pad_is_down,"DPAD_DOWN")==true
+  local keyboard=key.is_down(0x47)
+  local pad=not keyboard and not (wheel.open and wheel.keyboard)
+   and optional(key.pad_is_down,"DPAD_DOWN")==true
   if wheel.sentAttack then
    if not key.is_down(0x47) then wheel.sentAttack=false end
    return
   end
-  if not (key.is_down(0x47) or pad) then
+  -- VISE optionally maps the mouse wheel to D-pad pulses.
+  local scroll=false
+  if keyboard or (wheel.open and wheel.keyboard) then
+   local up=optional(key.pad_just_pressed,"DPAD_UP")==true
+   local down=optional(key.pad_just_pressed,"DPAD_DOWN")==true
+   scroll=up or down
+  end
+  if not (keyboard or pad) then
    if wheel.open then
     wheel.open=false
     local i=wheel.choice
+    if scroll then return end
+    if wheel.trickPage then
+     if wheel.drawn and trickSlots[i] and wheel.allowed[i] then
+      return "pet_trick",wheel.pet,trickSlots[i]
+     end
+     return
+    end
     if (wheel.drawn or i==4 or i==7 or i==8 or i==9) and i>=1 and i<=#wheelOps and i~=6 and wheel.allowed[i] then
      return i==9 and wheel.putDown and "put_down" or wheelOps[i],wheel.pet,wheel.target
     end
@@ -691,6 +716,7 @@ return function(C,M,V)
   end
   if not wheel.open then
    wheel.open=true; wheel.drawn=false; wheel.choice=0; wheel.target=nil; wheel.lastAim=nil
+   wheel.trickPage=false; wheel.keyboard=keyboard
   end
   wheel.lang=lang; wheel.count=#pets; wheel.pad=pad
   local step=0
@@ -700,6 +726,38 @@ return function(C,M,V)
   wheel.pet=pets[wheel.index]
   local id=wheel.pet.id
   local active=A.status[id]=="active" or A.status[id]=="stay"
+  local changedPage=keyboard and (scroll or key.just_pressed(0x30) or key.just_pressed(0x60))
+  if changedPage then
+   wheel.trickPage=not wheel.trickPage
+   wheel.choice=0; wheel.target=nil; wheel.lastAim=nil; wheel.drawn=false
+  end
+  if wheel.trickPage then
+   local supported=A.trickOptions(wheel.pet)
+   local a=A.active[id]
+   local running=a and a.trick
+   local available=active and a and not a.ride and not a.temporary and not a.cleanup
+    and not a.pauseAt and (a.mode=="follow" or a.mode=="stay") and not A.fetching(id)
+   local allowed={}
+   if available and not running then
+    for _,name in ipairs(supported or {}) do allowed[name]=true end
+   end
+   wheel.allowed={}
+   for i,name in ipairs(trickSlots) do wheel.allowed[i]=allowed[name]==true end
+   wheel.allowed[8]=not not running
+   local en=lang=="en"
+   wheel.trickStatus=running and (en and "Tricks · active" or "Трюки · выполняется")
+    or available and supported and (en and "Tricks" or "Трюки")
+    or (en and "Tricks unavailable" or "Трюки недоступны")
+   if changedPage or step~=0 then wheel.choice=0;return end
+   if key.just_pressed(0x25) then wheel.choice=wheel.choice<=1 and #trickSlots or wheel.choice-1 end
+   if key.just_pressed(0x27) then wheel.choice=wheel.choice%#trickSlots+1 end
+   for i=1,#trickSlots do
+    if key.just_pressed(0x30+i) or key.just_pressed(0x60+i) then wheel.choice=i end
+   end
+   if key.is_down(0x1B) then wheel.choice=0 end
+   return
+  end
+  if changedPage then return end
   local aimed=A.aimTarget()
   if aimed then
    wheel.lastAim=aimed
@@ -4715,7 +4773,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.2d: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.0.2e: reply failed. See vise.log"})
   end
  end
  local function sendHome(id)
@@ -4764,7 +4822,7 @@ return function(C,M,A,V)
   v.viewKey=viewKey(view,petId)
   local pets=v.pets
   v.pets={}
-  v.backend="1.0.2d"
+  v.backend="1.0.2e"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -4868,11 +4926,15 @@ return function(C,M,A,V)
      ran,done,msg=pcall(A.returnBag,pet)
      if ran and done and V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",s.lang=="en" and "Pick up the bag by your pet." or "Подбери сумку рядом с питомцем.",nil,3) end
     elseif op=="attack" then ran,done,msg=pcall(A.attack,pet,enemy)
+    elseif op=="pet_trick" then ran,done,msg=pcall(action,op,{id=pet.id,trick=enemy})
     else ran,done,msg=pcall(action,op,{id=pet.id}) end
     note=ran and (msg or (done and "done" or "unavailable")) or "error"
     if ran and done then pcall(A.whistle,op) end
     A.trace("wheel","op="..op.." id="..pet.id.." result="..note)
     local messages={no_ground={"Надень сумку и сбрось рядом. Нужна свободная сумка.","Wear and drop a free bag nearby."},busy_fetch={"Передача уже идёт.","Transfer busy."},no_carrier={"Нужен спокойный питомец рядом.","Bring your pet closer, out of combat."},bag_error={"Проверь сумку рядом с питомцем.","Check the bag by your pet."},water_only={"Нужен исходный водный питомец рядом.","Original aquatic pet required."},recall_retry={"Проверяем питомца. Повтори через 2 с.","Checking pet. Retry in 2 s."}}
+    messages.trick_near={"Подойди к свободному питомцу пешком.","Approach your free companion on foot."}
+    messages.trick_unavailable={"Клип недоступен для питомца.","This clip is unavailable for the companion."}
+    messages.trick_busy={"Сначала останови текущее действие.","Stop the current action first."}
     messages.put_down_first={"Сначала опусти питомца через G + 9.","Use G + 9 to put the pet down first."}
     messages.carry_near={"Подойди пешком на 2,5 м. Нести можно одного.","Approach within 2.5 m on foot. Carry one pet at a time."}
     messages.carry_unavailable={"Закрой телефон и подойди к свободному питомцу.","Close the phone and approach a free pet."}
@@ -4999,11 +5061,11 @@ return function(C,M,A,V)
   end
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 1.0.2d: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 1.0.2e: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 1.0.2d phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 1.0.2e phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()
