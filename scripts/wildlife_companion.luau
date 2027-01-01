@@ -4049,6 +4049,87 @@ return function(C,M,V)
   if xh>xl and yh>yl and zh>zl and math.abs(xl)<8 and math.abs(yl)<8 and math.abs(zl)<8
    and math.abs(xh)<8 and math.abs(yh)<8 and math.abs(zh)<8 then return xl,yl,zl,xh,yh,zh end
  end
+ -- Probe the actual occupied vehicle only, once per seating. Some vehicle
+ -- hulls omit interior geometry, so reject floors, doors and exterior hits.
+ function Posture.fitCabin(a,r)
+  local fit=r.fit
+  if not fit or not r.stock or not r.stock.live or not r.confirmed or r.missedAt then return end
+  if not fit.at then fit.at=A.elapsed+.55;return end
+  if A.elapsed<fit.at then return end
+  local car,h=r.parent,a.h
+  if not parentMatches(r) or not same(h,a.model) or attachedToParent(a,r)~=true then return end
+  local x,y,z=fit.x,fit.y,fit.z
+  if not fit.rays then
+   fit.rays={}
+   fit.deadline=A.elapsed+.25
+   local function probe(key,y0,z0,y1,z1)
+    local ax,ay,az=worldPoint(car,x,y0,z0)
+    local bx,by,bz=worldPoint(car,x,y1,z1)
+    if not ax or not bx then return end
+    local id=get("SHAPETEST::START_SHAPE_TEST_LOS_PROBE","v3,v3,i32,h,i32->i32",
+     ax,ay,az,bx,by,bz,-1,h,4)
+    if type(id)=="number" and id>0 then fit.rays[key]=id end
+   end
+   if slow(car,.3) then
+    probe("pad",y+.06,z+.29,y+.06,z-.23)
+    probe("back",y+.22,z+.18,y-.40,z+.18)
+    probe("roof",y,z+.31,y,z+1.25)
+   end
+   if next(fit.rays) then return end
+  end
+  for key,id in pairs(fit.rays) do
+   local hit,pos,norm,entity=buffer.create(16),buffer.create(32),buffer.create(32),buffer.create(16)
+   local status=get("SHAPETEST::GET_SHAPE_TEST_RESULT","i32,buf,buf,buf,buf,b->i32",id,hit,pos,norm,entity,false)
+   if status~=1 or A.elapsed>=fit.deadline then
+    fit.rays[key]=nil
+    if status==2 and slow(car,.3) and buffer.readi32(hit,0)~=0 and buffer.readstring(entity,0,16)==car then
+     local px,py,pz=localPoint(car,buffer.readf32(pos,0),buffer.readf32(pos,4),buffer.readf32(pos,8))
+     local nz=buffer.readf32(norm,8)
+     if px and math.abs(px-x)<.06 then
+      if key=="pad" and nz>.65 and math.abs(py-y-.06)<.07 and pz>z-.19 and pz<z+.08 then fit.pad=pz end
+      if key=="back" and math.abs(nz)<.6 and py<y-.03 and py>y-.38 then fit.back=py end
+      if key=="roof" and nz<-.6 and pz>z+.43 and pz<z+1.2 then fit.roof=pz end
+     end
+    end
+   end
+  end
+  if next(fit.rays) then return end
+  r.fit=nil
+  local function marker(name)
+   local i=boneIndex(h,"SKEL_"..name)
+   if boneValid(i) and i>0 then return localPoint(h,boneWorld(h,i)) end
+  end
+  local function height(name)
+   local _,_,z0=marker(name)
+   return z0
+  end
+  local hx,hy=marker("Pelvis")
+  local head=height("Head")
+  local l,right=height("L_Finger10"),height("R_Finger10")
+  if not l or not right then
+   l,right=height("L_Hand"),height("R_Hand")
+   if l and right then l=l-.055;right=right-.055 end
+  end
+  if not hx or not l or not right or math.abs(l-right)>.14 or math.abs(hx)>.22 or math.abs(hy)>.7 then
+   transportLog(r,"seat fit skipped","unstable landmarks");return
+  end
+  local pad=fit.pad or z
+  local paws=(l+right)*.5
+  local lift=pad+.018-paws
+  local ceiling=fit.roof or (r.room and z+r.room-.055)
+  if ceiling and head then lift=math.max(lift-.045,math.min(lift,ceiling-head-.09)) end
+  local t=r.target
+  local dx=math.clamp(-hx,-.045,.045)
+  local goalY=fit.back and fit.back+fit.thickness-hy or y-fit.depth-math.clamp(hy*.25,-.065,.065)
+  local dy=math.clamp(goalY-t[2],-.11,.11)
+  local dz=math.clamp(lift-t[3],-.14,.10)
+  transportLog(r,"cabin fit",string.format("model=%s seat=%s pad=%s back=%s roof=%s delta=%.3f,%.3f,%.3f",
+   tostring(r.parentModel),r.anchor,tostring(fit.pad),tostring(fit.back),tostring(fit.roof),dx,dy,dz))
+  if math.max(math.abs(dx),math.abs(dy),math.abs(dz))<.012 then return end
+  local sent=call("ENTITY::ATTACH_ENTITY_TO_ENTITY","h,h,i32,v3,v3,b,b,b,b,i32->",
+   h,car,r.bone,t[1]+dx-fit.cx,t[2]+dy-fit.cy,t[3]+dz-fit.cz,0,0,0,false,false,false,true,0)
+  if sent then r.target={t[1]+dx,t[2]+dy,t[3]+dz} end
+ end
  local function requestAttachedRide(a,p,car,model,method,seat,anchor,tx,ty,tz)
   local bone,cx,cy,cz=vehicleBone(car,"chassis")
   if not bone then bone,cx,cy,cz=vehicleBone(car,"bodyshell") end
@@ -4067,6 +4148,11 @@ return function(C,M,V)
    local _,_,bottom=dimensions(root)
    ride.target[3]=tz+((bottom and bottom<0 and bottom>-.7) and -bottom or 0)
    ride.target[2]=ty-.045
+   local _,_,otherY=vehicleBone(car,seat==0 and "seat_pside_r" or "seat_pside_f")
+   local pitch=otherY and math.abs(otherY-ty) or 0
+   if pitch<.45 or pitch>1.65 then pitch=.84 end
+   ride.fit={x=tx,y=ty,z=tz,cx=cx,cy=cy,cz=cz,depth=math.clamp(pitch*.135,.08,.17),
+    thickness=A.portable(p) and .085 or .145}
   elseif method=="seat" and not Posture.seat(a,p,ride) then
    transportLog(ride,"pose unavailable",ride.poseIssue or "skeleton or pose service")
    if p.species=="dog" then return false end
@@ -4129,7 +4215,7 @@ return function(C,M,V)
   if ride.method=="carry" and phoneDrawn(a.owner) then
    local released=A.releaseAttachedRide(a,false,"phone_open")
    A.transportNote=released and "carry_down" or "carry_returning"
-  elseif ride.stock then Posture.updateStock(ride)
+  elseif ride.stock then Posture.updateStock(ride);Posture.fitCabin(a,ride)
   elseif ride.rig then Posture.update(a) end
  end
  function A.carry(p,release)

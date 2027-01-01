@@ -287,6 +287,7 @@ get=function(name)
  return -1
 end
 
+local function worldPoint(h,...)return ... end
 -- INSERT_TRANSPORT
 
 local dog={species="dog",id=17}
@@ -325,6 +326,47 @@ assert(pet.ride.stock and not pet.ride.rig)
 pet.ride.confirmed=true
 for i=1,20 do A.elapsed=A.elapsed+.2;Posture.updateStock(pet.ride) end
 assert(plays==2 and pet.ride.stock.live and stops==1)
+skeleton(1,true,0)
+observed={}
+local oldCall,oldGet=call,get
+local adjustments,probes,owner=0,0,"car"
+call=function(name,sig,h,car,bone,x,y,z)
+ assert(name=="ENTITY::ATTACH_ENTITY_TO_ENTITY" and attached and car=="car" and bone==1)
+ adjustments+=1
+ return true
+end
+buffer.readi32=function()return 1 end
+buffer.readstring=function(t)return t.owner end
+get=function(name,sig,id,hit,pos,norm,entity)
+ if name=="SHAPETEST::START_SHAPE_TEST_LOS_PROBE" then probes+=1;return probes end
+ assert(name=="SHAPETEST::GET_SHAPE_TEST_RESULT")
+ entity.owner=owner
+ local k=(id-1)%3+1
+ pos[0]=.4
+ pos[4]=({.26,-.12,.2})[k]
+ pos[8]=({.27,.48,.95})[k]
+ norm[8]=({1,0,-1})[k]
+ return 2
+end
+local function checkCabin(pitch,expectedY,expectedZ)
+ local r=pet.ride
+ r.target={.4,.155,.39}
+ r.fit={x=.4,y=.2,z=.3,cx=0,cy=0,cz=.03,depth=pitch*.135,thickness=.145}
+ local before=adjustments
+ for i=1,8 do Posture.fitCabin(pet,r);A.elapsed+=.2 end
+ assert(not r.fit and adjustments==before+1)
+ assert(math.abs(r.target[2]-expectedY)<.001 and math.abs(r.target[3]-expectedZ)<.001)
+end
+checkCabin(.84,.265,.273)
+owner="other"
+checkCabin(.84,.1466,.303)
+slow=function()return false end
+checkCabin(1.2,.098,.303)
+assert(probes==6)
+call,get=oldCall,oldGet
+slow=function()return true end
+print("PASS cabin probes, foreign hits rejected, moving car fallback, single adjustment")
+
 assert(A.releaseAttachedRide(pet,false,"exit"))
 assert(stops==2 and loads==releases and not pet.ride and idle and baseIdle)
 print("PASS stock sit verification, no manual pose, stop and release")
