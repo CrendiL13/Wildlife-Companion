@@ -10,7 +10,7 @@ $backend = 'scripts/wildlife_companion.luau'
 $disc = 'scripts/wildlife_disc.png'
 $shared = @($backend, $disc, 'scripts/wildlife_names.png', 'scripts/lib/wildlife_names.luau', 'scripts/lib/wildlife_pet_marks.luau',
     'scripts/lib/wildlife_bag_diagnostics.luau',
-    'scripts/lib/wildlife_coats.luau', 'scripts/lib/wildlife_bed.luau', 'scripts/wildlife_whistle.wav',
+    'scripts/lib/wildlife_coats.luau', 'scripts/lib/wildlife_bed.luau', 'scripts/lib/wildlife_locale.luau', 'scripts/wildlife_whistle.wav',
     'scripts/wildlife_summon.wav',
     'scripts/wildlife_stay.wav',
     'scripts/wildlife_attack.wav',

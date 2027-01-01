@@ -29,3 +29,5 @@ button{cursor:pointer;color:var(--paper);border:1px solid var(--line);background
 
 .hero .feedback{margin-top:8px;font-size:13px;line-height:1.35;color:#e0eddb;white-space:normal}
 .hero .feedback + .balance{margin-top:8px}
+
+:lang(zh) body{font-family:"Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif}html:lang(fr) .row .left{min-width:0;overflow-wrap:anywhere}html:lang(fr) .row .price{white-space:normal;max-width:42%}

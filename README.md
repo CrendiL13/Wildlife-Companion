@@ -44,7 +44,7 @@ FEATURES
 
 - Customize pet markers. Hide overhead names or choose separate colors for names and dots. Choose from light blue, red, yellow, white, and purple. The dot color also applies to the map marker.
 
-- English and Russian interface. New profiles start in English. Choose Russian in Settings → Language → Русский.
+- The interface supports English, Russian, French and Simplified Chinese. English is the default. Choose your language in Settings → Language.
 
 - Enter TAME100 to toggle a 100% taming chance. The app confirms the change.
 

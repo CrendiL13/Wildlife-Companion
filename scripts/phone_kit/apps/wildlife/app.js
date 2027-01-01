@@ -2,7 +2,361 @@
 const root=document.querySelector("#screen");
 let data=null, busy=false, err="", stack=[{page:"home"}], serial=0, lang="en";
 const session=Date.now().toString(36)+Math.random().toString(36).slice(2,8);
-const t=(ru,en)=>lang==="ru"?ru:en;
+const languages={en:"English",ru:"Русский",fr:"Français",zh:"简体中文"};
+const translations={
+"Chicken":["Poule", "鸡"],
+"Turtle":["Tortue aquatique", "水龟"],
+"Tortoise":["Tortue terrestre", "陆龟"],
+"Snake":["Serpent", "蛇"],
+"Monitor":["Varan", "巨蜥"],
+"Iguana":["Iguane", "鬣蜥"],
+"Crocodile":["Crocodile", "鳄鱼"],
+"Caiman":["Caïman", "凯门鳄"],
+"Whale":["Baleine", "鲸"],
+"Tiger":["Tigre", "老虎"],
+"Squirrel":["Écureuil", "松鼠"],
+"Skunk":["Mouffette", "臭鼬"],
+"Sheep":["Mouton", "绵羊"],
+"Rat":["Rat", "大鼠"],
+"Pig":["Cochon", "猪"],
+"Otter":["Loutre", "水獭"],
+"Opossum":["Opossum", "负鼠"],
+"Nutria":["Ragondin", "海狸鼠"],
+"Muskrat":["Rat musqué", "麝鼠"],
+"Mouse":["Souris", "小鼠"],
+"Monkey":["Singe", "猴子"],
+"Manatee":["Lamantin", "海牛"],
+"Macaque":["Macaque", "猕猴"],
+"Horse":["Cheval", "马"],
+"Goat":["Chèvre", "山羊"],
+"Dolphin":["Dauphin", "海豚"],
+"Chimpanzee":["Chimpanzé", "黑猩猩"],
+"Cattle":["Bovin", "牛"],
+"Bobcat":["Lynx roux", "短尾猫"],
+"Bear":["Ours", "熊"],
+"Bat":["Chauve-souris", "蝙蝠"],
+"Armadillo":["Tatou", "犰狳"],
+"Fly":["Mouche", "苍蝇"],
+"Tarantula":["Mygale", "捕鸟蛛"],
+"Lobster":["Homard", "龙虾"],
+"Crawfish":["Écrevisse", "小龙虾"],
+"Crab":["Crabe", "螃蟹"],
+"Toad":["Crapaud", "蟾蜍"],
+"Frog":["Grenouille", "青蛙"],
+"Cat":["Chat", "猫"],
+"Dog":["Chien", "狗"],
+"Rabbit":["Lapin", "兔子"],
+"Raccoon":["Raton laveur", "浣熊"],
+"Fox":["Renard", "狐狸"],
+"Deer":["Cerf", "鹿"],
+"Boar":["Sanglier", "野猪"],
+"Coyote":["Coyote", "郊狼"],
+"Cougar":["Puma", "美洲狮"],
+"Alligator":["Alligator", "短吻鳄"],
+"Basic treat":["Friandise ordinaire", "普通零食"],
+"Premium treat":["Friandise premium", "高级零食"],
+"VIP treat":["Friandise VIP", "VIP 零食"],
+"Care kit":["Kit de soins", "护理包"],
+"Damage":["Dégâts", "伤害"],
+"Speed":["Vitesse", "速度"],
+"Max HP":["PV max.", "生命值上限"],
+"Calm":["Calme", "沉稳"],
+"Curious":["Curieux", "好奇"],
+"Loyal":["Fidèle", "忠诚"],
+"Shy":["Timide", "胆小"],
+"Home":["À la maison", "在家"],
+"On the way":["En route", "赶来中"],
+"Active":["Actif", "已出动"],
+"Waiting":["En attente", "原地等待"],
+"Checking…":["Vérification…", "检查中…"],
+"Returning":["Retour", "回家中"],
+"Cleanup":["Retrait en cours", "清理中"],
+"Failed":["Échec", "失败"],
+"Animal calming down…":["L’animal se calme…", "动物正在平静下来…"],
+"Animal did not settle. Try again.":["L’animal reste agité. Réessayez.", "动物仍然很警惕，请重试。"],
+"Animal state unavailable.":["État de l’animal indisponible.", "无法获取动物状态。"],
+"This animal is dead.":["Cet animal est mort.", "这只动物已死亡。"],
+"Pet saved. Game scripts may interrupt following.":["Compagnon enregistré. Un script peut interrompre le suivi.", "宠物已保存。游戏脚本可能会中断跟随。"],
+"Companion home":["Compagnon à la maison", "宠物已回家"],
+"Companion is coming":["Le compagnon arrive", "宠物正在赶来"],
+"Unload first":["Déchargez d’abord", "请先卸下物品"],
+"Aquatic companion unloaded":["Compagnon aquatique déchargé", "水生宠物已卸载"],
+"Companion over 100 m away":["Compagnon à plus de 100 m", "宠物在 100 米以外"],
+"Recall unavailable":["Rappel indisponible", "无法召回"],
+"Stop the car and exit together.":["Arrêtez le véhicule et sortez ensemble.", "请停车并一起下车。"],
+"Move within 3 m.":["Approchez à moins de 3 m.", "请靠近至 3 米内。"],
+"Animal released.":["Animal relâché.", "已放生。"],
+"Put this bag down near your pet within 60 seconds.":["Déposez le sac près du compagnon sous 60 secondes.", "请在 60 秒内将背包放在宠物旁边。"],
+"Bag attached. Unload before leaving.":["Sac attaché. Déchargez-le avant de partir.", "已挂上背包，离开前请卸下。"],
+"Bag detached. Pick it up in game.":["Sac détaché. Ramassez-le.", "背包已卸下，请拾取。"],
+"Wear a duffle bag on your back.":["Portez un sac de sport sur le dos.", "请先背上旅行包。"],
+"Spine attachment unavailable.":["Fixation au dos indisponible.", "无法固定在背部。"],
+"Could not verify the bag or inventory.":["Impossible de vérifier le sac ou l’inventaire.", "无法检查背包或物品栏。"],
+"Bag in use, protected or too far away.":["Sac utilisé, protégé ou trop loin.", "背包正在使用、受保护或距离太远。"],
+"That treat is out of stock.":["Cette friandise est épuisée.", "这种零食已用完。"],
+"A Premium or VIP treat is required.":["Friandise premium ou VIP requise.", "需要高级或 VIP 零食。"],
+"A VIP treat is required.":["Friandise VIP requise.", "需要 VIP 零食。"],
+"Bring the bag within 3 m of your companion.":["Approchez le sac à moins de 3 m du compagnon.", "请把背包带到宠物 3 米内。"],
+"Done":["Terminé", "完成"],
+"Choose a taming method.":["Choisissez une méthode d’apprivoisement.", "请选择驯服方式。"],
+"New companion!":["Nouveau compagnon !", "获得新伙伴！"],
+"The animal is still wary.":["L’animal reste méfiant.", "动物仍有戒心。"],
+"Game refused taming.":["Le jeu a refusé l’apprivoisement.", "游戏拒绝了驯服请求。"],
+"Approach a visible ambient animal and scan again.":["Approchez un animal visible et relancez la recherche.", "请靠近视野中的野生动物后重新搜索。"],
+"World not ready or native API missing.":["Monde en chargement ou API absente.", "世界尚未加载完毕或缺少原生接口。"],
+"Scan API unavailable.":["Recherche indisponible.", "搜索接口不可用。"],
+"Predator locked pending AI validation.":["Prédateur verrouillé en attendant la validation de son IA.", "正在验证 AI，捕食者暂未解锁。"],
+"Already your pet.":["Déjà apprivoisé.", "已经是你的宠物了。"],
+"Active companion limit.":["Limite de compagnons actifs atteinte.", "出动宠物数量已达上限。"],
+"Pet limit.":["Limite de compagnons atteinte.", "宠物数量已达上限。"],
+"Already active or pending.":["Déjà actif ou en attente.", "已经出动或正在等待。"],
+"Model not validated by game.":["Modèle non validé par le jeu.", "游戏未确认该模型。"],
+"Tame a nearby animal first.":["Apprivoisez d’abord un animal proche.", "请先驯服附近的动物。"],
+"Removal unconfirmed; retrying.":["Retrait à confirmer. Nouvel essai en cours.", "移除尚未确认，正在重试。"],
+"Wait until the mission or cutscene ends.":["Attendez la fin de la mission ou de la cinématique.", "请等待任务或过场动画结束。"],
+"Game wallet unavailable.":["Portefeuille indisponible.", "无法访问游戏钱包。"],
+"Insufficient funds.":["Fonds insuffisants.", "余额不足。"],
+"Payment uncertain. Purchases locked; see README.":["Paiement incertain. Achats bloqués. Consultez le README.", "付款状态不明，购买已锁定。请查看 README。"],
+"Save failed.":["Échec de la sauvegarde.", "保存失败。"],
+"Wait a moment.":["Patientez un instant.", "请稍候。"],
+"Supply unavailable.":["Article indisponible.", "物品不可用。"],
+"No space or item.":["Place ou objet manquant.", "空间不足或缺少物品。"],
+"Maximum level.":["Niveau maximum.", "已达最高等级。"],
+"Action unavailable.":["Action indisponible.", "此操作暂不可用。"],
+"Invalid action.":["Action invalide.", "无效操作。"],
+"State changed. Try again.":["État modifié. Réessayez.", "状态已更改，请重试。"],
+"Error; see vise.log.":["Erreur. Consultez vise.log.", "发生错误，请查看 vise.log。"],
+"Contents unavailable. You still have the bag.":["Contenu inaccessible. Vous avez toujours le sac.", "无法查看内容，背包仍在你身上。"],
+"Bag attached. Contents unverified.":["Sac attaché. Contenu non vérifié.", "背包已挂好，内容尚未确认。"],
+"Pick up the bag and check its contents.":["Ramassez le sac et vérifiez son contenu.", "请拾取背包并检查内容。"],
+"Close the phone and drop the bag beside the pet. Wait for confirmation.":["Fermez le téléphone et déposez le sac près du compagnon. Attendez la confirmation.", "请关闭手机，把背包放在宠物旁边并等待确认。"],
+"Transfer cancelled. Check your bag.":["Transfert annulé. Vérifiez le sac.", "已取消转移，请检查背包。"],
+"Wait until combat ends.":["Attendez la fin du combat.", "请等战斗结束。"],
+"Waiting here while loaded.":["Attend ici tant que la zone reste chargée.", "区域加载期间会在此等候。"],
+"Checking behavior. Keep your distance.":["Vérification du comportement. Gardez vos distances.", "正在检查行为，请保持距离。"],
+"Recall failed. Keep your distance.":["Échec du rappel. Gardez vos distances.", "召回失败，请保持距离。"],
+"♥ A quiet moment together. Bond increased.":["♥ Un moment de calme. Lien renforcé.", "♥ 共享宁静时光，亲密度提升。"],
+"♥ Getting to know each other. Bond increased.":["♥ Vous faites connaissance. Lien renforcé.", "♥ 渐渐熟悉彼此，亲密度提升。"],
+"♥ Together again! Bond increased.":["♥ De nouveau ensemble ! Lien renforcé.", "♥ 又见面了！亲密度提升。"],
+"♥ Patience pays off. Bond increased.":["♥ Votre patience paie. Lien renforcé.", "♥ 耐心有了回报，亲密度提升。"],
+"Your pet must be nearby, visible and out of combat.":["Le compagnon doit être proche, visible et hors combat.", "宠物必须在附近、可见且未处于战斗中。"],
+"Move within 2 m.":["Approchez à moins de 2 m.", "请靠近至 2 米内。"],
+"Choose Follow on the G wheel first.":["Choisissez d’abord Suivre dans la roue G.", "请先在 G 轮盘中选择跟随。"],
+"Move within 8 m to start.":["Approchez à moins de 8 m pour commencer.", "靠近至 8 米内即可开始。"],
+"Close the phone and walk 30 m together in 2 minutes.":["Fermez le téléphone et parcourez ensemble 30 m en 2 min.", "关闭手机，在 2 分钟内一起步行 30 米。"],
+"Walk stopped. You can try again.":["Promenade interrompue. Réessayez.", "散步已中断，可以重试。"],
+"Walk complete. Bond increased.":["Promenade terminée. Lien renforcé.", "散步结束，亲密度提升。"],
+"No alternative found. Move near another animal of the same model.":["Aucune variante trouvée. Approchez un animal du même modèle.", "未找到其他外观，请靠近相同模型的动物。"],
+"Summon the pet and save its current coat first.":["Appelez le compagnon et enregistrez son apparence actuelle.", "请先召唤宠物并保存当前外观。"],
+"Search complete.":["Recherche terminée.", "搜索完成。"],
+"Looking for in-game coats…":["Recherche des apparences…", "正在搜索游戏内外观…"],
+"Coat purchased and saved.":["Apparence achetée et enregistrée.", "外观已购买并保存。"],
+"Preview for 60 seconds.":["Essai de 60 secondes.", "试用 60 秒。"],
+"Preview the coat and wait for confirmation first.":["Essayez l’apparence et attendez la confirmation.", "请先试用并等待确认。"],
+"New look available under Change coat.":["Nouvelle variante dans Changer d’apparence.", "可在“更换外观”中查看新外观。"],
+"Selection saved. Check coat status.":["Choix enregistré. Vérifiez l’apparence.", "选择已保存，请检查外观状态。"],
+"Checking pet. Retry in 2 s.":["Vérification du compagnon. Réessayez dans 2 s.", "正在检查宠物，2 秒后重试。"],
+"Cannot verify contents. Bag was not attached.":["Contenu invérifiable. Sac non attaché.", "无法核实内容，未挂上背包。"],
+"Waiting for spawn before cancellation.":["Annulation en attente de l’apparition.", "等待动物出现后取消。"],
+"Animal found, but protected by a game script. Try another.":["Animal protégé par un script. Essayez avec un autre.", "该动物受游戏脚本保护，请尝试其他动物。"],
+"Animal found, but the engine did not confirm visibility.":["Animal trouvé, visibilité non confirmée.", "已找到动物，但游戏未确认其可见性。"],
+"Animal outside range. Move closer.":["Animal hors de portée. Approchez.", "动物太远，请靠近。"],
+"Animal found; its model is not supported yet.":["Modèle de cet animal non pris en charge.", "暂不支持该动物模型。"],
+"Special ":["Spécial ", "特殊 "],
+"Character skills":["Compétences du personnage", "角色技能"],
+"Waiting for character…":["En attente du personnage…", "等待角色加载…"],
+"XP":["XP", "经验"],
+"Taming mastery":["Maîtrise du dressage", "驯服技巧"],
+"Taming chance +":["Chance de réussite +", "驯服成功率 +"],
+" pp (95% cap). Success +25 XP, failure +5.":[" points (max. 95 %). Réussite +25 XP, échec +5.", " 个百分点（上限 95%）。成功 +25 经验，失败 +5。"],
+"Pack leader":["Chef de meute", "兽群领袖"],
+"Companion limit ":["Compagnons actifs max. ", "出动上限 "],
+". Every 3 minutes earn 5 XP per companion, up to 15. Higher levels refresh following faster.":[". Toutes les 3 min, gagnez 5 XP par compagnon (15 max.). Le suivi est plus réactif aux niveaux supérieurs.", "。每 3 分钟每只宠物提供 5 经验，最多 15。等级越高，跟随反应越快。"],
+"Pet favorite":["Ami des animaux", "动物之友"],
+"Bond gain +":["Gain de lien +", "亲密度增幅 +"],
+"%, home decay −":[" %, perte à la maison −", "%，在家衰减 −"],
+"Attention +5 XP. Walk, training or care kit +10. At level 1 pets at home lose 1 point per 30 minutes of play.":["Attention +5 XP. Promenade, entraînement ou kit +10. Au niveau 1, le lien baisse de 1 point toutes les 30 min de jeu à la maison.", "互动 +5 经验。散步、训练或护理包 +10。1 级时，在家的宠物每 30 分钟游戏时间减少 1 点亲密度。"],
+"Rank ":["Rang ", "等级 "],
+"Previous":["Précédent", "上一页"],
+"Next":["Suivant", "下一页"],
+"YOUR WILDLIFE":["VOS COMPAGNONS", "你的动物伙伴"],
+"Every trail is better together.":["À deux, chaque sentier est plus beau.", "有你相伴，旅途更精彩。"],
+"Found a bug or have a question? Leave a comment. We try to reply to everyone.":["Un bug ou une question ? Laissez un commentaire. Nous essayons de répondre à tout le monde.", "发现问题或有疑问？欢迎留言，我们会尽量回复每一条评论。"],
+"Cash ":["Espèces ", "现金 "],
+"Total":["Total", "总计"],
+"pets":["compagnons", "只宠物"],
+"out":["dehors", "只在外"],
+"My companions":["Mes compagnons", "我的宠物"],
+"Care and training":["Soins et entraînement", "护理与训练"],
+"Choose treat":["Choix de la friandise", "选择零食"],
+"Priority for Ctrl+T":["Priorité pour Ctrl+T", "Ctrl+T 优先使用"],
+"Animal catalog":["Catalogue des animaux", "动物图鉴"],
+"Shop":["Boutique", "商店"],
+"Rifle, treats and care":["Carabine, friandises et soins", "步枪、零食和护理用品"],
+"Inventory":["Inventaire", "物品栏"],
+"Settings":["Paramètres", "设置"],
+"Each animal has its own story.":["Chaque animal a son histoire.", "每只动物都有自己的故事。"],
+"No companions yet":["Aucun compagnon", "暂无宠物"],
+"Find an animal in the world.":["Trouvez un animal dans le monde.", "去探索世界，寻找动物吧。"],
+"Find animal":["Chercher un animal", "寻找动物"],
+" s":[" s", " 秒"],
+"Together":["Ensemble", "陪伴"],
+"Give attention":["Donner de l’attention", "互动"],
+"Within 2 m · no animation":["À moins de 2 m · sans animation", "2 米内 · 无动画"],
+"Stop walk":["Arrêter la promenade", "停止散步"],
+"m":["m", "米"],
+"Keep within 8 m":["Restez à moins de 8 m", "保持在 8 米以内"],
+"Walk together":["Se promener", "一起散步"],
+"Follow · 30 m in 2 min · within 8 m":["Suivre · 30 m en 2 min · à moins de 8 m", "跟随 · 2 分钟内走 30 米 · 间距不超过 8 米"],
+"Maximum bond":["Lien maximum", "亲密度已满"],
+"Checking attachment…":["Vérification de la fixation…", "正在检查固定状态…"],
+"Riding at a passenger seat":["Sur un siège passager", "正在乘坐乘客座位"],
+"Riding in an open pickup bed":["Dans la benne du pick-up", "正在皮卡车斗中"],
+"Riding in hidden mode":["Transport masqué", "乘车时隐藏"],
+"Being carried":["Dans les bras", "抱在怀中"],
+"Putting the pet down…":["Retour au sol…", "正在放下宠物…"],
+"Pet is being carried":["Compagnon dans les bras", "已抱起宠物"],
+"Pet is back on the ground":["Compagnon au sol", "宠物已回到地面"],
+"Approach within 2.5 m on foot. Carry one pet at a time.":["Approchez à pied à moins de 2,5 m. Un seul compagnon à la fois.", "请步行靠近至 2.5 米内，一次只能抱一只。"],
+"Could not pick up the pet. Make sure it is free and nearby.":["Impossible de le prendre. Il doit être libre et proche.", "抱起失败，请确保宠物在附近且空闲。"],
+"The pet is already on the ground.":["Le compagnon est déjà au sol.", "宠物已在地面上。"],
+"Put the pet down first.":["Reposez d’abord le compagnon.", "请先放下宠物。"],
+"Park a supported pickup and stand in the center of the open bed.":["Garez un pick-up compatible et placez-vous au centre de la benne.", "停好支持的皮卡，站在敞开车斗的中央。"],
+"Bed position recorded for this pickup.":["Position enregistrée pour ce pick-up.", "已记录这辆皮卡的车斗位置。"],
+"No saved coat yet":["Aucune apparence enregistrée", "尚未保存外观"],
+"Coat data matches":["Apparence confirmée", "外观已确认"],
+"Checking coat…":["Vérification de l’apparence…", "检查外观中…"],
+"Coat unavailable":["Apparence indisponible", "外观不可用"],
+"Coat not verified":["Apparence non confirmée", "外观未确认"],
+"Check interrupted":["Vérification interrompue", "检查已中断"],
+"Saved in profile":["Enregistrée dans le profil", "已保存至档案"],
+"Change coat":["Changer d’apparence", "更换外观"],
+"Refresh":["Actualiser", "刷新"],
+"No new variants yet. Searches can return known coats.":["Aucune nouveauté. La recherche peut proposer des variantes connues.", "暂无新外观，搜索可能会返回已有的外观。"],
+"Cancel preview":["Annuler l’essai", "取消试用"],
+"Searching…":["Recherche…", "搜索中…"],
+"Find variants":["Chercher des variantes", "查找外观"],
+"Summon your pet":["Appelez votre compagnon", "请召唤宠物"],
+"Search nearby water":["Chercher dans l’eau à proximité", "搜索附近水域"],
+"Free · variants may repeat":["Gratuit · doublons possibles", "免费 · 可能重复"],
+"Original coat":["Apparence d’origine", "原始外观"],
+"Coat #":["Apparence n° ", "外观编号 "],
+"Equipped":["Équipée", "使用中"],
+"Equip for free":["Appliquer gratuitement", "免费使用"],
+"Buy this coat":["Acheter cette apparence", "购买此外观"],
+"Preview for 60 seconds":["Essayer pendant 60 s", "试用 60 秒"],
+"Coat":["Apparence", "外观"],
+"Save current coat":["Enregistrer l’apparence actuelle", "保存当前外观"],
+"For a summoned pet":["Pour un compagnon invoqué", "适用于已召唤的宠物"],
+"At taming or first save":["À l’apprivoisement ou au premier enregistrement", "驯服时或首次保存时的外观"],
+"Preview and collection":["Essai et collection", "试用与收藏"],
+"Other appearance details may change with the coat.":["D’autres détails peuvent changer avec l’apparence.", "其他外观细节也可能随之变化。"],
+"Pet not found":["Compagnon introuvable", "未找到宠物"],
+"Pet attached. Pose unavailable for this skeleton or VISE build.":["Compagnon installé. Pose incompatible avec ce squelette ou cette version de VISE.", "宠物已就位。此骨骼或 VISE 版本不支持该姿势。"],
+"G + 9 · Pick up / Put down":["G + 9 · Prendre / Reposer", "G + 9 · 抱起 / 放下"],
+"Waiting in place. Group and combat are monitored while loaded.":["Attend sur place. Groupe et combat surveillés dans la zone chargée.", "原地等待。加载期间会监测队伍和战斗状态。"],
+"Aquatic species. Only the original nearby animal can be recalled. No land spawn.":["Espèce aquatique. Seul l’animal d’origine à proximité peut être rappelé. Aucune apparition à terre.", "水生动物只能召回附近的原始个体，无法在陆地生成。"],
+"Script-controlled animal. Follow, wait and send home are available.":["Animal géré par le jeu. Suivre, attendre et rentrer restent disponibles.", "该动物由游戏脚本控制，可跟随、等待或回家。"],
+"Bond":["Lien", "亲密度"],
+"Health, %":["Santé (%)", "生命值 (%)"],
+"Training":["Entraînement", "训练"],
+"Equipment":["Équipement", "装备"],
+"Care & vet":["Soins et vétérinaire", "护理与兽医"],
+"Rename":["Renommer", "改名"],
+"Choose which treat to use first. Approach an animal and press Ctrl+T.":["Choisissez la friandise prioritaire. Approchez un animal et appuyez sur Ctrl+T.", "选择优先使用的零食，靠近动物后按 Ctrl+T。"],
+"Use order":["Ordre de priorité", "使用顺序"],
+"Empty stocks and treats that the animal cannot eat are skipped.":["Les friandises épuisées ou incompatibles sont ignorées.", "自动跳过已用完或不适合该动物的零食。"],
+"Animals":["Animaux", "动物"],
+"Carry two bags":["Porter deux sacs", "携带两个背包"],
+"Carry one bag":["Porter un sac", "携带一个背包"],
+"Chance ×":["Chances ×", "成功率 ×"],
+" · In stock: ":[" · En stock : ", " · 库存："],
+"Rifle unavailable. Check VISE and enter free roam.":["Carabine indisponible. Vérifiez VISE et passez en mode libre.", "步枪不可用，请检查 VISE 并进入自由探索模式。"],
+"Checking delivery to game inventory…":["Livraison dans l’inventaire en cours…", "正在确认物品是否已送达…"],
+"Purchase saved. Make room and claim again at no charge.":["Achat enregistré. Libérez de la place et récupérez l’article gratuitement.", "购买已保存，请腾出空间后免费领取。"],
+"Rifle in game inventory.":["Carabine dans l’inventaire du jeu.", "步枪已放入游戏物品栏。"],
+"Owned":["Acquis", "已拥有"],
+"Pending…":["En attente…", "等待中…"],
+"Claim":["Récupérer", "领取"],
+"Game inventory · RMB + LMB · animals only":["Inventaire du jeu · clic droit + gauche · animaux uniquement", "游戏物品栏 · 鼠标右键 + 左键 · 仅限动物"],
+"Paid · claim at no charge":["Payé · retrait gratuit", "已付款 · 免费领取"],
+"Tranquilizer rifle · animals only · current character":["Carabine anesthésiante · animaux uniquement · personnage actuel", "麻醉步枪 · 仅限动物 · 当前角色"],
+"Tranquilizer darts":["Fléchettes anesthésiantes", "麻醉镖"],
+"In stock · ":["En stock · ", "库存 · "],
+"Wildlife shop":["Boutique Wildlife", "Wildlife 商店"],
+"Treats and care":["Friandises et soins", "零食与护理用品"],
+"Wildlife supplies":["Réserves Wildlife", "Wildlife 物资"],
+"No supplies":["Réserves vides", "暂无物资"],
+"20 base damage per bite, plus 5 per level.":["20 dégâts par morsure, +5 par niveau.", "每次咬击基础伤害 20，每级增加 5。"],
+"+10% follow and pursuit speed per level.":["+10 % de vitesse de suivi et de poursuite par niveau.", "每级增加 10% 跟随和追击速度。"],
+"+10% max HP per level. Keeps current health percentage.":["+10 % de PV max. par niveau. Pourcentage de santé conservé.", "每级提升 10% 生命值上限，保留当前生命值比例。"],
+"Level ":["Niveau ", "等级 "],
+"Up to 2 game bags":["Jusqu’à 2 sacs", "最多两个背包"],
+"1 game bag":["1 sac", "一个背包"],
+"G + 7 fetch, G + 8 return":["G + 7 ramasser, G + 8 rendre", "G + 7 拾取，G + 8 归还"],
+"Retrieve supplies":["Récupérer les réserves", "取回物资"],
+"Stock collar unavailable. ":["Collier du jeu indisponible. ", "游戏原生项圈不可用。"],
+"Purchase retained.":["Achat conservé.", "购买记录已保留。"],
+"Capacity ":["Capacité ", "容量 "],
+"Supply pouch":["Sacoche", "物资袋"],
+"Store care kit":["Ranger un kit de soins", "存放护理包"],
+"With companion":["Chez le compagnon", "宠物携带中"],
+"Return 1 to Wildlife supplies":["Renvoyer 1 unité dans les réserves", "将 1 件物品放回 Wildlife 物资库"],
+"Health & care":["Santé et soins", "健康与护理"],
+"Every 25 bond points restore 1% health per 3 minutes out of combat.":["Chaque tranche de 25 points de lien rend 1 % de santé toutes les 3 min hors combat.", "非战斗时，每 25 点亲密度可每 3 分钟恢复 1% 生命值。"],
+"Vet visit":["Consultation vétérinaire", "看兽医"],
+"New name":["Nouveau nom", "新名字"],
+"Name":["Nom", "名字"],
+"Save":["Enregistrer", "保存"],
+"Light blue":["Bleu clair", "浅蓝色"],
+"Red":["Rouge", "红色"],
+"Yellow":["Jaune", "黄色"],
+"White":["Blanc", "白色"],
+"Purple":["Violet", "紫色"],
+"Name color":["Couleur des noms", "名字颜色"],
+"Marker color":["Couleur des repères", "标记颜色"],
+"Above pets and on the map":["Au-dessus des animaux et sur la carte", "宠物头顶和地图上"],
+"On":["Activé", "开"],
+"Off":["Désactivé", "关"],
+"Language":["Langue", "语言"],
+"Pet name tags":["Noms des compagnons", "宠物名字"],
+"Name font":["Police des noms", "名字字体"],
+"Regular":["Normale", "常规"],
+"Bold":["Gras", "粗体"],
+"Map markers":["Repères sur la carte", "地图标记"],
+"Dots above pets":["Points au-dessus des animaux", "宠物头顶圆点"],
+"Attention and walks":["Attention et promenades", "互动与散步"],
+"Dogs, cats, pigs · no animation":["Chiens, chats, cochons · sans animation", "狗、猫、猪 · 无动画"],
+"Mark pickup bed":["Marquer la benne", "标记皮卡车斗"],
+"Stand in the center of the parked pickup bed":["Placez-vous au centre de la benne du pick-up garé", "请站在停稳的皮卡车斗中央"],
+"Predators":["Prédateurs", "捕食者"],
+"Total spent: ":["Total dépensé : ", "总花费："],
+"Version 1.1.1":["Version 1.1.1", "版本 1.1.1"],
+"Code":["Code", "代码"],
+"Apply code":["Valider le code", "确认代码"],
+"Experimental mode":["Mode expérimental", "实验模式"],
+"Even with group and visibility checks, the game may leave predators hostile. Use a test save.":["Les prédateurs peuvent rester hostiles malgré les vérifications. Utilisez une sauvegarde de test.", "即使已检查队伍和可见性，捕食者仍可能有敌意。请使用测试存档。"],
+"Disable test":["Désactiver le test", "关闭测试"],
+"I understand. Enable test":["Compris, activer le test", "已了解，开启测试"],
+"Connecting…":["Connexion…", "连接中…"],
+"Backend unavailable":["Service indisponible", "后台服务不可用"],
+"Retry":["Réessayer", "重试"],
+"Back":["Retour", "返回"],
+"TAMING 100%":["APPRIVOISEMENT 100 %", "驯服率 100%"],
+"Cheat enabled · 100% taming":["Code activé · Réussite à 100 %", "代码已开启 · 驯服率 100%"],
+"Cheat disabled · Normal odds":["Code désactivé · Chances normales", "代码已关闭 · 正常概率"],
+"phone-kit required":["Phone-kit requis", "需要 Phone-kit"],
+"Invalid backend response":["Réponse invalide du service", "后台响应无效"],
+"The game did not confirm the code.":["Le jeu n’a pas confirmé le code.", "游戏未确认代码。"],
+"Wildlife 1.1.1 timed out. Check vise.log and scripts/wildlife_companion.luau.":["Wildlife 1.1.1 ne répond pas. Vérifiez vise.log et scripts/wildlife_companion.luau.", "Wildlife 1.1.1 响应超时，请检查 vise.log 和 scripts/wildlife_companion.luau。"],
+"Unknown code.":["Code inconnu.", "未知代码。"],
+"Enter a code.":["Saisissez un code.", "请输入代码。"]
+};
+function t(ru,en){
+ if(lang==="ru")return ru;
+ if(lang==="en")return en;
+ return translations[en]?.[lang==="fr"?0:1]??en;
+}
 const labels={
  chicken:["Курица","Chicken","🐔"],
 
@@ -98,7 +452,7 @@ Object.assign(msgs,{
  animal_outside:["\u0416\u0438\u0432\u043e\u0442\u043d\u043e\u0435 \u0441\u043b\u0438\u0448\u043a\u043e\u043c \u0434\u0430\u043b\u0435\u043a\u043e. \u041f\u043e\u0434\u043e\u0439\u0434\u0438 \u0431\u043b\u0438\u0436\u0435.","Animal outside range. Move closer."],
  animal_unknown:["\u0416\u0438\u0432\u043e\u0442\u043d\u043e\u0435 \u043d\u0430\u0439\u0434\u0435\u043d\u043e, \u043d\u043e \u0435\u0433\u043e \u043c\u043e\u0434\u0435\u043b\u044c \u0435\u0449\u0451 \u043d\u0435 \u043f\u043e\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u0442\u0441\u044f.","Animal found; its model is not supported yet."]
 });
-const label=k=>typeof k==="string"&&k.startsWith("spec:")?t("Спец. ","Special ")+label(k.slice(5)):labels[k]?labels[k][lang==="ru"?0:1]:String(k??"");
+const label=k=>typeof k==="string"&&k.startsWith("spec:")?t("Спец. ","Special ")+label(k.slice(5)):labels[k]?t(...labels[k]):String(k??"");
 const symbol=k=>labels[k]?.[2]||"✦";
 const money=x=>typeof x==="number"?"$"+x.toLocaleString("en-US"):"—";
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -125,8 +479,8 @@ function close(){closed=true;reset();if(window.phone?.close)phone.close()}
 function heading(title,body){return '<h1>'+esc(title)+'</h1>'+(body?'<p>'+esc(body)+'</p>':"")}
 function status(){
  if(err)return '<div class="status bad">'+esc(err)+'</div>';
- if(data?.journal)return '<div class="status bad">'+esc(msgs.payment_locked[lang==="ru"?0:1])+'</div>';
- if(data?.note&&msgs[data.note])return '<div class="status">'+esc(msgs[data.note][lang==="ru"?0:1])+'</div>';
+ if(data?.journal)return '<div class="status bad">'+esc(t(...msgs.payment_locked))+'</div>';
+ if(data?.note&&msgs[data.note])return '<div class="status">'+esc(t(...msgs[data.note]))+'</div>';
  return "";
 }
 function meter(name,num,max){return '<div class="kpi"><small>'+esc(name)+'</small><strong>'+num+'<small> / '+max+'</small></strong><div class="meter"><span style="width:'+Math.min(100,num/max*100)+'%"></span></div></div>'}
@@ -304,8 +658,8 @@ function rifleRow(inventory=false){
  const disabled=r.owned||r.pending||!r.available||!data.ready||data.journal||(cost>0&&(data.cash==null||data.cash<cost));
  const right=r.owned?t("В наличии","Owned"):r.pending?t("Выдача…","Pending…"):r.paid?t("Получить","Claim"):money(cost);
  const sub=r.owned?t("В игровом инвентаре · ПКМ + ЛКМ · только животные","Game inventory · RMB + LMB · animals only")
-  :r.pending?msgs.rifle_pending[lang==="ru"?0:1]
-  :!r.available||!data.ready?msgs.rifle_offline[lang==="ru"?0:1]
+  :r.pending?t(...msgs.rifle_pending)
+  :!r.available||!data.ready?t(...msgs.rifle_offline)
   :r.paid?t("Оплачено · забрать без доплаты","Paid · claim at no charge")
   :t("Винтовка с дротиками · только животные · для текущего героя","Tranquilizer rifle · animals only · current character");
  return button("Wildlife Laird 350",()=>act("buy_rifle",{hero:r.hero}),{icon:"◎",right,sub,disabled});
@@ -370,11 +724,11 @@ function markerToggle(field,title){
   right:enabled?t("Вкл.","On"):t("Выкл.","Off")
  });
 }
-function settings(){return heading(t("Настройки","Settings"))+button(t("Язык","Language"),()=>push("language"),{icon:"◎",right:lang==="ru"?"Русский":"English"})+button(t("Имена над питомцами","Pet name tags"),()=>act("names_toggle",{enabled:data.showNames===false}),{right:data.showNames===false?t("Выкл.","Off"):t("Вкл.","On")})+
+function settings(){return heading(t("Настройки","Settings"))+button(t("Язык","Language"),()=>push("language"),{icon:"◎",right:languages[lang]})+button(t("Имена над питомцами","Pet name tags"),()=>act("names_toggle",{enabled:data.showNames===false}),{right:data.showNames===false?t("Выкл.","Off"):t("Вкл.","On")})+
  button(t("Шрифт имён","Name font"),()=>act("name_font",{enabled:data.boldNames===false}),{right:data.boldNames===false?t("Обычный","Regular"):t("Жирный","Bold")})+
  markerToggle("showMapDots",t("Метки на карте","Map markers"))+
  markerToggle("showWorldDots",t("Кружки над питомцами","Dots above pets"))+
- ["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?"OFF":"ON",sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Отметить точку в кузове","Mark pickup bed"),()=>act("calibrate_bed"),{sub:t("Встань по центру кузова припаркованного пикапа","Stand in the center of the parked pickup bed")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?"ON":"OFF"})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 1.1.1","Version 1.1.1")+'</p>'+cheatControls()}
+ ["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?t("Выкл.","Off"):t("Вкл.","On"),sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Отметить точку в кузове","Mark pickup bed"),()=>act("calibrate_bed"),{sub:t("Встань по центру кузова припаркованного пикапа","Stand in the center of the parked pickup bed")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?t("Вкл.","On"):t("Выкл.","Off")})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 1.1.1","Version 1.1.1")+'</p>'+cheatControls()}
 function cheatControls(){
  const placeholder=t("Код","Code");
  return '<input id="testcode" class="field" autocomplete="off" spellcheck="false" maxlength="8" aria-label="'+placeholder+'" placeholder="'+placeholder+'">'+
@@ -382,10 +736,9 @@ function cheatControls(){
 }
 function language(){
  return heading(t("Язык","Language"))+
- button("English",()=>act("language",{lang:"en"}),{right:lang==="en"?"✓":"",disabled:lang==="en"})+
- button("Русский",()=>act("language",{lang:"ru"}),{right:lang==="ru"?"✓":"",disabled:lang==="ru"})+status();
+ Object.entries(languages).map(([code,title])=>button(title,()=>act("language",{lang:code}),{right:lang===code?"✓":"",disabled:lang===code})).join("")+status();
 }
-function predators(){return heading(t("Экспериментальный режим","Experimental mode"),t("Даже с проверкой группы и видимости игра может оставить хищника агрессивным. Используй только тестовое сохранение.","Even with group and visibility checks, the game may leave predators hostile. Use a test save."))+button(data.predatorTest?t("Выключить тест","Disable test"):t("Я понимаю. Включить тест","I understand. Enable test"),()=>act("predators",{enabled:!data.predatorTest}),{icon:"!",right:data.predatorTest?"ON":"OFF"})+status()}
+function predators(){return heading(t("Экспериментальный режим","Experimental mode"),t("Даже с проверкой группы и видимости игра может оставить хищника агрессивным. Используй только тестовое сохранение.","Even with group and visibility checks, the game may leave predators hostile. Use a test save."))+button(data.predatorTest?t("Выключить тест","Disable test"):t("Я понимаю. Включить тест","I understand. Enable test"),()=>act("predators",{enabled:!data.predatorTest}),{icon:"!",right:data.predatorTest?t("Вкл.","On"):t("Выкл.","Off")})+status()}
 let lastMarkup="";
 // Phone-kit tracks the focused element by identity. Keep it mounted on refresh.
 function syncChildren(parent,source){
@@ -447,7 +800,9 @@ function render(focus=false){
   root.scrollTop=scrollTop;
  }
  root.querySelectorAll("[data-action]").forEach(b=>b.onclick=()=>{if(!busy&&!b.disabled)actions[+b.dataset.action]?.()});
- document.documentElement.lang=lang;
+ document.documentElement.lang=lang==="zh"?"zh-CN":lang;
+ const hint=document.getElementById("hint");
+ if(hint)hint.textContent="▲ ▼ · A / "+({fr:"Entrée",zh:"回车",ru:"Enter",en:"Enter"}[lang])+" · B / "+t("Назад","Back");
 }
 let cheatTimer;
 function showCheatNotice(enabled){
@@ -471,7 +826,7 @@ async function act(op,args={},submittedCode=null){
   const res=await phone.call("wildlife.action",op,{view:current().page,petId:current().id,...args,nonce:session+":"+(++serial),revision:data?.revision??0});
   if(op==="home"&&res?.brief){
    data={...res,pets:[],species:{},skillsHero:{rank:res.rank},supplies:res.supplies||{}};
-   lang=res.lang==="ru"?"ru":"en";
+   lang=languages[res.lang]?res.lang:"en";
    return;
   }
   if(res&&res.pets&&typeof res.pets==="object"&&!Array.isArray(res.pets)&&!Object.keys(res.pets).length)res.pets=[];
@@ -491,7 +846,7 @@ async function act(op,args={},submittedCode=null){
   res.supplies=res.supplies||{}; for(const p of res.pets)p.bag.items=p.bag.items||{};
   if(res.note==="coat_search"&&res.coatShop&&!res.coatShop.searching)res.note="coat_checked";
   if(res.note==="coat_preview"&&res.coatShop&&!res.coatShop.trial)res.note="";
-  data=res; lang=res.lang==="ru"?"ru":"en";
+  data=res; lang=languages[res.lang]?res.lang:"en";
   if(op==="debug_roll"){
    if(res.debugRoll!==args.enabled)throw Error(t("Игра не подтвердила код.","The game did not confirm the code."));
    const field=root.querySelector("#testcode");

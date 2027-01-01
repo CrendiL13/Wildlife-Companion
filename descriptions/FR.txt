@@ -4,19 +4,87 @@ Des compagnons utiles pour vos aventures à Leonida. Apprivoisez un chien, un co
 
 NOUVEAUTÉS DE LA VERSION 1.1.1
 
-• Les petits animaux et ceux de taille moyenne occupent les places passagers libres. La benne ouverte d’un pick-up compatible accueille un seul grand animal ou un animal géant. Les noms et les points au-dessus des animaux disparaissent pendant le trajet. Les repères activés sur la mini-carte restent visibles.
+ROBES, COULEURS ET APPARENCES
 
-• Dans la fiche du compagnon, ouvrez « Coat » → « Change coat » pour essayer une apparence pendant 60 secondes. Chaque animal conserve ses apparences achetées et peut en changer gratuitement. Les variantes dépendent du modèle de l’animal.
+Vous pouvez conserver l’apparence de votre compagnon au moment de son apprivoisement, essayer d’autres variantes et constituer une collection pour chaque animal. Si vous croisez un tigre au pelage inhabituel, vous pourrez retrouver sa robe d’origine après avoir essayé d’autres couleurs.
 
-• Les noms utilisent désormais une police en gras compatible avec les alphabets latin et cyrillique. La police classique reste disponible dans les paramètres. Utilisez la roue G pour les ordres et les tours.
+Les noms des menus ci-dessous correspondent à l’interface anglaise, activée par défaut.
+
+• Appelez votre compagnon et ouvrez iFruit → Wildlife → My companions. Sélectionnez son nom, puis « Coat ». Le mod tente d’enregistrer son apparence dès l’apprivoisement. Si votre compagnon vient d’une ancienne sauvegarde et qu’aucune apparence n’est enregistrée, choisissez « Save current coat ». Cette première apparence servira de référence.
+
+• Ouvrez « Change coat », puis sélectionnez « Find variants ». La recherche est gratuite. Le mod recherche dans le jeu des apparences compatibles avec le modèle exact de votre compagnon. Pour les espèces aquatiques, il examine les animaux du même modèle qui se trouvent dans l’eau à proximité. Vous pouvez relancer la recherche, mais le jeu peut proposer plusieurs fois les mêmes variantes.
+
+• Sélectionnez une variante numérotée pour l’essayer pendant 60 secondes sur votre compagnon. Fermez le téléphone pour observer l’animal sous différents angles. Revenez dans le menu avant la fin de la minute ou choisissez « Cancel preview » pour retrouver immédiatement son apparence précédente.
+
+• Une fois le changement confirmé par le jeu, la ligne sélectionnée affiche « Buy this coat ». Sélectionnez-la de nouveau pour payer. Si l’essai échoue, aucune somme n’est débitée. Si vous laissez la minute s’écouler sans acheter, le mod rétablit l’apparence précédente.
+
+• Chaque animal conserve ses propres achats. Vous pouvez passer gratuitement d’une apparence acquise à une autre. « Original coat » rétablit celle enregistrée lors de l’apprivoisement ou de la première sauvegarde manuelle. Lorsque vous rappelez votre compagnon ou rechargez votre partie, le mod tente de rétablir la dernière apparence choisie.
+
+Combien coûte une apparence ?
+
+• De 25 à 175 $ pour les souris, les poules, les lapins et les chats, par exemple.
+• De 200 à 500 $ pour les ratons laveurs, les chiens, les renards, les cerfs et les chevaux, entre autres.
+• De 525 à 1 200 $ pour les chimpanzés, les pumas, les ours, les alligators, les tigres et les baleines, par exemple.
+
+Le prix est fixé par espèce et reste le même pour toutes les apparences de cette espèce. La rareté de la couleur, la taille de l’animal et la difficulté à l’apprivoiser ne changent pas le tarif. Même si vous avez deux tigres, chacun possède sa propre collection.
+
+Le jeu ne fournit pas toujours le nom des couleurs. Les variantes sont donc numérotées et leur nombre dépend du modèle. La couleur, les motifs du pelage et d’autres détails peuvent changer ensemble. La fiche du compagnon indique si le jeu a bien appliqué la nouvelle apparence.
+
+TRAJETS EN VOITURE ET EN PICK-UP
+
+• Donnez l’ordre « Follow », amenez votre compagnon à moins de 8 mètres du véhicule et installez-vous au volant, à l’arrêt. Attendez qu’il ait pris place avant de démarrer.
+
+• Les petits animaux et ceux de taille moyenne occupent les places passagers libres. Si un personnage est déjà assis à côté du conducteur, le mod vérifie les sièges arrière. Plusieurs compagnons peuvent voyager ensemble, à raison d’un animal par place disponible. Les autres restent dehors lorsque toutes les places compatibles sont occupées.
+
+• Pour les chiens, le mod tient compte de la hauteur du siège, de la position du corps et de celle des pattes avant. Pour les autres animaux, il recherche une animation de repos ou de sommeil, ou une posture calme. Le résultat dépend de l’habitacle et du modèle de l’animal.
+
+• Les grands et très grands animaux ont besoin d’un camion, d’un fourgon ou d’un pick-up adapté. Les cochons, les chèvres, les moutons et les serpents voyagent également dans l’espace de chargement. Un seul compagnon peut y prendre place. Un message vous avertit si cet espace est occupé. Dans les pick-ups compatibles à benne ouverte, le mod mesure la hauteur du plancher et l’espace disponible pour placer l’animal dans le sens de la longueur ou de la largeur.
+
+• Si le compagnon est placé trop haut ou trop bas, garez le pick-up, descendez et restez immobile au centre de la benne. Ouvrez Wildlife → Settings → Mark pickup bed. Le mod utilisera cette position comme point de référence pour ce véhicule.
+
+• Pendant le trajet, le nom et le point au-dessus du compagnon disparaissent. Le repère sur la mini-carte reste visible si vous l’avez activé. À la descente du véhicule, vos réglages habituels s’appliquent de nouveau.
+
+LES TOURS DANS LE MENU RADIAL
+
+Approchez-vous à pied à moins de 6 mètres du compagnon. Il doit être hors du véhicule et hors combat. Maintenez G, choisissez le compagnon avec Page précédente ou Page suivante, puis appuyez sur 0 pour changer de page. Appuyez sur le chiffre du tour voulu et relâchez G.
+
+• 1 — s’asseoir, 2 — se reposer, 3 — dormir, 4 — hurler.
+• 5 — réclamer une friandise, 6 — se dresser sur les pattes arrière, 7 — se rouler dans la boue.
+• 8 — arrêter le tour. Sur la page principale, cette même touche permet de rendre un sac.
+
+Les tours proposés dépendent de l’espèce et du modèle. Certains chiens peuvent hurler ou se dresser sur leurs pattes arrière. Les chats et les lapins peuvent se reposer, et les cochons se rouler dans la boue. Le mod utilise les animations du jeu. Si aucune animation compatible n’est disponible, le tour peut être indisponible.
+
+Pour changer de tour avec le même compagnon, choisissez directement le suivant. Un seul animal peut exécuter un tour à la fois. Le menu garde en mémoire la dernière page ouverte. Pour retrouver les commandes habituelles, maintenez G et appuyez de nouveau sur 0.
+
+NOMS ET APPLICATION MOBILE
+
+• La nouvelle police en gras prend en charge les alphabets latin et cyrillique. Elle est fournie avec le mod et activée par défaut. Pour rétablir la police précédente, ouvrez Wildlife → Settings → Name font et choisissez « Regular ».
+
+• Le menu « Actions » et le bouton « Log pet status » ont été retirés de la fiche du compagnon. Les ordres et les tours sont accessibles avec G. Le téléphone permet toujours de gérer les soins, l’entraînement, l’équipement, le nom et l’apparence.
 
 FONCTIONNALITÉS
 
-• La Wildlife Laird 350 est disponible pour 500 $ dans iFruit → Wildlife → Boutique. Une fléchette endort un animal pendant 60 secondes maximum. Approchez-vous avec la friandise adaptée et appuyez sur Ctrl + T pour tenter de l’apprivoiser.
+• Apprivoisez des animaux dans le monde ouvert. Le catalogue réunit 49 espèces avec des icônes distinctes, dont des chiens, des chats, des cochons, des poules et des alligators. Les chances de réussite dépendent de l’espèce, de la friandise et des compétences de votre personnage.
+
+• Gardez jusqu’à 20 compagnons dans votre profil. Chacun possède un nom, un tempérament, une santé, un lien avec votre personnage et des compétences. Appelez votre compagnon quand vous en avez besoin ou renvoyez-le chez lui.
+
+• Faites transporter des sacs du jeu. Votre compagnon ramasse un sac déposé au sol et vous le rend avec son contenu. Un animal de taille moyenne peut porter un sac après une amélioration à 400 $. Un grand animal peut en porter deux après une seconde amélioration à 1 200 $.
+
+• Emmenez votre compagnon au combat. Visez un PNJ compatible et donnez l’ordre d’attaquer. Votre compagnon inflige des dégâts et peut éliminer la cible à lui seul. L’entraînement améliore ses dégâts, sa vitesse et sa santé maximale. Les compagnons contournent les obstacles, répondent aux ordres d’attaque répétés et vous défendent contre les coups et les tirs. Les ours peuvent attaquer de plus loin.
+
+• Achetez des friandises dans la boutique Wildlife. Une friandise ordinaire coûte 2 $, une Premium coûte 50 $ et multiplie les chances d’apprivoisement par 1,5, et une VIP coûte 100 $ et les double. Certains animaux exigent une friandise Premium ou VIP. Choisissez votre friandise prioritaire dans l’application. Chaque tentative consomme une portion, quel que soit le résultat.
+
+• Prenez soin de vos compagnons. L’application iFruit propose des soins vétérinaires, des kits de soins et des entraînements. Passez du temps avec un chien, un chat ou un cochon, ou promenez-le pour renforcer votre lien. Votre personnage développe ses propres compétences pour apprivoiser les animaux, tisser des liens et gérer plusieurs compagnons.
+
+• Ouvrez Wildlife directement sur le téléphone iFruit. Retrouvez les fiches de vos compagnons, le catalogue, la boutique et les réglages. Les achats sont payés en espèces, puis le solde est prélevé sur le compte BuckMe s’il est disponible.
+
+• Trajets en voiture. Les petits et moyens compagnons peuvent voyager en voiture. Les grands et très grands compagnons peuvent uniquement voyager dans des camions, fourgons ou pick-ups adaptés. Si le placement visible est indisponible, le compagnon peut être masqué pendant le trajet et réapparaître près de vous à votre sortie du véhicule.
+
+• La Wildlife Laird 350 est disponible pour 500 $ dans iFruit → Wildlife → Boutique. Une fléchette endort un animal pendant 60 secondes maximum. Approchez-vous avec la friandise adaptée et appuyez sur Ctrl + T pour tenter de l’apprivoiser. Les fléchettes agissent uniquement sur les animaux.
 
 • La boutique propose 10 fléchettes pour 50 $. Chaque personnage a sa propre réserve. Consultez le nombre restant dans le sac à dos ou en équipant la carabine. Chaque tir consomme une fléchette, même si vous manquez la cible.
 
-• Maintenez G et choisissez 9 pour prendre un lapin ou un autre petit compagnon dans vos bras. Répétez la commande pour le reposer.
+• Les lapins peuvent être portés dans les bras. Maintenez G et sélectionnez 9 pour prendre votre compagnon. Répétez la commande pour le reposer.
 
 • L’accueil de Wildlife s’ouvre plus vite. Les fiches des compagnons se chargent à l’ouverture de la rubrique.
 
@@ -24,34 +92,25 @@ FONCTIONNALITÉS
 
 • Chaque ordre accepté a son propre sifflement. Le repère sur la minicarte et le point au-dessus du compagnon peuvent être activés ou désactivés séparément.
 
-• Apprivoisez des animaux dans le monde ouvert. Le catalogue réunit 49 espèces avec des icônes distinctes, dont des chiens, des chats, des cochons, des poules et des alligators. Les chances de réussite dépendent de l’espèce, de la friandise et des compétences de votre personnage.
-
-• Achetez des friandises dans la boutique Wildlife. Une friandise ordinaire coûte 2 $, une Premium coûte 50 $ et multiplie les chances d’apprivoisement par 1,5, et une VIP coûte 100 $ et les double. Certains animaux exigent une friandise Premium ou VIP. Choisissez votre friandise prioritaire dans l’application. Chaque tentative consomme une portion, quel que soit le résultat.
-
-• Gardez jusqu’à 20 compagnons dans votre profil. Chacun possède un nom, un tempérament, une santé, un lien avec votre personnage et des compétences. Appelez votre compagnon quand vous en avez besoin ou renvoyez-le chez lui.
-
-• Emmenez votre compagnon au combat. Visez un PNJ compatible et donnez l’ordre d’attaquer. Votre compagnon inflige des dégâts et peut éliminer la cible à lui seul. L’entraînement améliore ses dégâts, sa vitesse et sa santé maximale. Les compagnons contournent les obstacles, répondent aux ordres d’attaque répétés et vous défendent contre les coups et les tirs. Les ours peuvent attaquer de plus loin.
-
-• Faites transporter des sacs du jeu. Votre compagnon ramasse un sac déposé au sol et vous le rend avec son contenu. Un animal de taille moyenne peut porter un sac après une amélioration à 400 $. Un grand animal peut en porter deux après une seconde amélioration à 1 200 $.
-
-• Le type de véhicule nécessaire pour transporter un compagnon dépend de sa taille. Les petits compagnons et ceux de taille moyenne peuvent voyager en voiture. Les grands et très grands compagnons peuvent uniquement voyager en camion, en fourgon ou en pick-up. Pour tester la posture assise, demandez à votre chien de vous suivre. Montez dans une voiture à l’arrêt avec une place libre et attendez que le chien s’installe à moins de 8 m du véhicule.
-
-• Prenez soin de vos compagnons. L’application iFruit propose des soins vétérinaires, des kits de soins et des entraînements. Passez du temps avec un chien, un chat ou un cochon, ou promenez-le pour renforcer votre lien. Votre personnage développe ses propres compétences pour apprivoiser les animaux, tisser des liens et gérer plusieurs compagnons.
-
-• Ouvrez Wildlife directement sur le téléphone iFruit. Retrouvez les fiches de vos compagnons, le catalogue, la boutique et les réglages. Les achats sont payés en espèces, puis le solde est prélevé sur le compte BuckMe s’il est disponible.
-
 • Personnalisez les repères. Vous pouvez masquer le nom au-dessus des animaux et choisir séparément la couleur des noms et des points. Cinq couleurs sont proposées. Bleu clair, rouge, jaune, blanc et violet. La couleur du point s’applique aussi au repère sur la carte.
 
-• Interface disponible en anglais et en russe. L’anglais est sélectionné par défaut pour les nouveaux profils. Pour changer la langue, ouvrez Settings → Language.
+• L’interface est disponible en anglais, en russe, en français et en chinois simplifié. Pour passer de l’anglais au français, ouvrez Settings → Language → Français.
 
 • Saisissez TAME100 pour activer ou désactiver les 100 % de chances d’apprivoisement. L’application confirme le changement.
 
 COMMANDES
 
-• Ctrl + T — tenter d’apprivoiser un animal. Achetez des friandises dans Wildlife et approchez-vous à moins de 3 mètres. Équipez la Wildlife Laird 350, maintenez le bouton droit de la souris pour viser et cliquez avec le bouton gauche pour tirer. Les fléchettes agissent uniquement sur les animaux.
+• Ctrl + T — tenter d’apprivoiser un animal. Achetez des friandises adaptées dans Wildlife et approchez-vous à moins de 3 mètres.
+
 • Maintenez G pour ouvrir le menu radial. Utilisez Page précédente et Page suivante pour changer de compagnon.
+
 • 1 — appeler. 2 — suivre. 3 — attendre. 4 — attaquer le PNJ visé. 5 — renvoyer à la maison. 6 — annuler. Relâchez G pour valider la commande choisie.
+
 • G + 7 — ramasser un sac déposé au sol. G + 8 — rendre un sac. Achetez d’abord l’amélioration de transport.
+
+• G + 0 — passer des commandes aux tours. Sur la page des tours, 8 arrête une action. Sur la page standard, 8 rend le sac.
+
+• G + 9 sur la page standard — prendre ou reposer un lapin.
 
 PRÉREQUIS
 
@@ -85,7 +144,7 @@ MISE À JOUR AVEC UPDATE.BAT
 
 UPDATE.bat utilise le ZIP téléchargé ou les fichiers extraits de la nouvelle version. Téléchargez l’archive manuellement.
 
-Pour mettre le mod à jour, décompressez la nouvelle archive et lancez UPDATE.bat depuis le nouveau dossier.
+Pour mettre le mod à jour, décompressez la nouvelle archive et lancez UPDATE.bat depuis le nouveau dossier. Si l’ancien programme d’installation de la version 1.0.1 ne reconnaît pas la mise à jour, utilisez INSTALL.bat de la nouvelle archive.
 
 LICENCE
 

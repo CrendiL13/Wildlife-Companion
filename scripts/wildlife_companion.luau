@@ -153,7 +153,7 @@ return function(C,modelHash)
   return true
  end
  function M.valid(s)
-  if type(s)~="table" or s.version~=2 or not integer(s.nextId,1,1000000000) or not integer(s.revision,0,1000000000) or not integer(s.spent,0,1000000000000) or (s.lang~="ru" and s.lang~="en") or not validItems(s.supplies) or type(s.pets)~="table" or #s.pets>C.maxPets then return false end
+  if type(s)~="table" or s.version~=2 or not integer(s.nextId,1,1000000000) or not integer(s.revision,0,1000000000) or not integer(s.spent,0,1000000000000) or (s.lang~="ru" and s.lang~="en" and s.lang~="fr" and s.lang~="zh") or not validItems(s.supplies) or type(s.pets)~="table" or #s.pets>C.maxPets then return false end
   if s.preferredTreat~=nil and s.preferredTreat~="ordinary" and s.preferredTreat~="premium" and s.preferredTreat~="elite" then return false end
   if (s.nameColor~=nil and not M.colors[s.nameColor]) or (s.dotColor~=nil and not M.colors[s.dotColor]) then return false end
   if s.showMapDots~=nil and type(s.showMapDots)~="boolean" then return false end
@@ -319,7 +319,7 @@ return function(C,modelHash)
    if type(a.enabled)~="boolean" then return nil,"invalid" end
    s.socialEnabled=a.enabled;return 0
   end
-  if op=="language" then if a.lang~="ru" and a.lang~="en" then return nil,"invalid" end; s.lang=a.lang; return 0 end
+  if op=="language" then if a.lang~="ru" and a.lang~="en" and a.lang~="fr" and a.lang~="zh" then return nil,"invalid" end; s.lang=a.lang; return 0 end
   if op=="predators" then if type(a.enabled)~="boolean" then return nil,"invalid" end; s.predatorTest=a.enabled; s.predatorChoice=true; return 0 end
   if op=="choose_treat" then
    if a.item~="ordinary" and a.item~="premium" and a.item~="elite" then return nil,"invalid" end
@@ -372,6 +372,8 @@ end)()
 local makeGame = (function()
 return function(C,M,V)
  local A={active={},home={},pending={},status={},elapsed=0,ready=0,scanAt=-100}
+ local okLang,translate=pcall(require,"wildlife_locale")
+ A.tr=okLang and type(translate)=="function" and translate or function(lang,ru,en) return lang=="ru" and ru or en end
  local N=V.native
  local function trace(event,detail)
   V.log(string.format("Wildlife 1.1.1 t=%.2f %s %s",A.elapsed,event,detail or ""))
@@ -574,7 +576,7 @@ return function(C,M,V)
   if not wheel.open or not wheel.pet or not wheel.allowed then return end
   local cx,cy=Draw.width()/2,Draw.height()/2
   local r=math.min(cx,cy)*.56
-  local en=wheel.lang=="en"
+  local en=wheel.lang~="ru"
   local tricks=wheel.trickPage
   local slots=tricks and trickSlots or wheelOps
   local labels=tricks and (en and trickEn or trickRu) or (en and wheelEn or wheelRu)
@@ -607,8 +609,8 @@ return function(C,M,V)
    local keyY=y-r*.072
    disk(x,keyY,r*.082,selected and blue or (enabled and (tricks and i==8 and {136,65,45,1} or {44,75,92,1}) or {32,49,63,1}))
    textAt(tostring(i),x,keyY-r*.009,r*.095,selected and dark or (enabled and white or muted))
-   local label=not tricks and i==9 and wheel.putDown and (wheel.lang=="en" and "Put down" or "Опустить") or labels[i]
-   fit(label,x,y+r*.092,r*.09,r*.405,enabled and white or muted)
+   local label=not tricks and i==9 and wheel.putDown and (en and "Put down" or "Опустить") or labels[i]
+   fit(A.tr(wheel.lang,label,label),x,y+r*.092,r*.09,r*.405,enabled and white or muted)
   end
   disk(cx,cy,r*.432,{65,116,122,1})
   disk(cx,cy,r*.422,dark)
@@ -621,12 +623,12 @@ return function(C,M,V)
   end
   fit(wheel.pet.name,cx,cy+r*.015,r*.132,r*.74,white)
   textAt(wheel.index.." / "..wheel.count,cx,cy+r*.164,r*.085,mint)
-  if tricks then fit(wheel.trickStatus,cx,cy+r*.29,r*.072,r*.65,mint) end
+  if tricks then fit(A.tr(wheel.lang,wheel.trickStatus,wheel.trickStatus),cx,cy+r*.29,r*.072,r*.65,mint) end
   local hint=wheel.pad and "LB / RB   •   RS" or
    (en and "Wheel / 0: page   •   PgUp / PgDn: pet   •   Release G" or
     "Колесо / 0: страница   •   PgUp / PgDn: питомец   •   Отпусти G")
   Draw.round_rect(cx-r,cy+r*1.083,2*r,r*.182,r*.091,{9,21,31,.94})
-  fit(hint,cx,cy+r*1.174,r*.087,r*1.84,white)
+  fit(A.tr(wheel.lang,hint,hint),cx,cy+r*1.174,r*.087,r*1.84,white)
   wheel.drawn=true
  end
  local whistles={
@@ -720,7 +722,7 @@ return function(C,M,V)
    wheel.allowed={}
    for i,name in ipairs(trickSlots) do wheel.allowed[i]=allowed[name]==true end
    wheel.allowed[8]=not not running
-   local en=lang=="en"
+   local en=lang~="ru"
    wheel.trickStatus=running and (en and "Tricks · active" or "Трюки · выполняется")
     or available and supported and (en and "Tricks" or "Трюки")
     or (en and "Tricks unavailable" or "Трюки недоступны")
@@ -836,22 +838,21 @@ return function(C,M,V)
   }
   local treatNotice
   function A.showTreatCount(item,remaining)
-   local ru=A.lang=="ru"
-   local label=treatLabels[item][ru and 1 or 2]
+   local label=A.tr(A.lang,table.unpack(treatLabels[item]))
    treatNotice={
-    text=label..(ru and " · Осталось: " or " · Left: ")..remaining,
+    text=label..(A.tr(A.lang," · Осталось: "," · Left: "))..remaining,
     expires=A.elapsed+3
    }
   end
   function A.showFailedChance(chance)
    if not treatNotice then return end
    local percent=string.format("%.2f",chance*100):gsub("0+$",""):gsub("%.$","")
-   if A.lang=="ru" then percent=percent:gsub("%.",",") end
-   treatNotice.text=treatNotice.text..(A.lang=="ru" and " · Шанс: " or " · Chance: ")..percent.."%"
+   if A.lang=="ru" or A.lang=="fr" then percent=percent:gsub("%.",",") end
+   treatNotice.text=treatNotice.text..(A.tr(A.lang," · Шанс: "," · Chance: "))..percent.."%"
    treatNotice.expires=A.elapsed+5
   end
   function A.showDartCount(n)
-   treatNotice={text=(A.lang=="ru" and "Осталось дротиков: " or "Darts left: ")..n,expires=A.elapsed+2.5}
+   treatNotice={text=(A.tr(A.lang,"Осталось дротиков: ","Darts left: "))..n,expires=A.elapsed+2.5}
   end
   local function drawTreatCount()
    if not Draw.need_text(treatNotice.text) then return end
@@ -1081,7 +1082,7 @@ return function(C,M,V)
  end
  local recent,fetch,nextWatch=nil,nil,0
  local function bagNotice(ru,en)
-  if V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",A.lang=="en" and en or ru,nil,3) end
+  if V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",A.tr(A.lang,ru,en),nil,3) end
  end
  local function watchBag(me)
   if not me or (recent and (recent.owner~=me or recent.expires<A.elapsed)) then recent=nil end
@@ -2104,7 +2105,7 @@ return function(C,M,V)
   if target~=h then A.hideInteraction(); target=h; hintAt=0 end
   if aiming and A.elapsed>=hintAt and V.gameui and V.gameui.notice then
    hintAt=A.elapsed+5
-   pcall(V.gameui.notice,"toast","Wildlife",lang=="en" and "Ctrl+T: attempt to tame" or "Ctrl+T — попытка приручения",nil,2)
+   pcall(V.gameui.notice,"toast","Wildlife",A.tr(lang,"Ctrl+T — попытка приручения","Ctrl+T: attempt to tame"),nil,2)
   end
   local nativePressed=false
   if promptOK and type(Prompt.on)=="function" then
@@ -2112,7 +2113,7 @@ return function(C,M,V)
    if not nativePressed and (not prompt or not Prompt.exists(prompt)) and A.elapsed>=checkAt then
     A.hideInteraction(); target=h
     checkAt=A.elapsed+.5
-    prompt=Prompt.on(h,lang=="en" and "Tame" or "Приручить",0,0,.8)
+    prompt=Prompt.on(h,A.tr(lang,"Приручить","Tame"),0,0,.8)
    end
   end
   if hotkey or nativePressed then
@@ -4958,7 +4959,7 @@ return function(C,M,A,V)
   if ok then
    walkAt[w.id]=A.elapsed+120
    if V.gameui and V.gameui.notice then
-    pcall(V.gameui.notice,"toast","Wildlife",s.lang=="en" and "Walk complete. Bond increased." or "Прогулка завершена. Привязанность выросла.",nil,3)
+    pcall(V.gameui.notice,"toast","Wildlife",A.tr(s.lang,"Прогулка завершена. Привязанность выросла.","Walk complete. Bond increased."),nil,3)
    end
   end
   A.trace("walk","id="..w.id.." result="..note)
@@ -5191,7 +5192,7 @@ return function(C,M,A,V)
   local text=messages[code] or {"Приручение сейчас недоступно.","Taming is unavailable right now."}
   V.log("Wildlife taming result: "..tostring(code).." model="..tostring(A.lastTarget or "-").." revision="..s.revision)
   if code~="calming" then A.lastTarget=nil end
-  if V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",text[s.lang=="en" and 2 or 1],nil,string.sub(code or "",1,9)=="tame_tip_" and 6 or 3) end
+  if V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",A.tr(s.lang,text[1],text[2]),nil,string.sub(code or "",1,9)=="tame_tip_" and 6 or 3) end
  end
  -- VISE 1.2.1: max_data_nodes=512 per event, including the phone-kit envelope.
  -- Return immutable pages from one state() call, never rerun the original action.
@@ -5318,8 +5319,8 @@ return function(C,M,A,V)
    if A.recallNote then
     note=A.recallNote;A.recallNote=nil
     local yes=note=="called"
-    local text=s.lang=="en" and (yes and "Companion recalled" or "Recall failed. Keep your distance.") or (yes and "Питомец снова рядом" or "Вызов не подтверждён. Держи дистанцию.")
-    if V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",text,nil,3) end
+    local text=s.lang~="ru" and (yes and "Companion recalled" or "Recall failed. Keep your distance.") or (yes and "Питомец снова рядом" or "Вызов не подтверждён. Держи дистанцию.")
+    if V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",A.tr(s.lang,text,text),nil,3) end
    end
    if A.calming and not V.native.available() then
     A.cancelCalming();note="calm_failed";tameNotice(note)
@@ -5361,7 +5362,7 @@ return function(C,M,A,V)
     elseif op=="fetch_bag" then ran,done,msg=pcall(A.fetchBag,pet)
     elseif op=="drop_bag" then
      ran,done,msg=pcall(A.returnBag,pet)
-     if ran and done and V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",s.lang=="en" and "Pick up the bag by your pet." or "Подбери сумку рядом с питомцем.",nil,3) end
+     if ran and done and V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",A.tr(s.lang,"Подбери сумку рядом с питомцем.","Pick up the bag by your pet."),nil,3) end
     elseif op=="attack" then ran,done,msg=pcall(A.attack,pet,enemy)
     elseif op=="pet_trick" then ran,done,msg=pcall(action,op,{id=pet.id,trick=enemy})
     else ran,done,msg=pcall(action,op,{id=pet.id}) end
@@ -5381,15 +5382,15 @@ return function(C,M,A,V)
     messages.aim_invalid={"Нужен доступный NPC в пределах 25 м.","Aim at a valid NPC within 25 m."}
     messages.attack_scripted={"Сценарному питомцу команда недоступна.","Story-controlled pet cannot attack."}
     if note=="protected_release" and V.gameui and V.gameui.notice then
-     pcall(V.gameui.notice,"toast","Wildlife",s.lang=="en" and "Scripted animal released in place." or "Сценарное животное осталось в мире.",nil,3)
+     pcall(V.gameui.notice,"toast","Wildlife",A.tr(s.lang,"Сценарное животное осталось в мире.","Scripted animal released in place."),nil,3)
     end
     local msg=messages[note] or {"Команда недоступна","Command unavailable"}
     if ran and done and (note=="home_guarded" or note=="recall_check") and V.gameui and V.gameui.notice then
      local checking=note=="recall_check"
-     local text=s.lang=="en" and (checking and "Checking companion. Keep your distance." or "Waiting here while loaded.") or (checking and "Проверяю питомца. Держи дистанцию." or "Питомец ждёт на месте, пока он в мире.")
-     pcall(V.gameui.notice,"toast","Wildlife",text,nil,3)
+     local text=s.lang~="ru" and (checking and "Checking companion. Keep your distance." or "Waiting here while loaded.") or (checking and "Проверяю питомца. Держи дистанцию." or "Питомец ждёт на месте, пока он в мире.")
+     pcall(V.gameui.notice,"toast","Wildlife",A.tr(s.lang,text,text),nil,3)
     end
-    if not (ran and done) and V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",msg[s.lang=="en" and 2 or 1],nil,2) end
+    if not (ran and done) and V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",A.tr(s.lang,msg[1],msg[2]),nil,2) end
    end
    local blocked
    if A.calming then blocked="calming"
