@@ -81,6 +81,9 @@ Object.assign(msgs,{
  walk_started:["Закрой телефон и пройди вместе 30 м за 2 минуты.","Close the phone and walk 30 m together in 2 minutes."],
  walk_stopped:["Прогулка прервана. Можно попробовать снова.","Walk stopped. You can try again."],
  walk_done:["Прогулка завершена. Привязанность выросла.","Walk complete. Bond increased."],
+ coat_missing:["Другой окрас не найден. Подойди к животному той же модели.","No alternative found. Move near another animal of the same model."],
+ coat_first:["Сначала призови питомца и сохрани текущий окрас.","Summon the pet and save its current coat first."],
+ coat_saved:["Выбор сохранён. Проверь статус окраса.","Selection saved. Check coat status."],
  reported:["Состояние записано в vise.log. Ищи Wildlife 0.8 и report.","Status logged. Look for Wildlife 0.8 and report in vise.log."],
  recall_retry:["Проверяем питомца. Повтори через 2 с.","Checking pet. Retry in 2 s."],
  bag_unverified:["Не удалось сверить содержимое. Сумка не закреплена.","Cannot verify contents. Bag was not attached."],
@@ -206,6 +209,21 @@ function tricks(p){
  (p.tricks||[]).filter(k=>trickNames[k]).map(k=>button(t(...trickNames[k]),
   ()=>act("pet_trick",{id:p.id,trick:k}),{disabled:!active||!!p.transport||p.temporary||!!p.trick})).join("")+status();
 }
+function coatStatus(p){
+ if(!p.coatSaved)return t("Окрас ещё не сохранён","No saved coat yet");
+ const states={matched:["Данные окраса совпадают","Coat data matches"],loading:["Проверяем окрас…","Checking coat…"],unsupported:["Игра не применила окрас","Coat unavailable"],unverified:["Окрас не подтверждён","Coat not verified"],cancelled:["Проверка прервана","Check interrupted"]};
+ return states[p.coatStatus]?t(...states[p.coatStatus]):t("Сохранён в профиле","Saved in profile");
+}
+function coat(p){
+ const choose=source=>act("choose_coat",{id:p.id,source});
+ const locked=!!p.transport||p.temporary||p.coatStatus==="loading";
+ return heading(t("Окрас","Coat"))+'<p>'+esc(coatStatus(p))+'</p>'+
+ button(t("Сохранить текущий","Save current coat"),()=>choose("current"),{disabled:locked||!["active","stay"].includes(p.state),sub:t("Для уже призванного питомца","For a summoned pet")})+
+ button(t("Исходный окрас","Original coat"),()=>choose("original"),{disabled:locked||!p.coatSaved,right:p.coatOriginal?"✓":"›",sub:t("При приручении или первом сохранении","At taming or first save")})+
+ button(t("Взять окрас у животного рядом","Copy a nearby coat"),()=>choose("nearby"),{disabled:locked,sub:t("Ближайший другой вариант той же модели","Nearest different look of the same model")})+
+ data.pets.filter(q=>q.id!==p.id&&q.model===p.model&&q.coatSaved).map(q=>button(q.name,()=>choose(q.id),{disabled:locked,sub:t("Скопировать окрас питомца","Copy this pet’s coat")})).join("")+
+ '<p>'+t("Игра может передавать вместе с окрасом другие детали внешности.","Other appearance details may change with the coat.")+'</p>'+status();
+}
 function pet(p){
  if(!p)return heading(t("Питомец не найден","Pet not found"));
  return '<div class="hero pethead"><div class="animal">'+symbol(p.species)+'</div><div><h1>'+esc(p.name)+'</h1><p>'+label(p.species)+' · '+label(p.temperament)+'</p><span class="chip">'+label(p.state)+'</span></div></div>'+
@@ -222,6 +240,7 @@ function pet(p){
  button(t("Тренировки","Training"),()=>push("training",p.id),{icon:"↑"})+
  button(t("Экипировка","Equipment"),()=>push("equipment",p.id),{icon:"◇"})+
  button(t("Уход и ветеринар","Care & vet"),()=>push("care",p.id),{icon:"+"})+
+ button(t("Окрас","Coat"),()=>push("coat",p.id),{icon:"◈",sub:coatStatus(p)})+
  button(t("Переименовать","Rename"),()=>push("rename",p.id),{icon:"✎"})+
  '<p style="overflow-wrap:anywhere">'+esc(p.model)+" · "+esc(p.modelHash||"")+'</p>'+
  button(t("Записать в vise.log","Log pet status"),()=>act("report",{id:p.id}),{icon:"↗",sub:t("Модель, поведение, метка и сумка","Model, AI, marker and bag")})
@@ -405,7 +424,7 @@ function render(focus=false){
  let markup;
  actions.length=0;
  if(!data){markup=heading("Wildlife Companion",busy?t("Связь с модом…","Connecting…"):t("Нет связи с модом","Backend unavailable"))+status()+button(t("Повторить","Retry"),()=>act("home"),{icon:"↻",disabled:busy});}
- else{lang=data.lang||lang; const page=current().page,p=getPet();const pages={home,heroSkills,catalog,pets,pet:()=>pet(p),treatChoice,shop,supplies,tricks:()=>p?tricks(p):pets(),training:()=>p?training(p):pets(),equipment:()=>p?equipment(p):pets(),transfer:()=>p?transfer(p):pets(),care:()=>p?care(p):pets(),rename:()=>p?rename(p):pets(),settings,colorPicker,language,predators};
+ else{lang=data.lang||lang; const page=current().page,p=getPet();const pages={home,heroSkills,catalog,pets,pet:()=>pet(p),coat:()=>p?coat(p):pets(),treatChoice,shop,supplies,tricks:()=>p?tricks(p):pets(),training:()=>p?training(p):pets(),equipment:()=>p?equipment(p):pets(),transfer:()=>p?transfer(p):pets(),care:()=>p?care(p):pets(),rename:()=>p?rename(p):pets(),settings,colorPicker,language,predators};
  markup=(page==="home"?"":button(t("Назад","Back"),back,{cls:"back",right:""}))+ (pages[page]||home)();
  }
  const badge=document.querySelector(".brand small");
@@ -527,7 +546,7 @@ async function pulse(){
  const delivery=inventory&&!!data.rifle?.pending;
  if(inventory&&!delivery&&data.ready)return;
  if(view==="treatChoice"&&!(data.retry>0||data.calming))return;
- if(!inventory&&!["tricks","pet","pets","equipment","care","transfer","heroSkills","treatChoice"].includes(view))return;
+ if(!inventory&&!["coat","tricks","pet","pets","equipment","care","transfer","heroSkills","treatChoice"].includes(view))return;
  const request=serial;
  probing=true;
  try{

@@ -139,6 +139,19 @@ return function(C,modelHash)
   l.speed=l.stamina
   l.vitality=math.max(l.trust,l.social)
  end
+ function M.validCoat(v,model)
+  if v==nil then return true end
+  if type(v)~="table" or v.model~=model or (v.hash==nil and v.parts==nil) then return false end
+  if v.hash~=nil and not integer(v.hash,1,4294967294) then return false end
+  if v.parts~=nil then
+   if type(v.parts)~="table" or #v.parts<1 or #v.parts>64 then return false end
+   for i=1,#v.parts do
+    local x=v.parts[i]
+    if type(x)~="string" or #x~=18 or not x:match("^0x%x+$") or x=="0x0000000000000000" then return false end
+   end
+  end
+  return true
+ end
  function M.valid(s)
   if type(s)~="table" or s.version~=2 or not integer(s.nextId,1,1000000000) or not integer(s.revision,0,1000000000) or not integer(s.spent,0,1000000000000) or (s.lang~="ru" and s.lang~="en") or not validItems(s.supplies) or type(s.pets)~="table" or #s.pets>C.maxPets then return false end
   if s.preferredTreat~=nil and s.preferredTreat~="ordinary" and s.preferredTreat~="premium" and s.preferredTreat~="elite" then return false end
@@ -176,6 +189,7 @@ return function(C,modelHash)
   for _,p in ipairs(s.pets) do
    if type(p)~="table" or not integer(p.bondExtra or 0,0,99) or not integer(p.homeWear or 0,0,999) then return false end
    if type(p)~="table" or (p.carrierDouble~=nil and (type(p.carrierDouble)~="boolean" or (p.carrierDouble and p.carrier~=true))) or (p.carrier~=nil and type(p.carrier)~="boolean") or (p.showCollar~=nil and type(p.showCollar)~="boolean") or not integer(p.id,1,s.nextId-1) or seen[p.id] or type(p.name)~="string" or #p.name<1 or #p.name>60 or string.find(p.name,"[%c]") or not string.find(p.name,"%S") or not M.model(p.species,p.model) or not integer(p.bond,0,100) or not integer(p.condition,0,100) or type(p.levels)~="table" or type(p.bag)~="table" or not integer(p.bag.size,0,C.species[p.species].bag) or not validItems(p.bag.items) or M.used(p.bag)>M.capacity(p.bag) or type(p.collar)~="boolean" then return false end
+   if not M.validCoat(p.coat,p.model) or not M.validCoat(p.originalCoat,p.model) then return false end
    if p.modelHash~=nil and p.modelHash~=modelHash(p.model) then return false end
    for _,k in ipairs(legacySkills) do if not integer(p.levels[k],0,C.maxLevel) then return false end end
    for _,k in ipairs(C.skills) do if not integer(p.levels[k],0,C.maxLevel) then return false end end
@@ -400,6 +414,7 @@ return function(C,M,V)
  local reqs={"ENTITY::DOES_ENTITY_HAVE_DRAWABLE","ENTITY::IS_ENTITY_VISIBLE","PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS","PED::_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS","PED::GET_PED_RELATIONSHIP_GROUP_HASH","PED::SET_PED_RELATIONSHIP_GROUP_HASH","TASK::CLEAR_PED_TASKS_IMMEDIATELY","PED::IS_PED_IN_COMBAT","TASK::TASK_FOLLOW_TO_OFFSET_OF_ENTITY"}
  local models={}
  for kind,d in pairs(C.species) do for _,model in ipairs(d.models) do models[hashkey(V.mm3_64(model))]={species=kind,model=model} end end
+ require("wildlife_coats")(A,M,V,N,all,has,call,get,same,trace)
  function A.money(delta)
   if not N.available() or not has("VISE::_ADD_CASH") then return nil end
   local n=get("VISE::_ADD_CASH","u32,i64->i64",0x96F2DE61,delta)
@@ -1200,6 +1215,7 @@ return function(C,M,V)
   end
   if reason~="shutdown" then
    A.stopTrick(nil,"unload")
+   if N.available() then A.stopCoats() end
    A.stopRifle()
    A.cancelCalming()
    for id in pairs(A.active) do A.undoAdopt(id,true) end
@@ -2497,7 +2513,7 @@ return function(C,M,V)
  function A.guarded(id) return guarded[id]~=nil end
  function A.report(p)
   local a=A.active[p.id] or guarded[p.id]
-  local info="id="..p.id.." species="..p.species.." model="..p.model.." hash="..p.modelHash.." appearance=model_only"
+  local info="id="..p.id.." species="..p.species.." model="..p.model.." hash="..p.modelHash.." appearance="..A.coatKey(p.coat).." status="..tostring(a and a.coatStatus)
   trace("report",info)
   trace("report","state="..(A.status[p.id] or "home").." mark="..tostring(marks[p.id]~=nil).." bag="..A.bagState(p.id).." collarPaid="..tostring(p.collar).." stockCollar=unsupported")
   local me=player()
@@ -4773,6 +4789,7 @@ return function(C,M,A,V)
   streak=nil
   local n=M.copy(s); local p=profile and M.pet(n,profile) or M.add(n,c.species,c.model)
   if p.model~=c.model or A.active[p.id] or A.pending[p.id] or A.home[p.id] then return false,"invalid" end
+  if not p.coat then A.captureCoat(p,c.h) end
   A.endDart(c.h)
   local started,reason=A.beginCalming(c,p,profile)
   if started~=nil then
@@ -4879,6 +4896,11 @@ return function(C,M,A,V)
   result.treatMultipliers={premium=C.treats.premium.mul,elite=C.treats.elite.mul}
   result.items.care=C.carePrice
   for _,p in ipairs(result.pets) do
+   local active=A.active[p.id]
+   p.coatSaved=p.coat~=nil
+   p.coatOriginal=p.originalCoat~=nil and A.coatKey(p.coat)==A.coatKey(p.originalCoat)
+   p.coatStatus=active and active.coatStatus or nil
+   p.coat=nil;p.originalCoat=nil
    if p.species=="dog" or p.species=="cat" or p.species=="pig" then
     p.attentionWait=math.max(0,math.ceil((affectionAt[p.id] or 0)-A.elapsed))
     p.walkWait=math.max(0,math.ceil((walkAt[p.id] or 0)-A.elapsed))
@@ -4951,6 +4973,43 @@ return function(C,M,A,V)
    if op=="tame" then return false,"invalid" end
    if op=="debug_roll" and type(a.enabled)=="boolean" then
     debugRoll=a.enabled;A.trace("debug","DEBUG 100% enabled="..tostring(debugRoll));return true,"done"
+   end
+   if op=="choose_coat" then
+    if A.storyBusy or A.calming or s.journal then return false,"unavailable" end
+    local p=M.pet(s,a.id)
+    if not p then return false,"no_pet" end
+    local active=A.active[p.id]
+    if active and (active.ride or active.cleanup or active.temporary or active.coatStatus=="loading") then return false,"unavailable" end
+    local v
+    if a.source=="original" then v=p.originalCoat
+    elseif a.source=="current" then
+     if active and not active.verifying then v=A.readCoat(active.h,p.model) end
+    elseif a.source=="nearby" then
+     local found,reason=A.scan()
+     if not found then return false,reason or "coat_missing" end
+     for _,c in ipairs(A.nearby) do
+      if c.model==p.model and (not active or c.h~=active.h) then
+       v=A.readCoat(c.h,p.model)
+       if v and A.coatKey(v)~=A.coatKey(p.coat) then break end
+       v=nil
+      end
+     end
+    elseif type(a.source)=="number" then
+     local other=M.pet(s,a.source)
+     if other and other.model==p.model then v=other.coat end
+    end
+    if not v or not M.validCoat(v,p.model) then return false,"coat_missing" end
+    local n=M.copy(s)
+    local edited=M.pet(n,p.id)
+    if not edited.originalCoat then
+     local initial=edited.coat or (active and A.readCoat(active.h,p.model))
+     if not initial and a.source~="current" then return false,"coat_first" end
+     edited.originalCoat=M.copy(initial or v)
+    end
+    edited.coat=M.copy(v)
+    if not commit(n) then return false,"save_failed" end
+    if active then active.coatRef=nil;active.coatKey=nil;active.coatStatus="loading" end
+    return true,"coat_saved"
    end
    if op=="report" then
     local p=M.pet(s,a.id)
@@ -5104,10 +5163,11 @@ return function(C,M,A,V)
  -- weapon, inventory, balance or catalog queries on an idle refresh.
  local function viewKey(view,id)
   local key={tostring(s.revision),tostring(A.ready>=C.minimumReady)}
-  if view=="tricks" or view=="pet" or view=="pets" or view=="care" or view=="equipment" or view=="transfer" then
+  if view=="coat" or view=="tricks" or view=="pet" or view=="pets" or view=="care" or view=="equipment" or view=="transfer" then
    for _,p in ipairs(s.pets) do
     if view=="pets" or id==p.id then
      local a=A.active[p.id]
+     key[#key+1]=a and a.coatStatus or "-"
      local ride=a and a.ride
      local mode=ride and (ride.exiting and "exit" or ride.confirmed and ride.method or "boarding") or "-"
      key[#key+1]=(A.status[p.id] or "home").."/"..mode.."/"..A.bagState(p.id)
@@ -5181,7 +5241,8 @@ return function(C,M,A,V)
     A.packBonus=stats.pack-1
     syncHealth()
    end
-   A.tick(dt,function(id) return M.pet(s,id) end)
+   A.tick(dt,profileFor)
+   A.updateCoats(profileFor)
    if A.storyBusy then walk=nil;return end
    if A.lootNote then note=A.lootNote;A.lootNote=nil end
    if A.trickNote then note=A.trickNote;A.trickNote=nil end
@@ -5209,6 +5270,7 @@ return function(C,M,A,V)
      if settled then
       local n=M.copy(s)
       local pet=pending.profile and M.pet(n,pending.profile) or M.add(n,pending.pet.species,pending.model)
+      pet.coat=pending.pet.coat;pet.originalCoat=pending.pet.originalCoat
       M.earn(n,pending.skillKey,"taming",25)
       if pet.id==pending.pet.id and commit(n) then
        note="tamed"
