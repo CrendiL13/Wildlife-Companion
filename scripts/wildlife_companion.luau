@@ -2911,11 +2911,6 @@ return function(C,M,V)
  end
  local largeRide={alligator=true,crocodile=true,caiman=true,bear=true,cattle=true,horse=true,deer=true,goat=true,pig=true,sheep=true,boar=true,tiger=true,cougar=true}
  local carrySpecies={cat=true,rabbit=true,raccoon=true,skunk=true,opossum=true,armadillo=true}
- -- Only land-capable pets can enter the cabin.
- local cabinSpecies={dog=true,cat=true,rabbit=true,fox=true,raccoon=true,skunk=true,opossum=true,armadillo=true,otter=true,
-  frog=true,toad=true,crab=true,tarantula=true,fly=true,bat=true,bobcat=true,chimpanzee=true,macaque=true,
-  monkey=true,mouse=true,muskrat=true,nutria=true,chicken=true,rat=true,squirrel=true,iguana=true,monitor=true,
-  tortoise=true,turtle=true,coyote=true}
  function A.portable(p)
   return carrySpecies[p.species]==true or (p.species=="dog" and not M.carrierEligible(p))
  end
@@ -2934,7 +2929,9 @@ return function(C,M,V)
   return exists(ride.parent)==true and hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",ride.parent))==ride.parentModel
  end
  local function passengerSeatFree(car,seat)
-  return get("0x355B131B1FAD3E4E","h,i32->b",car,seat)==true
+  if get("0x355B131B1FAD3E4E","h,i32->b",car,seat)~=true then return false end
+  local occupant=get("VEHICLE::GET_PED_IN_VEHICLE_SEAT","h,i32->h",car,seat)
+  return not (type(occupant)=="string" and N.handle_valid(occupant))
  end
  local function boneValid(b)
   return type(b)=="number" and b>=0 and b<1024
@@ -4270,7 +4267,10 @@ return function(C,M,V)
  local function reserved(car,method,seat)
   for _,other in pairs(A.active) do
    local r=other.ride
-   if r and r.parent==car and r.method==method and r.seat==seat then return true end
+   if r and r.parent==car then
+    if method=="bed" and (r.method=="bed" or r.method=="hidden") then return true end
+    if r.method==method and r.seat==seat then return true end
+   end
   end
   return false
  end
@@ -4315,6 +4315,7 @@ return function(C,M,V)
   return true,"carry_requested"
  end
  local function startHidden(a,p,car,model)
+  if reserved(car,"bed",nil) then return false end
   local ride={id=p.id,parent=car,parentModel=model,method="hidden"}
   return beginTransport(a,ride)
  end
@@ -4427,7 +4428,16 @@ return function(C,M,V)
   local model=hashkey(get("ENTITY::GET_ENTITY_MODEL","h->u64",car))
   if not model or not (cargoVehicle(model) or get("0x53852E42645E00E9","u64->b",model)==true) then return false end
   if largeRide[p.species] or p.species=="snake" then
-   if openBeds[model] and not reserved(car,"bed",nil) then
+   if reserved(car,"bed",nil) then
+    if a.waitingSeat~=car then
+     a.waitingSeat=car
+     trace("ride","id="..p.id.." cargo occupied")
+     bagNotice(p.name.." остаётся снаружи. Кузов уже занят.",p.name.." stays outside. Cargo space is occupied.")
+    end
+    return false
+   end
+   a.waitingSeat=nil
+   if openBeds[model] then
     local bed=bedFits(p,car,model,me,bedPoint)
     if bed and requestAttachedRide(a,p,car,model,"bed",nil,"pickup_bed",bed.x,bed.y,bed.z+bed.offset,bed) then
      return true
@@ -4445,7 +4455,7 @@ return function(C,M,V)
    end
    return false
   end
-  if cabinSpecies[p.species] then
+  do
    local count=get("VEHICLE::GET_VEHICLE_MAX_NUMBER_OF_PASSENGERS","h->i32",car)
    if type(count)=="number" and count>=1 and count<=15 then
     for seat=0,math.min(count-1,2) do
@@ -4467,11 +4477,10 @@ return function(C,M,V)
    if a.waitingSeat~=car then
     a.waitingSeat=car
     trace("ride","id="..p.id.." waiting for visible seat model="..tostring(model))
-    bagNotice("Нет доступного места. Питомец остаётся снаружи.","No usable seat. Your pet stays outside.")
+    bagNotice(p.name.." остаётся снаружи. Нет свободных мест в салоне.",p.name.." stays outside. No passenger seats available.")
    end
    return false
   end
-  return startHidden(a,p,car,model)
  end
  local function rememberPickup(me)
   if lastPickup and lastPickup.owner~=me then lastPickup=nil;bedPoint=nil end
