@@ -640,8 +640,18 @@ return function(C,M,V)
   fetch_bag="wildlife_fetch_bag.wav",
   drop_bag="wildlife_drop_bag.wav",
  }
- function A.whistle(op)
-  local path=whistles[op]
+ local trickWhistles={
+  sit="wildlife_trick_sit.wav",
+  rest="wildlife_trick_rest.wav",
+  sleep="wildlife_trick_sleep.wav",
+  howl="wildlife_trick_howl.wav",
+  beg="wildlife_trick_beg.wav",
+  hind="wildlife_trick_hind.wav",
+  roll="wildlife_trick_roll.wav",
+  stop="wildlife_trick_stop.wav",
+ }
+ function A.whistle(op,trick)
+  local path=op=="pet_trick" and trickWhistles[trick] or whistles[op]
   if not path then return end
   local me=player()
   if not me or A.storyBusy then return end
@@ -5367,7 +5377,7 @@ return function(C,M,A,V)
     elseif op=="pet_trick" then ran,done,msg=pcall(action,op,{id=pet.id,trick=enemy})
     else ran,done,msg=pcall(action,op,{id=pet.id}) end
     note=ran and (msg or (done and "done" or "unavailable")) or "error"
-    if ran and done then pcall(A.whistle,op) end
+    if ran and done and msg~="trick_playing" then pcall(A.whistle,op,enemy) end
     A.trace("wheel","op="..op.." id="..pet.id.." result="..note)
     local messages={no_ground={"Надень сумку и сбрось рядом. Нужна свободная сумка.","Wear and drop a free bag nearby."},busy_fetch={"Передача уже идёт.","Transfer busy."},no_carrier={"Нужен спокойный питомец рядом.","Bring your pet closer, out of combat."},bag_error={"Проверь сумку рядом с питомцем.","Check the bag by your pet."},water_only={"Нужен исходный водный питомец рядом.","Original aquatic pet required."},recall_retry={"Проверяем питомца. Повтори через 2 с.","Checking pet. Retry in 2 s."}}
     messages.trick_near={"Подойди к свободному питомцу пешком.","Approach your free companion on foot."}
