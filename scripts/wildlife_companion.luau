@@ -2427,6 +2427,7 @@ return function(C,M,V)
   A.status[id]="active";A.recallNote="called";lifecycle(id,a,"confirmed",me)
  end
  function A.summon(p)
+  if A.needsCare(p) then return false,"needs_care" end
   if A.storyBusy then return false,"story_busy" end
 
   if A.blocked(p.species) then return false,"predator_locked" end
@@ -2534,62 +2535,7 @@ return function(C,M,V)
    A.active[id]=nil; A.status[id]="home"
   end
  end
- function A.dismiss(p)
-  if cargo[p.id] then return false,"unload_first" end
-  local pending=A.pending[p.id]
-  if pending then pending.cancel=true; A.status[p.id]="returning"; return true,"returning" end
-  local a=A.active[p.id]
-  if not a then return false,"not_active" end
-  if a.ride then return false,a.ride.method=="carry" and "put_down_first" or "pet_in_car" end
-  local me=player()
-  if a.trick then A.stopTrick(a,"dismiss") end
-  lifecycle(p.id,a,"dismiss_before",me)
-  if a.baseHP then A.applyVitality(p,true) end
-  if not A.waterOnly(p) then
-   if a.cleanup or not same(a.h,p.model) or not me or a.h==me then return false,"cleanup" end
-   local h=a.h
-   local mission=get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",h)
-   if a.temporary or (a.ambient and mission==true) then
-    -- Never touch another script's animal or retain a distance lock on its profile.
-    a.temporary=true;A.undoAdopt(p.id);trace("despawn","protected_release id="..p.id)
-    return true,"protected_release"
-   end
-   local own=get("ENTITY::DOES_ENTITY_BELONG_TO_THIS_SCRIPT","h->b",h)
-   if mission==nil then return false,"unavailable" end
-   if own==nil then
-    if not a.ambient then return false,"unavailable" end
-    trace("despawn","ownership API unavailable id="..p.id)
-   else
-    if not all({"ENTITY::DELETE_ENTITY","ENTITY::SET_ENTITY_AS_MISSION_ENTITY"}) or
-     get("ENTITY::GET_IS_ANIMAL","h->b",h)~=true or get("PED::IS_PED_A_PLAYER","h->b",h)~=false then return false,"unavailable" end
-    if a.ambient then
-     if mission~=false or own~=false then return false,"unavailable" end
-     call("ENTITY::SET_ENTITY_AS_MISSION_ENTITY","h,b,b->",h,true,false)
-    elseif own~=true then return false,"unavailable" end
-    if a.ambient and get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",h)==false then
-     trace("despawn","claim refused id="..p.id)
-    else
-    a.despawning=true;a.cleanup=true;A.status[p.id]="cleanup"
-    trace("despawn","request id="..p.id.." model="..p.model)
-    A.undoAdopt(p.id)
-    return true,"returning"
-    end
-   end
-  end
-  if a.ambient and not a.temporary and (a.wasHostile or C.species[p.species].predator) then
-   if not me or not same(a.h,p.model) or get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)~=false or get("ENTITY::IS_ENTITY_A_MISSION_ENTITY","h->b",a.h)~=false then return false,"unavailable" end
-   if not friendly(a.h,me) or not relation(a.h,me) then
-    lifecycle(p.id,a,"dismiss_refused",me)
-    return false,"recall_retry"
-   end
-   park(p.id,a,me);lifecycle(p.id,a,"home",me)
-   return true,"home_guarded"
-  end
-  if a.ambient and same(a.h,p.model) then A.home[p.id]=a.h; missingHome[p.id]=nil end
-  A.undoAdopt(p.id)
-  if A.active[p.id] or restoring[a.h] then return false,"cleanup" end
-  return true,"sent_home"
- end
+ require("wildlife_recall")(A,C,V,cargo,player,lifecycle,same,get,trace,all,call,friendly,relation,park,missingHome,restoring,drop)
  local social={dog=true,cat=true,pig=true}
  function A.socialSample(p,walk)
   if not N.available() or not p or not social[p.species] then return nil,"unavailable" end
@@ -4661,6 +4607,7 @@ return function(C,M,V)
   for id,a in pairs(A.active) do
    local p=findPet(id)
    local present=exists(a.h)
+   if p and present and not a.cleanup and A.checkRescue(p,a,me,get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==true) then continue end
    if a.storyReturn then storyReturn(id,a,p);continue end
    if a.ride and (not me or a.owner~=me or not present or (p and A.blocked(p.species))
     or get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==true or get("ENTITY::IS_ENTITY_DEAD","h->b",me)==true) then
@@ -4723,7 +4670,7 @@ return function(C,M,V)
      clearMark(id);drop(id);A.active[id]=nil;A.status[id]="home"
     else pause() end
    elseif get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==true then
-    trace("inactive","dead id="..id); A.undoAdopt(id)
+    A.checkRescue(p,a,me,true)
    elseif a.trick and A.tickTrick(a,p,me) then
     -- Keep the existing follow/stay mode; resume it when the clip ends.
    elseif rideWithOwner(a,p,me) then
@@ -5031,7 +4978,7 @@ return function(C,M,A,V)
    for _,p in ipairs(s.pets) do
     local active=A.active[p.id]
     if active and active.model then A.applyVitality(p,false) end
-    local percent=active and A.petHealth(p)
+    local percent=active and not active.rescue and A.petHealth(p)
     if percent and active.restoreHealth then
      active.restoreHealth=nil
      if p.condition>0 and p.condition~=percent then
@@ -5328,6 +5275,7 @@ return function(C,M,A,V)
     syncHealth()
    end
    A.tick(dt,profileFor)
+   A.finishReturns(s,M,commit)
    A.updateCoats(profileFor)
    if A.storyBusy then walk=nil;return end
    if A.lootNote then note=A.lootNote;A.lootNote=nil end
@@ -5432,7 +5380,7 @@ return function(C,M,A,V)
      local text=s.lang~="ru" and (checking and "Checking companion. Keep your distance." or "Waiting here while loaded.") or (checking and "Проверяю питомца. Держи дистанцию." or "Питомец ждёт на месте, пока он в мире.")
      pcall(V.gameui.notice,"toast","Wildlife",A.tr(s.lang,text,text),nil,3)
     end
-    if not (ran and done) and V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",A.tr(s.lang,msg[1],msg[2]),nil,2) end
+    if note~="needs_care" and not (ran and done) and V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",A.tr(s.lang,msg[1],msg[2]),nil,2) end
    end
    local blocked
    if A.calming then blocked="calming"
