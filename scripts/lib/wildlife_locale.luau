@@ -1,4 +1,6 @@
 local strings={
+ ["No available carrier"]={"Aucun porteur disponible","没有可用的搬运宠物"},
+ ["Cannot carry the bag"]={"Ne peut pas porter le sac","无法携带背包"},
  ["All pets"]={"La meute","全部宠物"},
  ["Orders accepted"]={"Ordres acceptés","已接受指令"},
  ["Wheel / 0: page   •   Release G"]={"Molette / 0 : page   •   Relâcher G","滚轮 / 0 切页   •   松开 G"},

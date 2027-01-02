@@ -581,7 +581,7 @@ return function(C,M,V)
  local trickSlots={"sit","rest","sleep","howl","beg","hind","roll","stop"}
  local trickRu={"Сидеть","Отдыхать","Спать","Выть","Лакомство","На задние лапы","В грязи","Остановить"}
  local trickEn={"Sit","Rest","Sleep","Howl","Beg","Hind legs","Roll in mud","Stop"}
- A.packOps={"follow","stay","dismiss"}
+ A.packOps={"follow","stay","dismiss","attack","fetch_bag"}
  function A.packTargets(pets)
   local list={}
   for _,p in ipairs(pets) do
@@ -590,11 +590,11 @@ return function(C,M,V)
   end
   return list
  end
- function A.packCommand(pets,op)
+ function A.packCommand(pets,op,target)
   local list=A.packTargets(pets)
   local count=0
   for _,p in ipairs(list) do
-   local ok,done=pcall(op=="dismiss" and A.dismiss or A.command,p,op)
+   local ok,done=pcall(op=="attack" and A.packAttack or op=="dismiss" and A.dismiss or A.command,p,op=="attack" and target or op)
    if ok and done then count+=1 end
   end
   return count,#list
@@ -660,7 +660,7 @@ return function(C,M,V)
     local i=wheel.choice
     if scroll then return end
     if wheel.packPage then
-     if wheel.drawn and wheel.allowed[i] and A.packOps[i] then return "pack",wheel.pet,A.packOps[i] end
+     if wheel.drawn and wheel.allowed[i] and A.packOps[i] then return "pack",wheel.pet,A.packOps[i],wheel.target end
      return
     end
     if wheel.trickPage then
@@ -698,11 +698,14 @@ return function(C,M,V)
   if wheel.packPage then
    wheel.packCount=#A.packTargets(pets)
    local ready=wheel.packCount>0 and not A.storyBusy
-   wheel.allowed={ready,ready,ready}
+   wheel.allowed={ready,ready,ready,ready,ready}
+   local target=A.aimTarget()
+   if target then wheel.lastAim=target;wheel.lastAimAt=A.elapsed end
+   wheel.target=target or (wheel.lastAim and A.elapsed-wheel.lastAimAt<=.3 and optional(key.is_down,0x02)==true and wheel.lastAim or nil)
    if changedPage then return end
-   if key.just_pressed(0x25) then wheel.choice=wheel.choice<=1 and 3 or wheel.choice-1 end
-   if key.just_pressed(0x27) then wheel.choice=wheel.choice%3+1 end
-   for i=1,3 do
+   if key.just_pressed(0x25) then wheel.choice=wheel.choice<=1 and #A.packOps or wheel.choice-1 end
+   if key.just_pressed(0x27) then wheel.choice=wheel.choice%#A.packOps+1 end
+   for i=1,#A.packOps do
     if key.just_pressed(0x30+i) or key.just_pressed(0x60+i) then wheel.choice=i end
    end
    if key.is_down(0x1B) then wheel.choice=0 end
@@ -1141,6 +1144,21 @@ return function(C,M,V)
   if not call("0xB0E190742894A84B","h,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64->",a.h,table.unpack(cells)) then return false end
   b.approach={x=x,y=y,z=z,distance=dist(a.h,b.h),checkAt=A.elapsed+2.5}
   return true
+ end
+ function A.packBag(pets)
+  local me,b=player(),recent
+  if fetch then return false,"busy_fetch" end
+  if not b or b.expires<A.elapsed or not groundBag(b,me) then return false,"no_ground" end
+  local best,near,d1,d2=nil,nil,math.huge,math.huge
+  for _,p in ipairs(A.packTargets(pets)) do
+   local a=A.active[p.id]
+   local d=dist(a.h,b.h)
+   if d<d1 then near=p;d1=d end
+   if d<d2 and A.hasBagSpace(p) and fit(p,a,me) then best=p;d2=d end
+  end
+  if not best then return false,"no_carrier",near end
+  local ok,msg=A.fetchBag(best)
+  return ok,msg,near~=best and near or nil,best
  end
  function A.fetchBag(p)
   local me=player()
@@ -2680,6 +2698,7 @@ return function(C,M,V)
   return true
  end
 
+ function A.packAttack(p,h) return startAttack(p,h,false) end
  function A.attack(p,target)
   if not A.canAttack(target) and has("PLAYER::IS_PLAYER_FREE_AIMING_AT_ENTITY") then
    target=scanCombat(player(),function(h)
@@ -2688,58 +2707,7 @@ return function(C,M,V)
   end
   return startAttack(p,target,false)
  end
- -- Sample health every frame, but only query the damage source on a new loss.
- -- Do not clear the game's shared damage history or write player health.
- local scanAt=0
- local guardHero,guardHP,guardUntil
- function A.guardOwner(findPet)
-  if A.storyBusy or not next(A.active) or not N.available() then guardHero=nil;guardHP=nil;guardUntil=nil;return end
-  local me=player()
-  local hp=me and get("ENTITY::GET_ENTITY_HEALTH","h->i32",me)
-  local loss=me and me==guardHero and type(hp)=="number" and hp>0 and guardHP and hp<guardHP
-  if me~=guardHero then guardUntil=nil end
-  guardHero=me;guardHP=type(hp)=="number" and hp or nil
-  if loss then guardUntil=A.elapsed+.6;scanAt=0 end
-  if not guardUntil then return end
-  if A.elapsed>guardUntil then guardUntil=nil;trace("guard","no confirmed shot or strike");return end
-  if get("ENTITY::IS_ENTITY_DEAD","h->b",me)~=false then return end
-  local h,reason
-  local function threat(source)
-   if get("PED::IS_PED_IN_COMBAT","h,h->b",source,me)~=true then return end
-   if get("ENTITY::HAS_ENTITY_BEEN_DAMAGED_BY_ENTITY","h,h,b,b->b",me,source,false,false)~=true then return end
-   if get("PED::IS_PED_SHOOTING","h->b",source)==true then return "shot" end
-   if dist(source,me)<=4 and get("PED::IS_PED_IN_MELEE_COMBAT","h->b",source)==true
-    and get("PED::GET_MELEE_TARGET_FOR_PED","h->h",source)==me then return "strike" end
-  end
-  for _,native in ipairs({"ENTITY::GET_LAST_ENTITY_TO_DAMAGE_ENTITY","ENTITY::_GET_ENTITY_MOST_RECENT_DAMAGER"}) do
-   if has(native) then
-    local source=get(native,"h->h",me)
-    if A.canAttack(source) then reason=threat(source);if reason then h=source;break end end
-   end
-  end
-  if not h and A.elapsed>=scanAt then
-   scanAt=A.elapsed+.08
-   h=scanCombat(me,function(candidate)
-    reason=threat(candidate)
-    return reason
-   end)
-  end
-  if not h then return end
-  guardUntil=nil
-  for id,a in pairs(A.active) do
-   local p=findPet(id)
-   if p and a.mode=="follow" and a.owner==me and not a.ride and not a.storyReturn and not a.recalling
-     and not a.temporary and not a.cleanup and not a.verifying and not a.pauseAt and not A.fetching(id)
-     and not A.blocked(p.species) and not A.waterOnly(p) and same(a.h,p.model) and dist(a.h,me)<=25
-     and get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==false and A.visible(a.h) then
-    local ok=startAttack(p,h,true)
-    if ok then
-     a.fight.guard=true
-     trace("guard","pet="..id.." reason="..reason)
-    end
-   end
-  end
- end
+ require("wildlife_guard")(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAttack,trace)
  -- Scarlett 1.0.2.1 TASK_GRAPPLE argument layout documented in
  -- https://github.com/alborlin/gta6-companion-pets/blob/main/docs/K9.md
  local function grappleTick(a,p,fight,gap)
@@ -2806,12 +2774,21 @@ return function(C,M,V)
  end
  local function updateAttack(a,p,me)
   local fight=a.fight
-  if not fight or (fight.guard and get("ENTITY::IS_ENTITY_DEAD","h->b",me)~=false) or A.elapsed>=a.endCombat or not A.canAttack(a.enemy,true) then
+  local valid,why=A.canAttack(a.enemy,true)
+  local ownerDead=fight and fight.guard and get("ENTITY::IS_ENTITY_DEAD","h->b",me)==true
+  if fight and not ownerDead and not valid and not why and not A.storyBusy and A.elapsed<a.endCombat
+   and exists(a.enemy) and get("ENTITY::IS_ENTITY_DEAD","h->b",a.enemy)~=true and dist(me,a.enemy)<=45 then
+   fight.invalidAt=fight.invalidAt or A.elapsed
+   if A.elapsed-fight.invalidAt<.25 then return end
+  elseif fight then fight.invalidAt=nil end
+  if not fight or ownerDead or A.elapsed>=a.endCombat or not valid then
+   trace("attack","end="..(ownerDead and "owner_dead" or why or (not valid and "invalid_target" or "timeout")))
    local dead=exists(a.enemy) and get("ENTITY::IS_ENTITY_DEAD","h->b",a.enemy)==true
    trace("attack","pet="..p.id.." finished targetDead="..tostring(dead).." hitObserved="..tostring(fight and fight.hit==true))
    call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false)
    a.enemy=nil
    a.fight=nil
+   if fight and fight.resumeStay then a.mode="stay";A.status[p.id]="stay";return end
    a.mode="follow"
    a.last=A.elapsed
    if not follow(a.h,me,p) then a.last=A.elapsed-7 end
@@ -5374,17 +5351,30 @@ return function(C,M,A,V)
      tameNotice(note)
     end
    end
-   local wheelOK,op,pet,enemy=pcall(A.wheelTick,s.pets,s.lang,A.calming~=nil or #queue>0)
+   local wheelOK,op,pet,enemy,aim=pcall(A.wheelTick,s.pets,s.lang,A.calming~=nil or #queue>0)
    if not wheelOK then
     A.wheel.open=false
     if not A.wheelError then A.wheelError=true; V.log("Wildlife wheel: "..tostring(op)) end
    elseif op=="pack" and not A.storyBusy then
     if enemy=="dismiss" then syncHealth() end
-    local done,total=A.packCommand(s.pets,enemy)
-    if done>0 then pcall(A.whistle,enemy) end
-    local result=A.tr(s.lang,"Команду приняли","Orders accepted").." "..done.." / "..total
+    local result
+    if enemy=="fetch_bag" then
+     local ok,msg,skipped,best=A.packBag(s.pets)
+     if ok then pcall(A.whistle,enemy) end
+     result=ok and (best.name.." — "..A.tr(s.lang,"Идёт за сумкой","Fetching bag."))
+      or msg=="no_ground" and A.tr(s.lang,"Сбрось сумку рядом.","Wear and drop a free bag nearby.")
+      or msg=="busy_fetch" and A.tr(s.lang,"Передача уже идёт.","Transfer busy.")
+      or A.tr(s.lang,"Нет доступного носильщика","No available carrier")
+     if skipped then result=skipped.name.." — "..A.tr(s.lang,"не может взять сумку","Cannot carry the bag")..". "..result end
+    elseif enemy=="attack" and not A.canAttack(aim) then
+     result=A.tr(s.lang,"Наведи прицел на противника.","Hold aim on the target and press G + 4.")
+    else
+     local done,total=A.packCommand(s.pets,enemy,aim)
+     if done>0 then pcall(A.whistle,enemy) end
+     result=A.tr(s.lang,"Команду приняли","Orders accepted").." "..done.." / "..total
+    end
     if V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",result,nil,3) end
-    A.trace("wheel","pack "..enemy.." "..done.."/"..total)
+    A.trace("wheel","pack "..enemy.." "..result)
    elseif op and op~="pack" and pet and M.pet(s,pet.id)==pet then
     local ran,done,msg
     if op=="carry_pet" or op=="put_down" then
