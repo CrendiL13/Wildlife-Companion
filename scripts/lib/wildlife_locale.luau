@@ -1,4 +1,7 @@
 local strings={
+ ["All pets"]={"La meute","全部宠物"},
+ ["Orders accepted"]={"Ordres acceptés","已接受指令"},
+ ["Wheel / 0: page   •   Release G"]={"Molette / 0 : page   •   Relâcher G","滚轮 / 0 切页   •   松开 G"},
  ["Dog"]={"Chien","狗"},
  ["Basic treat"]={"Friandise ordinaire","普通零食"},
  ["Premium treat"]={"Friandise premium","高级零食"},

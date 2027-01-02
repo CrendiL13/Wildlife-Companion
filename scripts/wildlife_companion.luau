@@ -581,65 +581,26 @@ return function(C,M,V)
  local trickSlots={"sit","rest","sleep","howl","beg","hind","roll","stop"}
  local trickRu={"Сидеть","Отдыхать","Спать","Выть","Лакомство","На задние лапы","В грязи","Остановить"}
  local trickEn={"Sit","Rest","Sleep","Howl","Beg","Hind legs","Roll in mud","Stop"}
- local function drawWheel()
-  if not wheel.open or not wheel.pet or not wheel.allowed then return end
-  local cx,cy=Draw.width()/2,Draw.height()/2
-  local r=math.min(cx,cy)*.56
-  local en=wheel.lang~="ru"
-  local tricks=wheel.trickPage
-  local slots=tricks and trickSlots or wheelOps
-  local labels=tricks and (en and trickEn or trickRu) or (en and wheelEn or wheelRu)
-  local white={245,250,255,1}
-  local function textAt(t,x,y,size,c)
-   if Draw.need_text(t) then Draw.text(t,x,y-size*.5,{size=size,align="center",color=c or white}) end
+ A.packOps={"follow","stay","dismiss"}
+ function A.packTargets(pets)
+  local list={}
+  for _,p in ipairs(pets) do
+   local a=A.active[p.id]
+   if a and not a.cleanup then list[#list+1]=p end
   end
-  local disc=Draw.picture and Draw.image and Draw.picture("wildlife_disc.png","wildlife_disc_1024")
-  local function disk(x,y,radius,color)
-   if disc and radius>64 then
-    Draw.image(disc,x-radius,y-radius,2*radius,2*radius,color)
-    return
-   end
-   Draw.round_rect(x-radius,y-radius,2*radius,2*radius,radius,color)
-  end
-  local mint={92,240,201,1}
-  local muted={146,162,174,1}
-  local dark={9,21,31,1}
-  local function fit(t,x,y,size,limit,color)
-   textAt(t,x,y,size*math.min(1,limit/math.max(1,Draw.measure(t,size))),color)
-  end
-  disk(cx,cy,r*1.006,{70,108,124,1})
-  disk(cx,cy,r,{15,32,45,1})
-  local blue={79,198,255,1}
-  for i=1,#slots do
-   local angle=(i-1)*2*math.pi/#slots-math.pi/2
-   local x,y=cx+math.cos(angle)*r*.714,cy+math.sin(angle)*r*.714
-   local enabled=wheel.allowed[i]
-   local selected=i==wheel.choice and enabled
-   local keyY=y-r*.072
-   disk(x,keyY,r*.082,selected and blue or (enabled and (tricks and i==8 and {136,65,45,1} or {44,75,92,1}) or {32,49,63,1}))
-   textAt(tostring(i),x,keyY-r*.009,r*.095,selected and dark or (enabled and white or muted))
-   local label=not tricks and i==9 and wheel.putDown and (en and "Put down" or "Опустить") or labels[i]
-   fit(A.tr(wheel.lang,label,label),x,y+r*.092,r*.09,r*.405,enabled and white or muted)
-  end
-  disk(cx,cy,r*.432,{65,116,122,1})
-  disk(cx,cy,r*.422,dark)
-  -- Compact mirrored species pictograms, prepacked as horizontal runs.
-  local mark=petMarks[wheel.pet.species] or petMarks.dog or {}
-  local unit=math.max(1,math.floor(r*.018+.5))
-  local ox,oy=math.floor(cx)+unit%2*.5,math.floor(cy-r*.19)
-  for j=1,#mark,4 do
-   Draw.rect(math.floor(ox+mark[j]*unit),math.floor(oy+mark[j+1]*unit),mark[j+2]*unit,mark[j+3]*unit,mint)
-  end
-  fit(wheel.pet.name,cx,cy+r*.015,r*.132,r*.74,white)
-  textAt(wheel.index.." / "..wheel.count,cx,cy+r*.164,r*.085,mint)
-  if tricks then fit(A.tr(wheel.lang,wheel.trickStatus,wheel.trickStatus),cx,cy+r*.29,r*.072,r*.65,mint) end
-  local hint=wheel.pad and "LB / RB   •   RS" or
-   (en and "Wheel / 0: page   •   PgUp / PgDn: pet   •   Release G" or
-    "Колесо / 0: страница   •   PgUp / PgDn: питомец   •   Отпусти G")
-  Draw.round_rect(cx-r,cy+r*1.083,2*r,r*.182,r*.091,{9,21,31,.94})
-  fit(A.tr(wheel.lang,hint,hint),cx,cy+r*1.174,r*.087,r*1.84,white)
-  wheel.drawn=true
+  return list
  end
+ function A.packCommand(pets,op)
+  local list=A.packTargets(pets)
+  local count=0
+  for _,p in ipairs(list) do
+   local ok,done=pcall(op=="dismiss" and A.dismiss or A.command,p,op)
+   if ok and done then count+=1 end
+  end
+  return count,#list
+ end
+ local renderWheel=require("wildlife_wheel")
+ local function drawWheel() renderWheel(A,Draw,wheel,petMarks,wheelOps,trickSlots,wheelEn,wheelRu,trickEn,trickRu) end
  local whistles={
   follow="wildlife_whistle.wav",
   summon="wildlife_summon.wav",
@@ -687,17 +648,21 @@ return function(C,M,V)
    return
   end
   -- VISE optionally maps the mouse wheel to D-pad pulses.
-  local scroll=false
+  local scroll=false;local direction=1
   if keyboard or (wheel.open and wheel.keyboard) then
    local up=optional(key.pad_just_pressed,"DPAD_UP")==true
    local down=optional(key.pad_just_pressed,"DPAD_DOWN")==true
-   scroll=up or down
+   scroll=up or down;direction=up and -1 or 1
   end
   if not (keyboard or pad) then
    if wheel.open then
     wheel.open=false
     local i=wheel.choice
     if scroll then return end
+    if wheel.packPage then
+     if wheel.drawn and wheel.allowed[i] and A.packOps[i] then return "pack",wheel.pet,A.packOps[i] end
+     return
+    end
     if wheel.trickPage then
      if wheel.drawn and trickSlots[i] and wheel.allowed[i] then
       return "pet_trick",wheel.pet,trickSlots[i]
@@ -712,7 +677,8 @@ return function(C,M,V)
   end
   if not wheel.open then
    wheel.open=true; wheel.drawn=false; wheel.choice=0; wheel.target=nil; wheel.lastAim=nil
-   wheel.trickPage=keyboard and wheel.lastTrickPage==true; wheel.keyboard=keyboard
+   wheel.page=keyboard and (wheel.lastPage or 0) or 0
+   wheel.packPage=wheel.page==2;wheel.trickPage=wheel.page==1; wheel.keyboard=keyboard
   end
   wheel.lang=lang; wheel.count=#pets; wheel.pad=pad
   local step=0
@@ -724,9 +690,23 @@ return function(C,M,V)
   local active=A.status[id]=="active" or A.status[id]=="stay"
   local changedPage=keyboard and (scroll or key.just_pressed(0x30) or key.just_pressed(0x60))
   if changedPage then
-   wheel.trickPage=not wheel.trickPage
-   wheel.lastTrickPage=wheel.trickPage
+   wheel.page=(wheel.page+direction)%3
+   wheel.lastPage=wheel.page
+   wheel.packPage=wheel.page==2;wheel.trickPage=wheel.page==1
    wheel.choice=0; wheel.target=nil; wheel.lastAim=nil; wheel.drawn=false
+  end
+  if wheel.packPage then
+   wheel.packCount=#A.packTargets(pets)
+   local ready=wheel.packCount>0 and not A.storyBusy
+   wheel.allowed={ready,ready,ready}
+   if changedPage then return end
+   if key.just_pressed(0x25) then wheel.choice=wheel.choice<=1 and 3 or wheel.choice-1 end
+   if key.just_pressed(0x27) then wheel.choice=wheel.choice%3+1 end
+   for i=1,3 do
+    if key.just_pressed(0x30+i) or key.just_pressed(0x60+i) then wheel.choice=i end
+   end
+   if key.is_down(0x1B) then wheel.choice=0 end
+   return
   end
   if wheel.trickPage then
    local supported=A.trickOptions(wheel.pet)
@@ -5398,7 +5378,14 @@ return function(C,M,A,V)
    if not wheelOK then
     A.wheel.open=false
     if not A.wheelError then A.wheelError=true; V.log("Wildlife wheel: "..tostring(op)) end
-   elseif op and pet and M.pet(s,pet.id)==pet then
+   elseif op=="pack" and not A.storyBusy then
+    if enemy=="dismiss" then syncHealth() end
+    local done,total=A.packCommand(s.pets,enemy)
+    if done>0 then pcall(A.whistle,enemy) end
+    local result=A.tr(s.lang,"Команду приняли","Orders accepted").." "..done.." / "..total
+    if V.gameui and V.gameui.notice then pcall(V.gameui.notice,"toast","Wildlife",result,nil,3) end
+    A.trace("wheel","pack "..enemy.." "..done.."/"..total)
+   elseif op and op~="pack" and pet and M.pet(s,pet.id)==pet then
     local ran,done,msg
     if op=="carry_pet" or op=="put_down" then
      if A.storyBusy then ran,done,msg=true,false,"story_busy"
