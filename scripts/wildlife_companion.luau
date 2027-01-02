@@ -1,4 +1,4 @@
--- Wildlife Companion 1.1.1 | original game logic; phone-kit dependency
+-- Wildlife Companion 1.1.2 | original game logic; phone-kit dependency
 local C = (function()
 return {
    maxPets=20, maxActive=3, maxLevel=5, tameRadius=8, retrySeconds=8, nameDistance=25, worldDotDistance=5, dogReactionSeconds=3,
@@ -385,7 +385,7 @@ return function(C,M,V)
  A.tr=okLang and type(translate)=="function" and translate or function(lang,ru,en) return lang=="ru" and ru or en end
  local N=V.native
  local function trace(event,detail)
-  V.log(string.format("Wildlife 1.1.1 t=%.2f %s %s",A.elapsed,event,detail or ""))
+  V.log(string.format("Wildlife 1.1.2 t=%.2f %s %s",A.elapsed,event,detail or ""))
  end
  A.trace=trace
  local restoring={}
@@ -5208,7 +5208,7 @@ return function(C,M,A,V)
   local sent,why=pcall(V.events.emit,"phone_kit.reply",{id=id,ok=ok,v=v})
   if not sent then
    A.trace("phone","emit failed "..tostring(why))
-   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.1.1: reply failed. See vise.log"})
+   pcall(V.events.emit,"phone_kit.reply",{id=id,ok=false,v="Wildlife 1.1.2: reply failed. See vise.log"})
   end
  end
  local function sendHome(id)
@@ -5259,7 +5259,7 @@ return function(C,M,A,V)
   v.viewKey=viewKey(view,petId)
   local pets=v.pets
   v.pets={}
-  v.backend="1.1.1"
+  v.backend="1.1.2"
   v.petCount=#pets
   local size=weight(v)
   local pages={v}
@@ -5520,11 +5520,11 @@ return function(C,M,A,V)
   end
   if not ok then
    A.trace("phone","request failed "..tostring(err))
-   reply(c.id,false,"Wildlife 1.1.1: request failed. See vise.log")
+   reply(c.id,false,"Wildlife 1.1.2: request failed. See vise.log")
   end
  end)
   V.log("Wildlife collar: stock API unverified, retained purchases only")
-  V.log("Wildlife Companion 1.1.1 phone-kit backend ready; open iFruit Wildlife tile")
+  V.log("Wildlife Companion 1.1.2 phone-kit backend ready; open iFruit Wildlife tile")
 end
 
 end)()

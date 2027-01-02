@@ -1,8 +1,12 @@
-# Wildlife Companion 1.1.1
+# Wildlife Companion 1.1.2
 
 [Русский](descriptions/RU.txt) · [Français](descriptions/FR.txt)
 
 Useful pets for your travels across Leonida. Tame a dog, a pig, or even an alligator and bring them along as a companion. Pets can defend you and carry in-game bags with their contents intact. Give orders from the companion wheel.
+
+WHAT'S NEW IN 1.1.2
+
+Five pack commands include attacking a selected target and sending the nearest eligible pet to collect a bag. Improved owner protection.
 
 WHAT'S NEW IN 1.1.1
 

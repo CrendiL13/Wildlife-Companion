@@ -2,6 +2,10 @@ Wildlife Companion
 
 Des compagnons utiles pour vos aventures à Leonida. Apprivoisez un chien, un cochon ou même un alligator et emmenez-le avec vous. Vos compagnons peuvent vous défendre et transporter des sacs du jeu avec leur contenu. Donnez-leur des ordres depuis le menu radial.
 
+NOUVEAUTÉS DE LA VERSION 1.1.2
+
+Cinq ordres de groupe, dont l’attaque de la cible visée et la récupération du sac par le compagnon disponible le plus proche. Protection du maître améliorée.
+
 NOUVEAUTÉS DE LA VERSION 1.1.1
 
 ROBES, COULEURS ET APPARENCES

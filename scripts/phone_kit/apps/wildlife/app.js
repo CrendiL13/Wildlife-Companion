@@ -338,7 +338,7 @@ const translations={
 "Stand in the center of the parked pickup bed":["Placez-vous au centre de la benne du pick-up garé", "请站在停稳的皮卡车斗中央"],
 "Predators":["Prédateurs", "捕食者"],
 "Total spent: ":["Total dépensé : ", "总花费："],
-"Version 1.1.1":["Version 1.1.1", "版本 1.1.1"],
+"Version 1.1.2":["Version 1.1.2", "版本 1.1.2"],
 "Code":["Code", "代码"],
 "Apply code":["Valider le code", "确认代码"],
 "Experimental mode":["Mode expérimental", "实验模式"],
@@ -355,7 +355,7 @@ const translations={
 "phone-kit required":["Phone-kit requis", "需要 Phone-kit"],
 "Invalid backend response":["Réponse invalide du service", "后台响应无效"],
 "The game did not confirm the code.":["Le jeu n’a pas confirmé le code.", "游戏未确认代码。"],
-"Wildlife 1.1.1 timed out. Check vise.log and scripts/wildlife_companion.luau.":["Wildlife 1.1.1 ne répond pas. Vérifiez vise.log et scripts/wildlife_companion.luau.", "Wildlife 1.1.1 响应超时，请检查 vise.log 和 scripts/wildlife_companion.luau。"],
+"Wildlife 1.1.2 timed out. Check vise.log and scripts/wildlife_companion.luau.":["Wildlife 1.1.2 ne répond pas. Vérifiez vise.log et scripts/wildlife_companion.luau.", "Wildlife 1.1.2 响应超时，请检查 vise.log 和 scripts/wildlife_companion.luau。"],
 "Unknown code.":["Code inconnu.", "未知代码。"],
 "Enter a code.":["Saisissez un code.", "请输入代码。"]
 };
@@ -742,7 +742,7 @@ function settings(){return heading(t("Настройки","Settings"))+button(t(
  button(t("Шрифт имён","Name font"),()=>act("name_font",{enabled:data.boldNames===false}),{right:data.boldNames===false?t("Обычный","Regular"):t("Жирный","Bold")})+
  markerToggle("showMapDots",t("Метки на карте","Map markers"))+
  markerToggle("showWorldDots",t("Кружки над питомцами","Dots above pets"))+
- ["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?t("Выкл.","Off"):t("Вкл.","On"),sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Отметить точку в кузове","Mark pickup bed"),()=>act("calibrate_bed"),{sub:t("Встань по центру кузова припаркованного пикапа","Stand in the center of the parked pickup bed")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?t("Вкл.","On"):t("Выкл.","Off")})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 1.1.1","Version 1.1.1")+'</p>'+cheatControls()}
+ ["nameColor","dotColor"].map(field=>button(colorTitle(field),()=>push("colorPicker",field),{icon:"●",right:colorName(data[field]),cls:"row tint-"+(data[field]||"blue")})).join("")+button(t("Обновить данные","Refresh"),()=>act("state"),{icon:"↻"})+button(t("Внимание и прогулка","Attention and walks"),()=>act("social_toggle",{enabled:data.socialEnabled===false}),{right:data.socialEnabled===false?t("Выкл.","Off"):t("Вкл.","On"),sub:t("Собаки, кошки, свиньи · без анимации","Dogs, cats, pigs · no animation")})+button(t("Отметить точку в кузове","Mark pickup bed"),()=>act("calibrate_bed"),{sub:t("Встань по центру кузова припаркованного пикапа","Stand in the center of the parked pickup bed")})+button(t("Хищники","Predators"),()=>push("predators"),{icon:"!",right:data.predatorTest?t("Вкл.","On"):t("Выкл.","Off")})+'<div class="status">'+t("Потрачено: ","Total spent: ")+money(data.spent)+'</div><p>'+t("Версия 1.1.2","Version 1.1.2")+'</p>'+cheatControls()}
 function cheatControls(){
  const placeholder=t("Код","Code");
  return '<input id="testcode" class="field" autocomplete="off" spellcheck="false" maxlength="8" aria-label="'+placeholder+'" placeholder="'+placeholder+'">'+
@@ -873,7 +873,7 @@ async function act(op,args={},submittedCode=null){
   }
  }catch(e){
   err=String(e?.message||e);
-  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 1.1.1 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 1.1.1 timed out. Check vise.log and scripts/wildlife_companion.luau.");
+  if(/no answer from the game|no script answered/i.test(err))err=t("Wildlife 1.1.2 не получил ответ. Проверь vise.log и файл scripts/wildlife_companion.luau.","Wildlife 1.1.2 timed out. Check vise.log and scripts/wildlife_companion.luau.");
  }
  finally{busy=false;document.querySelector("#live").textContent="●";render(initial)}
 }
