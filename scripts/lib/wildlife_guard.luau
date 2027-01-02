@@ -49,7 +49,7 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
     if h and h~=me and get("ENTITY::IS_ENTITY_A_PED","h->b",h)==true and get("PED::IS_PED_IN_COMBAT","h,h->b",h,me)==true and A.canAttack(h,false,true) then
      seen[h]=suspects[h] or {}
     end
-   end,{},50) end
+   end,{},100) end
    suspects=seen
   end
   if A.elapsed>=nextSample then
@@ -125,7 +125,7 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
    local p=findPet(id)
    if p and a.owner==me and not a.ride and not a.storyReturn and not a.recalling
      and not a.temporary and not a.cleanup and not a.verifying and not a.pauseAt and not A.fetching(id)
-     and not A.blocked(p.species) and not A.waterOnly(p) and same(a.h,p.model) and dist(a.h,me)<=65
+     and not A.blocked(p.species) and not A.waterOnly(p) and same(a.h,p.model) and dist(a.h,me)<=120
      and get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==false and A.visible(a.h) then
     return p
    end
@@ -183,7 +183,7 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
     local extra=(counts[a.enemy] or 0)>1
     local urgent=not exclude and urgency[h]>=2 and urgency[h]>(urgency[a.enemy] or 0)
     if id~=exclude and (idle or (a.enemy~=h and (extra or urgent))) then
-     local cost=dist(a.h,h)+(idle and 0 or extra and 150 or 300)
+     local cost=dist(a.h,h)+(idle and 0 or extra and 250 or 500)
      table.insert(candidates,{id=id,cost=cost})
     end
    end
@@ -230,7 +230,7 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
    if a.mode=="follow" or a.mode=="stay" then
     local best,score=nil,math.huge
     for h,r in pairs(pending) do
-     local cost=(counts[h] or 0)*100+dist(a.h,h)
+     local cost=(counts[h] or 0)*250+dist(a.h,h)
      if A.elapsed>=r.assistAt and cost<score and not (rest[id] and rest[id].target==h and rest[id].untilTime>A.elapsed) then best=h;score=cost end
     end
     if best then send(id,best,"assist") end

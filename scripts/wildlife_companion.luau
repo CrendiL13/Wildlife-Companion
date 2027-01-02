@@ -2652,7 +2652,7 @@ return function(C,M,V)
  end
  function A.canAttack(h,pursuing,guard)
   local me=player()
-  if not me or not exists(h) or me==h or dist(me,h)>(guard and (pursuing and 65 or 50) or pursuing and 45 or 25) then return false end
+  if not me or not exists(h) or me==h or dist(me,h)>(guard and (pursuing and 115 or 100) or pursuing and 45 or 25) then return false end
   if get("ENTITY::IS_ENTITY_A_PED","h->b",h)~=true or get("PED::IS_PED_A_PLAYER","h->b",h)~=false then return false end
   if get("ENTITY::IS_ENTITY_DEAD","h->b",h)~=false then return false end
   if h==get("PLAYER::_GET_PARTNER_PED","->h") then return false end
@@ -2669,7 +2669,7 @@ return function(C,M,V)
   local found
   itemset(x,y,z,function(h)
    if not found and A.canAttack(h,false,guard) and match(h) then found=h end
-  end,{},guard and 50 or 25)
+  end,{},guard and 100 or 25)
   return found
  end
  local function orderCombat(a,target)
@@ -2793,7 +2793,7 @@ return function(C,M,V)
   local valid,why=A.canAttack(a.enemy,true,fight and fight.guard)
   local ownerDead=fight and fight.guard and get("ENTITY::IS_ENTITY_DEAD","h->b",me)==true
   if fight and not ownerDead and not valid and not why and not A.storyBusy and A.elapsed<a.endCombat
-   and exists(a.enemy) and get("ENTITY::IS_ENTITY_DEAD","h->b",a.enemy)~=true and dist(me,a.enemy)<=45 then
+   and exists(a.enemy) and get("ENTITY::IS_ENTITY_DEAD","h->b",a.enemy)~=true and dist(me,a.enemy)<=(fight.guard and 115 or 45) then
    fight.invalidAt=fight.invalidAt or A.elapsed
    if A.elapsed-fight.invalidAt<.25 then return end
   elseif fight then fight.invalidAt=nil end
@@ -4751,7 +4751,7 @@ return function(C,M,V)
      combat=ownerHit==true and a.fight.ownerHit==false
      a.fight.ownerHit=ownerHit
     end
-    if d>100 or not A.visible(a.h) or not mine or mine==0 or combat==nil then pause()
+    if d>(ordered and a.fight.guard and 120 or 100) or not A.visible(a.h) or not mine or mine==0 or combat==nil then pause()
     elseif ordered and not combat then
      updateAttack(a,p,me)
     elseif me~=a.owner or a.pauseAt or combat or group~=mine or get("PED::_GET_BLOCKING_OF_NON_TEMPORARY_EVENTS","h->b",a.h)~=true then
