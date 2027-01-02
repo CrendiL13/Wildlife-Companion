@@ -6,9 +6,18 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
  local guardHero,guardHP,guardUntil,armor
  local suspects,nextScan,nextSample={},0,0
  local armorSupported=has("PED::GET_PED_ARMOUR")
+ local targetSupported=has("PED::GET_CURRENT_TARGET_FOR_PED")
+ local meleeSupported=has("PED::IS_PED_PERFORMING_MELEE_ACTION")
+ local function directed(h,me,kind)
+  if kind=="shot" then
+   return targetSupported and get("PED::GET_CURRENT_TARGET_FOR_PED","h->h",h)==me
+  end
+  return kind=="strike" and meleeSupported and dist(h,me)<=2.8
+   and get("PED::IS_PED_PERFORMING_MELEE_ACTION","h,i32,u64->b",h,0,0)==true
+ end
  local function evidence(source,me)
   if get("PED::IS_PED_SHOOTING","h->b",source)==true then return "shot" end
-  if dist(source,me)<=4 and get("PED::IS_PED_IN_MELEE_COMBAT","h->b",source)==true
+  if get("PED::IS_PED_IN_MELEE_COMBAT","h->b",source)==true and dist(source,me)<=4
    and get("PED::GET_MELEE_TARGET_FOR_PED","h->h",source)==me then return "strike" end
  end
  function A.guardOwner(findPet)
@@ -22,7 +31,7 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
   if type(vest)=="number" and armor and vest<armor then loss=true end
   armor=type(vest)=="number" and vest or nil
   if A.elapsed>=nextScan then
-   nextScan=A.elapsed+.4
+   nextScan=A.elapsed+.2
    local x,y,z=coords(me)
    local seen={}
    if x then itemset(x,y,z,function(h)
@@ -33,11 +42,20 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
    suspects=seen
   end
   if A.elapsed>=nextSample then
-   nextSample=A.elapsed+.04
+   nextSample=A.elapsed+.016
    for h,r in pairs(suspects) do
     if get("PED::IS_PED_IN_COMBAT","h,h->b",h,me)==true then
      local kind=evidence(h,me)
-     if kind then r.kind=kind;r.at=A.elapsed end
+     if kind then
+      r.kind=kind;r.at=A.elapsed
+      if (not r.lastOrder or A.elapsed-r.lastOrder>.45) and directed(h,me,kind) and A.canAttack(h) then
+       local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",h)
+       if model then
+        pending[h]={kind=kind=="shot" and "directed_shot" or "melee_action",expires=A.elapsed+7,model=model}
+        r.lastOrder=A.elapsed
+       end
+      end
+     end
     end
    end
   end
