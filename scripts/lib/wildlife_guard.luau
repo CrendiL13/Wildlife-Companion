@@ -2,6 +2,10 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
  -- Sample health every frame, but only query the damage source on a new loss.
  -- Do not clear the game's shared damage history or write player health.
  local pending,retry={},0
+ local rest={}
+ function A.cancelGuard(a)
+  if a.fight and a.fight.guard and a.enemy then pending[a.enemy]=nil end
+ end
  local scanAt=0
  local guardHero,guardHP,guardUntil,armor
  local suspects,nextScan,nextSample={},0,0
@@ -26,7 +30,7 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
   local hp=me and get("ENTITY::GET_ENTITY_HEALTH","h->i32",me)
   local loss=me and me==guardHero and type(hp)=="number" and hp>0 and guardHP and hp<guardHP
   if not me then guardHero=nil;guardUntil=nil;return end
-  if me~=guardHero then guardUntil=nil;armor=nil;pending={};retry=0;suspects={};nextScan=0;nextSample=0 end
+  if me~=guardHero then guardUntil=nil;armor=nil;pending={};rest={};retry=0;suspects={};nextScan=0;nextSample=0 end
   local vest=armorSupported and get("PED::GET_PED_ARMOUR","h->i32",me)
   if type(vest)=="number" and armor and vest<armor then loss=true end
   armor=type(vest)=="number" and vest or nil
@@ -51,7 +55,7 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
       if (not r.lastOrder or A.elapsed-r.lastOrder>.45) and directed(h,me,kind) and A.canAttack(h) then
        local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",h)
        if model then
-        pending[h]={kind=kind=="shot" and "directed_shot" or "melee_action",expires=A.elapsed+7,model=model}
+        pending[h]={assistAt=pending[h] and pending[h].assistAt or A.elapsed+1,kind=kind=="shot" and "directed_shot" or "melee_action",expires=A.elapsed+7,model=model}
         r.lastOrder=A.elapsed
        end
       end
@@ -84,7 +88,7 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
   local found=false
   local function remember(target,kind)
    found=true
-   pending[target]={kind=kind,expires=A.elapsed+7,model=get("ENTITY::GET_ENTITY_MODEL","h->u64",target)}
+   pending[target]={assistAt=pending[target] and pending[target].assistAt or A.elapsed+1,kind=kind,expires=A.elapsed+7,model=get("ENTITY::GET_ENTITY_MODEL","h->u64",target)}
   end
   if h then remember(h,reason) end
   if A.elapsed>=scanAt then
@@ -102,16 +106,11 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
   detect()
   if not next(pending) or A.elapsed<retry then return end
   retry=A.elapsed+.18
-  local counts={}
-  for _,a in pairs(A.active) do
-   if a.mode=="attack" and a.fight and a.fight.guard and a.enemy then
-    counts[a.enemy]=(counts[a.enemy] or 0)+1
-   end
-  end
+  local counts,stalled={},{}
   for h,r in pairs(pending) do
    if A.elapsed>r.expires or not A.canAttack(h) or get("ENTITY::GET_ENTITY_MODEL","h->u64",h)~=r.model then
     pending[h]=nil
-   elseif counts[h] then pending[h]=nil end
+   end
   end
   if not next(pending) then return end
   local function eligible(id,a)
@@ -123,45 +122,98 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
     return p
    end
   end
-  local function send(id,a,p,h,r)
-   local waiting=a.mode=="stay" or (a.fight and a.fight.resumeStay)
-   local old=a.enemy
-   if not startAttack(p,h,true) then return false end
-   if old and counts[old] then counts[old]-=1 end
-   counts[h]=(counts[h] or 0)+1
-   a.fight.guard=true;a.fight.resumeStay=waiting
-   trace("guard","pet="..id.." reason="..r.kind.." target="..tostring(h))
-   return true
-  end
-  -- Assign an idle companion first, then split groups without taking the last defender.
-  for h,r in pairs(pending) do
-   local best,score=nil,math.huge
-   for id,a in pairs(A.active) do
-    local free=a.mode=="follow" or a.mode=="stay"
-    if free or (a.mode=="attack" and a.fight and a.fight.guard and (counts[a.enemy] or 0)>1) then
-     local p=eligible(id,a)
-     if p then
-      local cost=dist(a.h,h)+(free and 0 or 100)
-      if cost<score then score=cost;best={id,a,p} end
+  local roster={}
+  for id,a in pairs(A.active) do
+   local f=a.fight
+   local guarding=a.mode=="attack" and f and f.guard and a.enemy
+   if guarding or a.mode=="follow" or a.mode=="stay" then
+    local p=eligible(id,a)
+    if p then
+     roster[id]=p
+     if guarding then
+      local h=a.enemy
+      counts[h]=(counts[h] or 0)+1
+      local r=pending[h]
+      if r then
+       r.expires=A.elapsed+7
+       local gap=dist(a.h,h)
+       if not f.progressAt or gap<3 or gap<=f.progressGap-.65 then
+        f.progressGap=gap;f.progressAt=A.elapsed
+       elseif A.elapsed-f.progressAt>=4 then
+        stalled[id]=h
+       end
+      end
      end
     end
    end
-   if best and send(best[1],best[2],best[3],h,r) then pending[h]=nil end
   end
-  -- Other idle pets assist on the nearest confirmed threat.
-  for id,a in pairs(A.active) do
-   if a.mode=="follow" or a.mode=="stay" then
-    local p=eligible(id,a)
-    if p then
-     local nearest,gap=nil,math.huge
-     for h,n in pairs(counts) do
-      if n>0 and A.canAttack(h) then
-       local d=dist(a.h,h)
-       if d<gap then nearest=h;gap=d end
+  local function send(id,h,kind)
+   local a=A.active[id]
+   local waiting=a.mode=="stay" or (a.fight and a.fight.resumeStay)
+   local old=a.mode=="attack" and a.enemy
+   if not startAttack(roster[id],h,true) then return false end
+   if old and counts[old] then counts[old]-=1 end
+   counts[h]=(counts[h] or 0)+1
+   local f=a.fight
+   f.guard=true;f.resumeStay=waiting
+   f.progressAt=A.elapsed;f.progressGap=dist(a.h,h)
+   stalled[id]=nil
+   trace("guard","pet="..id.." reason="..kind.." target="..tostring(h))
+   return true
+  end
+  local function assign(h,kind,exclude)
+   local candidates={}
+   for id in pairs(roster) do
+    local a=A.active[id]
+    local idle=a.mode=="follow" or a.mode=="stay"
+    if id~=exclude and (idle or (a.enemy~=h and (counts[a.enemy] or 0)>1)) then
+     table.insert(candidates,{id=id,cost=dist(a.h,h)+(idle and 0 or 100)})
+    end
+   end
+   table.sort(candidates,function(a,b)return a.cost<b.cost end)
+   for _,c in ipairs(candidates) do if send(c.id,h,kind) then return true end end
+  end
+  -- Cover unassigned threats before sending any extra help.
+  local covered=true
+  local waiting={}
+  for h,r in pairs(pending) do
+   if not counts[h] then table.insert(waiting,h) end
+  end
+  table.sort(waiting,function(a,b)return pending[a].assistAt>pending[b].assistAt end)
+  for _,h in ipairs(waiting) do
+   if not assign(h,pending[h].kind) then covered=false end
+  end
+  if not covered then return end
+  for id,h in pairs(stalled) do
+   if counts[h]==1 then
+    if assign(h,"relief",id) then
+     local a=A.active[id]
+     local mode=a.fight.resumeStay and "stay" or "follow"
+     a.fight.guard=false
+     if A.command(roster[id],mode) then
+      counts[h]-=1;roster[id]=nil;rest[id]={target=h,untilTime=A.elapsed+5}
+     elseif a.fight then a.fight.guard=true end
+    else
+     -- Swap two single defenders when no reserve is available.
+     for other in pairs(roster) do
+      local nextH=A.active[other].enemy
+      if other~=id and nextH and nextH~=h and pending[nextH] and counts[nextH]==1 then
+       if send(other,h,"swap") and not send(id,nextH,"swap") then send(other,nextH,"restore") end
+       break
       end
      end
-     if nearest then send(id,a,p,nearest,{kind="assist"}) end
     end
+   end
+  end
+  for id in pairs(roster) do
+   local a=A.active[id]
+   if a.mode=="follow" or a.mode=="stay" then
+    local best,score=nil,math.huge
+    for h,r in pairs(pending) do
+     local cost=(counts[h] or 0)*100+dist(a.h,h)
+     if A.elapsed>=r.assistAt and cost<score and not (rest[id] and rest[id].target==h and rest[id].untilTime>A.elapsed) then best=h;score=cost end
+    end
+    if best then send(id,best,"assist") end
    end
   end
  end

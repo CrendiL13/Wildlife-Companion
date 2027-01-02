@@ -2870,6 +2870,7 @@ return function(C,M,V)
   local a=A.active[p.id]; if not a or a.pauseAt or a.owner~=player() or a.cleanup or a.verifying or not same(a.h,a.model) then return false,"not_active" end
   local me=player(); if not me then return false,"game_not_ready" end
   if a.mode=="attack" then
+   A.cancelGuard(a)
    call("TASK::CLEAR_PED_TASKS_IMMEDIATELY","h,b,b->",a.h,true,false)
    a.fight=nil
    a.enemy=nil
