@@ -682,8 +682,8 @@ return function(C,M,V)
   end
   wheel.lang=lang; wheel.count=#pets; wheel.pad=pad
   local step=0
-  if key.just_pressed(0x21) or (pad and optional(key.pad_just_pressed,"LB")) then step=-1 end
-  if key.just_pressed(0x22) or (pad and optional(key.pad_just_pressed,"RB")) then step=1 end
+  if key.just_pressed(0x22) or (pad and optional(key.pad_just_pressed,"LB")) then step=-1 end
+  if key.just_pressed(0x21) or (pad and optional(key.pad_just_pressed,"RB")) then step=1 end
   wheel.index=(wheel.index-1+step)%#pets+1
   wheel.pet=pets[wheel.index]
   local id=wheel.pet.id
