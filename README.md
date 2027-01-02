@@ -6,19 +6,27 @@ Useful pets for your travels across Leonida. Tame a dog, a pig, or even an allig
 
 WHAT'S NEW IN 1.1.2
 
-Five pack commands include attacking a selected target and sending the nearest eligible pet to collect a bag. Improved owner protection.
+- Hold G and use the mouse wheel or 0 to switch pages. The third page, All pets, has six commands for active companions. Page Up now selects the next pet and Page Down selects the previous one.
 
-WHAT'S NEW IN 1.1.1
+- Drop a bag first. Fetch becomes available when the mod detects a bag nearby. The closest eligible carrier to the bag goes to pick it up. Return makes all carriers drop their bags at once.
 
-- Small and medium pets take free passenger seats. A compatible open pickup bed carries one large or giant pet. Name tags and overhead dots disappear during rides. Enabled minimap markers stay visible.
+- Pets can detect shots directed at you from up to 100 m away, even if they miss. They prioritize nearby attackers trying to hit you. Insults or pursuit alone do not trigger a response.
 
-- Open Coat → Change coat in a pet’s profile to try available looks for 60 seconds. Each pet keeps its purchased coats and can switch between them for free. Available looks depend on the animal model.
+- Pets cover different attackers first. Spare companions can join an ongoing fight. If a pet makes no progress toward its target for 15 seconds, another pet can take over.
 
-- Pet names now use a bold font with Cyrillic and Latin characters. Switch back to Regular in Settings. Use the G wheel for commands and tricks.
+- At 5% health or less, a pet automatically goes home. A lethal hit leaves it with 1% health in its profile. Use a care kit or visit the vet to raise health above 5% before calling it back.
+
+- A notification shows the name and species of each pet that goes home, whether you sent it or it returned automatically. Group notifications appear one at a time.
+
+- Fixed an issue where pets could disappear from passenger seats while the vehicle was moving.
 
 FEATURES
 
 - Buy the Wildlife Laird 350 for $500 in iFruit → Wildlife → Shop. A dart puts an animal to sleep for up to 60 seconds. Approach it and press Ctrl + T with the right treat to attempt taming.
+
+- On the All pets page, choose Follow, Stay, Home or Attack to direct the group at a shared target. Fetch sends one carrier to collect a bag. Return tells every carrier to drop its bags. Release G to issue the command.
+
+- Sending a pet home keeps it in your collection. To free one of the 20 slots, open the pet’s profile, scroll to the bottom, select the removal option and confirm.
 
 - Buy 10 darts for $50 in the shop. Each character has a separate supply. Check the count in Inventory or with the rifle equipped. Every shot uses one dart, even on a miss.
 
@@ -49,6 +57,12 @@ FEATURES
 - Customize pet markers. Hide overhead names or choose separate colors for names and dots. Choose from light blue, red, yellow, white, and purple. The dot color also applies to the map marker.
 
 - The interface supports English, Russian, French and Simplified Chinese. English is the default. Choose your language in Settings → Language.
+
+- Small and medium pets take free passenger seats. A compatible open pickup bed carries one large or giant pet. Name tags and overhead dots disappear during rides. Enabled minimap markers stay visible.
+
+- Open Coat → Change coat in a pet’s profile to try available looks for 60 seconds. Each pet keeps its purchased coats and can switch between them for free. Available looks depend on the animal model.
+
+- Pet names now use a bold font with Cyrillic and Latin characters. Switch back to Regular in Settings. Use the G wheel for commands and tricks.
 
 - Enter TAME100 to toggle a 100% taming chance. The app confirms the change.
 

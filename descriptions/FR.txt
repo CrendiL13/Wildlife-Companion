@@ -4,9 +4,57 @@ Des compagnons utiles pour vos aventures à Leonida. Apprivoisez un chien, un co
 
 NOUVEAUTÉS DE LA VERSION 1.1.2
 
-Cinq ordres de groupe, dont l’attaque de la cible visée et la récupération du sac par le compagnon disponible le plus proche. Protection du maître améliorée.
+• Maintenez G et utilisez la molette ou la touche 0 pour changer de page. La troisième page du menu propose six ordres aux compagnons actifs. Page Up sélectionne désormais le compagnon suivant et Page Down le précédent.
 
-NOUVEAUTÉS DE LA VERSION 1.1.1
+• Déposez un sac au sol. Dès que le mod détecte un sac à proximité, vous pouvez demander à un compagnon de le ramasser. Le porteur disponible le plus proche du sac s’en charge. L’ordre de restitution permet à tous les porteurs de déposer leurs sacs en même temps.
+
+• Vos compagnons peuvent repérer les tirs dirigés contre vous jusqu’à 100 m, même si le tireur vous manque. Ils interviennent en priorité contre les agresseurs qui tentent de vous frapper de près. Les insultes ou une simple poursuite ne suffisent pas.
+
+• Les compagnons se répartissent d’abord les adversaires. Ceux qui restent disponibles peuvent prêter main-forte aux autres. Si un compagnon ne se rapproche pas de sa cible pendant 15 secondes, un autre peut prendre le relais.
+
+• À 5 % de santé ou moins, le compagnon rentre automatiquement. Après un coup fatal, sa fiche indique 1 % de santé. Utilisez un kit de soins ou consultez le vétérinaire pour dépasser 5 % avant de le rappeler.
+
+• Chaque retour à la maison, sur ordre ou automatique, affiche le nom et l’espèce du compagnon. Les notifications se succèdent si plusieurs animaux rentrent ensemble.
+
+• Correction d’un problème qui faisait disparaître les compagnons des sièges passagers pendant les trajets.
+
+FONCTIONNALITÉS
+
+• Apprivoisez des animaux dans le monde ouvert. Le catalogue réunit 49 espèces avec des icônes distinctes, dont des chiens, des chats, des cochons, des poules et des alligators. Les chances de réussite dépendent de l’espèce, de la friandise et des compétences de votre personnage.
+
+• Sur la troisième page, demandez au groupe de vous suivre, d’attendre, de rentrer ou d’attaquer une même cible. Un seul porteur ramasse le sac, mais tous peuvent déposer leurs sacs ensemble. Relâchez G pour donner l’ordre.
+
+• Un compagnon qui rentre chez lui reste dans votre collection. Pour libérer l’une des 20 places, ouvrez sa fiche, choisissez l’option de suppression tout en bas et confirmez.
+
+• Gardez jusqu’à 20 compagnons dans votre profil. Chacun possède un nom, un tempérament, une santé, un lien avec votre personnage et des compétences. Appelez votre compagnon quand vous en avez besoin ou renvoyez-le chez lui.
+
+• Faites transporter des sacs du jeu. Votre compagnon ramasse un sac déposé au sol et vous le rend avec son contenu. Un animal de taille moyenne peut porter un sac après une amélioration à 400 $. Un grand animal peut en porter deux après une seconde amélioration à 1 200 $.
+
+• Emmenez votre compagnon au combat. Visez un PNJ compatible et donnez l’ordre d’attaquer. Votre compagnon inflige des dégâts et peut éliminer la cible à lui seul. L’entraînement améliore ses dégâts, sa vitesse et sa santé maximale. Les compagnons contournent les obstacles, répondent aux ordres d’attaque répétés et vous défendent contre les coups et les tirs. Les ours peuvent attaquer de plus loin.
+
+• Achetez des friandises dans la boutique Wildlife. Une friandise ordinaire coûte 2 $, une Premium coûte 50 $ et multiplie les chances d’apprivoisement par 1,5, et une VIP coûte 100 $ et les double. Certains animaux exigent une friandise Premium ou VIP. Choisissez votre friandise prioritaire dans l’application. Chaque tentative consomme une portion, quel que soit le résultat.
+
+• Prenez soin de vos compagnons. L’application iFruit propose des soins vétérinaires, des kits de soins et des entraînements. Passez du temps avec un chien, un chat ou un cochon, ou promenez-le pour renforcer votre lien. Votre personnage développe ses propres compétences pour apprivoiser les animaux, tisser des liens et gérer plusieurs compagnons.
+
+• Ouvrez Wildlife directement sur le téléphone iFruit. Retrouvez les fiches de vos compagnons, le catalogue, la boutique et les réglages. Les achats sont payés en espèces, puis le solde est prélevé sur le compte BuckMe s’il est disponible.
+
+• Trajets en voiture. Les petits et moyens compagnons peuvent voyager en voiture. Les grands et très grands compagnons peuvent uniquement voyager dans des camions, fourgons ou pick-ups adaptés. Si le placement visible est indisponible, le compagnon peut être masqué pendant le trajet et réapparaître près de vous à votre sortie du véhicule.
+
+• La Wildlife Laird 350 est disponible pour 500 $ dans iFruit → Wildlife → Boutique. Une fléchette endort un animal pendant 60 secondes maximum. Approchez-vous avec la friandise adaptée et appuyez sur Ctrl + T pour tenter de l’apprivoiser. Les fléchettes agissent uniquement sur les animaux.
+
+• La boutique propose 10 fléchettes pour 50 $. Chaque personnage a sa propre réserve. Consultez le nombre restant dans le sac à dos ou en équipant la carabine. Chaque tir consomme une fléchette, même si vous manquez la cible.
+
+• Les lapins peuvent être portés dans les bras. Maintenez G et sélectionnez 9 pour prendre votre compagnon. Répétez la commande pour le reposer.
+
+• L’accueil de Wildlife s’ouvre plus vite. Les fiches des compagnons se chargent à l’ouverture de la rubrique.
+
+• Après avoir utilisé une friandise, vous voyez combien il vous en reste de ce type. En cas d’échec, le jeu affiche les chances de réussite de la tentative. Après six échecs, le mod vous conseille d’améliorer vos friandises ou votre compétence d’apprivoisement.
+
+• Chaque ordre accepté a son propre sifflement. Le repère sur la minicarte et le point au-dessus du compagnon peuvent être activés ou désactivés séparément.
+
+• Personnalisez les repères. Vous pouvez masquer le nom au-dessus des animaux et choisir séparément la couleur des noms et des points. Cinq couleurs sont proposées. Bleu clair, rouge, jaune, blanc et violet. La couleur du point s’applique aussi au repère sur la carte.
+
+• L’interface est disponible en anglais, en russe, en français et en chinois simplifié. Pour passer de l’anglais au français, ouvrez Settings → Language → Français.
 
 ROBES, COULEURS ET APPARENCES
 
@@ -65,40 +113,6 @@ NOMS ET APPLICATION MOBILE
 • La nouvelle police en gras prend en charge les alphabets latin et cyrillique. Elle est fournie avec le mod et activée par défaut. Pour rétablir la police précédente, ouvrez Wildlife → Settings → Name font et choisissez « Regular ».
 
 • Le menu « Actions » et le bouton « Log pet status » ont été retirés de la fiche du compagnon. Les ordres et les tours sont accessibles avec G. Le téléphone permet toujours de gérer les soins, l’entraînement, l’équipement, le nom et l’apparence.
-
-FONCTIONNALITÉS
-
-• Apprivoisez des animaux dans le monde ouvert. Le catalogue réunit 49 espèces avec des icônes distinctes, dont des chiens, des chats, des cochons, des poules et des alligators. Les chances de réussite dépendent de l’espèce, de la friandise et des compétences de votre personnage.
-
-• Gardez jusqu’à 20 compagnons dans votre profil. Chacun possède un nom, un tempérament, une santé, un lien avec votre personnage et des compétences. Appelez votre compagnon quand vous en avez besoin ou renvoyez-le chez lui.
-
-• Faites transporter des sacs du jeu. Votre compagnon ramasse un sac déposé au sol et vous le rend avec son contenu. Un animal de taille moyenne peut porter un sac après une amélioration à 400 $. Un grand animal peut en porter deux après une seconde amélioration à 1 200 $.
-
-• Emmenez votre compagnon au combat. Visez un PNJ compatible et donnez l’ordre d’attaquer. Votre compagnon inflige des dégâts et peut éliminer la cible à lui seul. L’entraînement améliore ses dégâts, sa vitesse et sa santé maximale. Les compagnons contournent les obstacles, répondent aux ordres d’attaque répétés et vous défendent contre les coups et les tirs. Les ours peuvent attaquer de plus loin.
-
-• Achetez des friandises dans la boutique Wildlife. Une friandise ordinaire coûte 2 $, une Premium coûte 50 $ et multiplie les chances d’apprivoisement par 1,5, et une VIP coûte 100 $ et les double. Certains animaux exigent une friandise Premium ou VIP. Choisissez votre friandise prioritaire dans l’application. Chaque tentative consomme une portion, quel que soit le résultat.
-
-• Prenez soin de vos compagnons. L’application iFruit propose des soins vétérinaires, des kits de soins et des entraînements. Passez du temps avec un chien, un chat ou un cochon, ou promenez-le pour renforcer votre lien. Votre personnage développe ses propres compétences pour apprivoiser les animaux, tisser des liens et gérer plusieurs compagnons.
-
-• Ouvrez Wildlife directement sur le téléphone iFruit. Retrouvez les fiches de vos compagnons, le catalogue, la boutique et les réglages. Les achats sont payés en espèces, puis le solde est prélevé sur le compte BuckMe s’il est disponible.
-
-• Trajets en voiture. Les petits et moyens compagnons peuvent voyager en voiture. Les grands et très grands compagnons peuvent uniquement voyager dans des camions, fourgons ou pick-ups adaptés. Si le placement visible est indisponible, le compagnon peut être masqué pendant le trajet et réapparaître près de vous à votre sortie du véhicule.
-
-• La Wildlife Laird 350 est disponible pour 500 $ dans iFruit → Wildlife → Boutique. Une fléchette endort un animal pendant 60 secondes maximum. Approchez-vous avec la friandise adaptée et appuyez sur Ctrl + T pour tenter de l’apprivoiser. Les fléchettes agissent uniquement sur les animaux.
-
-• La boutique propose 10 fléchettes pour 50 $. Chaque personnage a sa propre réserve. Consultez le nombre restant dans le sac à dos ou en équipant la carabine. Chaque tir consomme une fléchette, même si vous manquez la cible.
-
-• Les lapins peuvent être portés dans les bras. Maintenez G et sélectionnez 9 pour prendre votre compagnon. Répétez la commande pour le reposer.
-
-• L’accueil de Wildlife s’ouvre plus vite. Les fiches des compagnons se chargent à l’ouverture de la rubrique.
-
-• Après avoir utilisé une friandise, vous voyez combien il vous en reste de ce type. En cas d’échec, le jeu affiche les chances de réussite de la tentative. Après six échecs, le mod vous conseille d’améliorer vos friandises ou votre compétence d’apprivoisement.
-
-• Chaque ordre accepté a son propre sifflement. Le repère sur la minicarte et le point au-dessus du compagnon peuvent être activés ou désactivés séparément.
-
-• Personnalisez les repères. Vous pouvez masquer le nom au-dessus des animaux et choisir séparément la couleur des noms et des points. Cinq couleurs sont proposées. Bleu clair, rouge, jaune, blanc et violet. La couleur du point s’applique aussi au repère sur la carte.
-
-• L’interface est disponible en anglais, en russe, en français et en chinois simplifié. Pour passer de l’anglais au français, ouvrez Settings → Language → Français.
 
 • Saisissez TAME100 pour activer ou désactiver les 100 % de chances d’apprivoisement. L’application confirme le changement.
 
