@@ -12,6 +12,13 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
  local armorSupported=has("PED::GET_PED_ARMOUR")
  local targetSupported=has("PED::GET_CURRENT_TARGET_FOR_PED")
  local meleeSupported=has("PED::IS_PED_PERFORMING_MELEE_ACTION")
+ local armed=has("WEAPON::IS_PED_ARMED")
+ local function rushing(h,me)
+  if not armed or dist(h,me)>10 or get("WEAPON::IS_PED_ARMED","h,i32->b",h,1)~=true then return false end
+  if get("PED::GET_MELEE_TARGET_FOR_PED","h->h",h)~=me and
+   not (targetSupported and get("PED::GET_CURRENT_TARGET_FOR_PED","h->h",h)==me) then return false end
+  return get("TASK::IS_PED_RUNNING","h->b",h)==true or get("TASK::IS_PED_SPRINTING","h->b",h)==true
+ end
  local function directed(h,me,kind)
   if kind=="shot" then
    return targetSupported and get("PED::GET_CURRENT_TARGET_FOR_PED","h->h",h)==me
@@ -39,10 +46,10 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
    local x,y,z=coords(me)
    local seen={}
    if x then itemset(x,y,z,function(h)
-    if h and h~=me and get("ENTITY::IS_ENTITY_A_PED","h->b",h)==true and get("PED::IS_PED_IN_COMBAT","h,h->b",h,me)==true and A.canAttack(h) then
+    if h and h~=me and get("ENTITY::IS_ENTITY_A_PED","h->b",h)==true and get("PED::IS_PED_IN_COMBAT","h,h->b",h,me)==true and A.canAttack(h,false,true) then
      seen[h]=suspects[h] or {}
     end
-   end,{},25) end
+   end,{},50) end
    suspects=seen
   end
   if A.elapsed>=nextSample then
@@ -50,12 +57,13 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
    for h,r in pairs(suspects) do
     if get("PED::IS_PED_IN_COMBAT","h,h->b",h,me)==true then
      local kind=evidence(h,me)
-     if kind then
-      r.kind=kind;r.at=A.elapsed
-      if (not r.lastOrder or A.elapsed-r.lastOrder>.45) and directed(h,me,kind) and A.canAttack(h) then
+     if kind then r.kind=kind;r.at=A.elapsed end
+     if not r.lastOrder or A.elapsed-r.lastOrder>.45 then
+      local rush=kind~="shot" and rushing(h,me)
+      if (rush or directed(h,me,kind)) and A.canAttack(h,false,true) then
        local model=get("ENTITY::GET_ENTITY_MODEL","h->u64",h)
        if model then
-        pending[h]={assistAt=pending[h] and pending[h].assistAt or A.elapsed+1,kind=kind=="shot" and "directed_shot" or "melee_action",expires=A.elapsed+7,model=model}
+        pending[h]={assistAt=pending[h] and pending[h].assistAt or A.elapsed+1,kind=rush and "armed_rush" or kind=="shot" and "directed_shot" or "melee_action",expires=A.elapsed+15,model=model}
         r.lastOrder=A.elapsed
        end
       end
@@ -82,13 +90,13 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
   for _,native in ipairs({"ENTITY::GET_LAST_ENTITY_TO_DAMAGE_ENTITY","ENTITY::_GET_ENTITY_MOST_RECENT_DAMAGER"}) do
    if has(native) then
     local source=get(native,"h->h",me)
-    if A.canAttack(source) then reason=threat(source);if reason then h=source;break end end
+    if A.canAttack(source,false,true) then reason=threat(source);if reason then h=source;break end end
    end
   end
   local found=false
   local function remember(target,kind)
    found=true
-   pending[target]={assistAt=pending[target] and pending[target].assistAt or A.elapsed+1,kind=kind,expires=A.elapsed+7,model=get("ENTITY::GET_ENTITY_MODEL","h->u64",target)}
+   pending[target]={assistAt=pending[target] and pending[target].assistAt or A.elapsed+1,kind=kind,expires=A.elapsed+15,model=get("ENTITY::GET_ENTITY_MODEL","h->u64",target)}
   end
   if h then remember(h,reason) end
   if A.elapsed>=scanAt then
@@ -97,7 +105,7 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
     local kind=threat(candidate)
     if kind then remember(candidate,kind) end
     return false
-   end)
+   end,true)
   end
   if not found then return end
   guardUntil=nil
@@ -108,7 +116,7 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
   retry=A.elapsed+.18
   local counts,stalled={},{}
   for h,r in pairs(pending) do
-   if A.elapsed>r.expires or not A.canAttack(h) or get("ENTITY::GET_ENTITY_MODEL","h->u64",h)~=r.model then
+   if A.elapsed>r.expires or not A.canAttack(h,true,true) or get("ENTITY::GET_ENTITY_MODEL","h->u64",h)~=r.model then
     pending[h]=nil
    end
   end
@@ -117,7 +125,7 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
    local p=findPet(id)
    if p and a.owner==me and not a.ride and not a.storyReturn and not a.recalling
      and not a.temporary and not a.cleanup and not a.verifying and not a.pauseAt and not A.fetching(id)
-     and not A.blocked(p.species) and not A.waterOnly(p) and same(a.h,p.model) and dist(a.h,me)<=25
+     and not A.blocked(p.species) and not A.waterOnly(p) and same(a.h,p.model) and dist(a.h,me)<=65
      and get("ENTITY::IS_ENTITY_DEAD","h->b",a.h)==false and A.visible(a.h) then
     return p
    end
@@ -135,11 +143,11 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
       counts[h]=(counts[h] or 0)+1
       local r=pending[h]
       if r then
-       r.expires=A.elapsed+7
+       r.expires=A.elapsed+15
        local gap=dist(a.h,h)
        if not f.progressAt or gap<3 or gap<=f.progressGap-.65 then
         f.progressGap=gap;f.progressAt=A.elapsed
-       elseif A.elapsed-f.progressAt>=4 then
+       elseif A.elapsed-f.progressAt>=15 then
         stalled[id]=h
        end
       end
@@ -158,16 +166,25 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
    f.guard=true;f.resumeStay=waiting
    f.progressAt=A.elapsed;f.progressGap=dist(a.h,h)
    stalled[id]=nil
-   trace("guard","pet="..id.." reason="..kind.." target="..tostring(h))
+   trace("guard","pet="..id.." reason="..kind.." range="..math.floor(dist(h,me)))
    return true
+  end
+  local urgency={}
+  for h,r in pairs(pending) do
+   local d=dist(h,me)
+   local melee=r.kind=="strike" or r.kind=="melee_action" or r.kind=="armed_rush"
+   urgency[h]=melee and d<=10 and 3 or d<=5 and 2 or d<=10 and 1 or 0
   end
   local function assign(h,kind,exclude)
    local candidates={}
    for id in pairs(roster) do
     local a=A.active[id]
     local idle=a.mode=="follow" or a.mode=="stay"
-    if id~=exclude and (idle or (a.enemy~=h and (counts[a.enemy] or 0)>1)) then
-     table.insert(candidates,{id=id,cost=dist(a.h,h)+(idle and 0 or 100)})
+    local extra=(counts[a.enemy] or 0)>1
+    local urgent=not exclude and urgency[h]>=2 and urgency[h]>(urgency[a.enemy] or 0)
+    if id~=exclude and (idle or (a.enemy~=h and (extra or urgent))) then
+     local cost=dist(a.h,h)+(idle and 0 or extra and 150 or 300)
+     table.insert(candidates,{id=id,cost=cost})
     end
    end
    table.sort(candidates,function(a,b)return a.cost<b.cost end)
@@ -177,9 +194,12 @@ return function(A,N,player,get,has,dist,same,coords,itemset,scanCombat,startAtta
   local covered=true
   local waiting={}
   for h,r in pairs(pending) do
-   if not counts[h] then table.insert(waiting,h) end
+   if (counts[h] or 0)==0 then table.insert(waiting,h) end
   end
-  table.sort(waiting,function(a,b)return pending[a].assistAt>pending[b].assistAt end)
+  table.sort(waiting,function(a,b)
+   if urgency[a]~=urgency[b] then return urgency[a]>urgency[b] end
+   return pending[a].assistAt>pending[b].assistAt
+  end)
   for _,h in ipairs(waiting) do
    if not assign(h,pending[h].kind) then covered=false end
   end

@@ -2650,9 +2650,9 @@ return function(C,M,V)
   if V.input and optional(V.input.is_down,0x02)==true and (not free or not rejected) then return A.focus() or rejected end
   return rejected
  end
- function A.canAttack(h,pursuing)
+ function A.canAttack(h,pursuing,guard)
   local me=player()
-  if not me or not exists(h) or me==h or dist(me,h)>(pursuing and 45 or 25) then return false end
+  if not me or not exists(h) or me==h or dist(me,h)>(guard and (pursuing and 65 or 50) or pursuing and 45 or 25) then return false end
   if get("ENTITY::IS_ENTITY_A_PED","h->b",h)~=true or get("PED::IS_PED_A_PLAYER","h->b",h)~=false then return false end
   if get("ENTITY::IS_ENTITY_DEAD","h->b",h)~=false then return false end
   if h==get("PLAYER::_GET_PARTNER_PED","->h") then return false end
@@ -2662,14 +2662,14 @@ return function(C,M,V)
   if A.storyBusy or (managed~=false and not (managed==true and get("PED::IS_PED_IN_COMBAT","h,h->b",h,me)==true)) then return false,"protected" end
   return get("ENTITY::GET_IS_ANIMAL","h->b",h)==false
  end
- local function scanCombat(me,match)
+ local function scanCombat(me,match,guard)
   if not me then return end
   local x,y,z=coords(me)
   if not x then return end
   local found
   itemset(x,y,z,function(h)
-   if not found and A.canAttack(h) and match(h) then found=h end
-  end,{},25)
+   if not found and A.canAttack(h,false,guard) and match(h) then found=h end
+  end,{},guard and 50 or 25)
   return found
  end
  local function orderCombat(a,target)
@@ -2685,7 +2685,7 @@ return function(C,M,V)
   if not a then return false,"attack_home" end
   if not target then return false,"aim_lost" end
   if a.temporary then return false,"attack_scripted" end
-  local valid,reason=A.canAttack(target)
+  local valid,reason=A.canAttack(target,false,guard)
   if not valid then
    trace("attack","rejected="..(reason or "invalid").." distance="..tostring(exists(target) and dist(player(),target)))
    return false,"aim_invalid"
@@ -2790,7 +2790,7 @@ return function(C,M,V)
  end
  local function updateAttack(a,p,me)
   local fight=a.fight
-  local valid,why=A.canAttack(a.enemy,true)
+  local valid,why=A.canAttack(a.enemy,true,fight and fight.guard)
   local ownerDead=fight and fight.guard and get("ENTITY::IS_ENTITY_DEAD","h->b",me)==true
   if fight and not ownerDead and not valid and not why and not A.storyBusy and A.elapsed<a.endCombat
    and exists(a.enemy) and get("ENTITY::IS_ENTITY_DEAD","h->b",a.enemy)~=true and dist(me,a.enemy)<=45 then
