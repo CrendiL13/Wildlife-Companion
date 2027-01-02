@@ -6,7 +6,7 @@ return function(A,Draw,wheel,petMarks,wheelOps,trickSlots,wheelEn,wheelRu,trickE
   local tricks=wheel.trickPage
   local pack=wheel.packPage
   local slots=pack and A.packOps or tricks and trickSlots or wheelOps
-  local labels=pack and (en and {"Follow","Stay","Home","Attack","Fetch"} or {"За мной","Ждать","Домой","Атаковать","Взять"}) or tricks and (en and trickEn or trickRu) or (en and wheelEn or wheelRu)
+  local labels=pack and (en and {"Follow","Stay","Home","Attack","Fetch","Return"} or {"За мной","Ждать","Домой","Атаковать","Взять","Вернуть"}) or tricks and (en and trickEn or trickRu) or (en and wheelEn or wheelRu)
   local white={245,250,255,1}
   local function textAt(t,x,y,size,c)
    if Draw.need_text(t) then Draw.text(t,x,y-size*.5,{size=size,align="center",color=c or white}) end

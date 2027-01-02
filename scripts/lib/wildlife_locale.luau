@@ -1,4 +1,5 @@
 local strings={
+ ["Bags returned"]={"Sacs rendus","已归还背包"},
  ["No available carrier"]={"Aucun porteur disponible","没有可用的搬运宠物"},
  ["Cannot carry the bag"]={"Ne peut pas porter le sac","无法携带背包"},
  ["All pets"]={"La meute","全部宠物"},

@@ -581,7 +581,7 @@ return function(C,M,V)
  local trickSlots={"sit","rest","sleep","howl","beg","hind","roll","stop"}
  local trickRu={"Сидеть","Отдыхать","Спать","Выть","Лакомство","На задние лапы","В грязи","Остановить"}
  local trickEn={"Sit","Rest","Sleep","Howl","Beg","Hind legs","Roll in mud","Stop"}
- A.packOps={"follow","stay","dismiss","attack","fetch_bag"}
+ A.packOps={"follow","stay","dismiss","attack","fetch_bag","drop_bag"}
  function A.packTargets(pets)
   local list={}
   for _,p in ipairs(pets) do
@@ -698,7 +698,7 @@ return function(C,M,V)
   if wheel.packPage then
    wheel.packCount=#A.packTargets(pets)
    local ready=wheel.packCount>0 and not A.storyBusy
-   wheel.allowed={ready,ready,ready,ready,ready}
+   wheel.allowed={ready,ready,ready,ready,ready and A.groundReady(),ready and A.packDrop(false)}
    local target=A.aimTarget()
    if target then wheel.lastAim=target;wheel.lastAimAt=A.elapsed end
    wheel.target=target or (wheel.lastAim and A.elapsed-wheel.lastAimAt<=.3 and optional(key.is_down,0x02)==true and wheel.lastAim or nil)
@@ -751,7 +751,7 @@ return function(C,M,V)
    return "attack",wheel.pet,aimed
   end
   wheel.allowed={not A.pending[id] and not A.active[id] and not A.blocked(wheel.pet.species),active,active,active and A.active[id]~=nil and not A.active[id].temporary and A.canAttack(aimed), (active or (A.active[id] and A.active[id].pauseAt~=nil and not A.active[id].cleanup) or A.pending[id]~=nil) and A.bagState(id)~="carried" and A.bagState(id)~="release_pending",true}
-  wheel.allowed[7]=active and A.hasBagSpace(wheel.pet) and not A.fetching(id)
+  wheel.allowed[7]=active and A.hasBagSpace(wheel.pet) and A.groundReady()
   wheel.allowed[8]=A.bagState(id)=="carried" or A.bagState(id)=="release_pending"
   local petState=A.active[id]
   local ride=petState and petState.ride
@@ -1144,6 +1144,22 @@ return function(C,M,V)
   if not call("0xB0E190742894A84B","h,u64,u64,u64,u64,u64,u64,u64,u64,u64,u64->",a.h,table.unpack(cells)) then return false end
   b.approach={x=x,y=y,z=z,distance=dist(a.h,b.h),checkAt=A.elapsed+2.5}
   return true
+ end
+ function A.groundReady()
+  return not fetch and recent~=nil and recent.expires>=A.elapsed and groundBag(recent,player())
+ end
+ function A.packDrop(run)
+  local n,total=0,0
+  for id,a in pairs(A.active) do
+   if cargo[id] and not a.cleanup then
+    if not run then return true end
+    total+=1
+    local ok,done=pcall(drop,id)
+    if ok and done then n+=1 end
+   end
+  end
+  if run then return n,total end
+  return false
  end
  function A.packBag(pets)
   local me,b=player(),recent
@@ -5358,7 +5374,11 @@ return function(C,M,A,V)
    elseif op=="pack" and not A.storyBusy then
     if enemy=="dismiss" then syncHealth() end
     local result
-    if enemy=="fetch_bag" then
+    if enemy=="drop_bag" then
+     local n,total=A.packDrop(true)
+     if n>0 then pcall(A.whistle,enemy) end
+     result=A.tr(s.lang,"Сбросили сумки","Bags returned").." "..n.." / "..total
+    elseif enemy=="fetch_bag" then
      local ok,msg,skipped,best=A.packBag(s.pets)
      if ok then pcall(A.whistle,enemy) end
      result=ok and (best.name.." — "..A.tr(s.lang,"Идёт за сумкой","Fetching bag."))
